@@ -1,0 +1,183 @@
+# Rillo testnet demo run
+
+The live demo runs on ME Hub testnet (`mechain_400-1`) against a **separate demo
+copy** of the contract (`deploy/instantiate.demo.json`, label `rillo-credit-v0.1-demo`).
+The demo copy uses 10-minute loans so the whole lifecycle fits in about 24 minutes. The
+submission states the real settings (`deploy/instantiate.testnet.json`): a 14-day term
+and a 7-day grace period.
+
+| | Demo copy | Real settings |
+|---|---|---|
+| Loan term | 600 s | 1,209,600 s (14 days) |
+| Grace period | 300 s | 604,800 s (7 days) |
+| Auto-repay window | 120 s before due | 172,800 s (2 days) |
+| Credit limits by tier | 0.2 / 0.5 / 1 / 2 MEC | 5 / 20 / 50 / 150 MEC |
+| Commitment minimum | 0.04 MEC | 1 MEC |
+| Everything else | same | same |
+
+Both configs pass the contract's `validate_config`, checked by the test
+`shipped_configs_pass_validation`. The test `demo_lifecycle_runs_with_demo_timings`
+replays this exact plan, amounts and timings, and checks every window edge to the
+second.
+
+## What the run shows
+
+`demo/run.mjs` sends 16 steps and prints every tx hash with an explorer link. Those
+links are the run records for the submission.
+
+1. The lender deposits 0.05 MEC into the senior layer.
+2. The lender deposits 0.05 MEC into the first-loss layer.
+3. The borrower borrows 0.1 MEC at tier 0, where the limit is 0.2 MEC.
+4. The borrower repays on time, and the tier goes from 0 to 1 (limit 0.5 MEC).
+5. The borrower borrows 0.05 MEC, to be repaid late.
+6. The borrower opens a 0.05 MEC credit line for the agent.
+7. The agent borrows 0.05 MEC on that line. The debt is recorded on the borrower's ME ID.
+8. The borrower tops up the repayment vault with what the agent loan owes (0.0515 MEC).
+9. The keeper triggers auto-repay from the vault. It waits until 120 s before the due
+   time.
+10. The borrower borrows 0.05 MEC and doesn't repay it.
+11. The borrower repays loan 5 after its due time, inside the 300 s grace. It counts as
+    late, and the tier drops from 1 to 0.
+12. The keeper marks loan 10 defaulted once its grace period ends. First-loss absorbs
+    all 0.05 MEC, senior absorbs 0, and the ME ID is frozen.
+13. The borrower asks for 0.01 MEC and is refused because the ME ID is frozen. The
+    refusal is recorded on chain as a failed tx.
+14. A second wallet holding the same ME ID is refused too. See the limitation below.
+15. The borrower repays the defaulted debt. The loan is recovered, the ME ID is
+    unfrozen, and the default stays on the record.
+16. The borrower revokes the agent line, so the contract is ready for another run.
+
+Why these amounts:
+- **On-time loan (0.1 MEC):** exactly 50% of the tier-0 limit. That is the smallest
+  amount that earns a promotion (`min_utilization_bps` 5000, `contract.rs` in
+  `apply_payment`).
+- **First-loss deposit (0.05 MEC):** covers the whole defaulted principal, so senior
+  takes nothing.
+- **Liquidity:** at most 0.1 MEC is ever out at once, and at most 2 loans are active,
+  which is the limit (`max_active_loans` 2). That is why 0.05 + 0.05 is enough pool.
+
+## Before the run
+
+**Keys.** Use five separate testnet-only keys: plain Cosmos secp256k1, coin type 118.
+Never use an ME Pass wallet phrase.
+
+| Role | Needs | Why |
+|---|---|---|
+| lender | MEC | funds both layers |
+| borrower | MEC + an **advanced** testnet ME ID (KYC level 2) | `min_kyc_level` 2 |
+| agent | a little MEC for fees | the agent signs its own borrow |
+| keeper | a little MEC for fees | anyone may trigger auto-repay and default |
+| second (optional) | the borrower's ME ID | see the limitation below |
+
+The deployer, who is also the admin, is a sixth key. It can be any funded key.
+
+**ME ID for the borrower.** Go to https://www.mec.me/en-US/faucet, open the
+"Testnet ME ID" tab and apply for Advanced Verification for the borrower address. ME's
+page says it "does not involve real legal identity verification". The address must be a
+main account, not a sub-account (`FAUCET30012`). The runner checks the borrower's ME ID
+first and stops with this link if it is missing or below level 2.
+
+**MEC.** The faucet gives 2 MEC per address per day (resets 00:00 UTC). It needs an
+email code and a captcha, and MEC arrives within 2 hours. The smallest balances the run
+needs are the deepest point of each actor's cash flow, with 20,000 umec per tx for fees.
+Real fees are 10,000 umec for these txs, because me-hub has a 10,000 umec fee floor
+(`app/ante/fee_deduct.go:27`).
+
+| Actor | Smallest balance | Txs |
+|---|---|---|
+| lender | 10,040,000 umec = 0.1004 MEC | 2 |
+| borrower | 5,950,000 umec = 0.0595 MEC | 10 |
+| agent | 20,000 umec = 0.0002 MEC | 1 |
+| keeper | 40,000 umec = 0.0004 MEC | 2 |
+| second (if used) | 20,000 umec = 0.0002 MEC | 1 |
+| **run total** | **16,070,000 umec = 0.1607 MEC** | 16 |
+| deployer | about 360,000 umec = 0.0036 MEC | upload (about 15.8M gas on testnet) + instantiate |
+
+The borrower's 0.0595 MEC is the four loan fees (0.0075 MEC), plus the 0.05 MEC it puts
+in the vault (the agent keeps the 0.05 MEC it borrowed), plus fees.
+
+**One faucet claim (2 MEC) covers everything, about 12 times over.** Claim once for the
+lender address. When the run starts, `run.mjs` offers to send each short actor exactly
+its shortfall from the lender (it asks y/N first). Claim for the deployer separately, or
+send it 0.01 MEC from the lender.
+
+## Commands
+
+Run these on Eddy's machine. Node 22, from the repo root:
+
+```sh
+cd deploy && npm ci && cd ..                      # once
+node deploy/deploy.mjs deploy/instantiate.demo.json --check
+node deploy/deploy.mjs deploy/instantiate.demo.json          # hidden prompt: deployer phrase
+node demo/run.mjs <contract> --dry-run --lender me1.. --borrower me1.. --agent me1.. --keeper me1..
+node demo/run.mjs <contract>                                  # hidden prompt per actor
+```
+
+`--dry-run` takes addresses only and sends nothing. It:
+- prints the plan,
+- checks that the contract is the demo copy and isn't paused,
+- checks the borrower's ME ID and that it has no open history on this contract,
+- checks that the agent has no open line,
+- checks every balance against the table above.
+
+A live run asks for each actor's seed phrase at a hidden prompt. It never reads keys
+from argv or the environment, and refuses to start if `MNEMONIC` or similar is set. It
+also asks you to confirm before the first tx. Each tx is simulated first. If the
+simulation fails, nothing is sent. Refusals are checked against the expected contract
+error before they are broadcast.
+
+The run is saved to `demo/runs/<contract>.json` and `.md`, which hold addresses, ME IDs,
+loan ids and tx links (no keys). If it stops, run the same command again and it resumes
+at the next step.
+
+The waits use chain time (blocks are about 5 s apart), with a 6 s margin past each
+boundary. If a resume comes too late for a time-bound step, the runner stops instead of
+sending a tx that would show something else. For example, past the grace period a
+"late" repayment would no longer be in-grace.
+
+## Limitation: a second wallet with the same ME ID
+
+On testnet, Eddy can't put an existing ME ID on a second address himself:
+- **Only ME can rebind.** The only way to bind a DID to an address is `kyc.MsgApprove`
+  from a registered KYC issuer (`x/kyc/keeper/msg_server.go:33-78`). It refuses a DID
+  that is still active (`:53-56`).
+- **Deactivating is DAO-only.** Only the Global DAO can set a DID inactive
+  (`x/did/keeper/msg_server.go:30-35`). `MsgCreateDid` is disabled (`:25-27`).
+- **The faucet issues new ME IDs.** Its ME ID tab creates a new ME ID per address; it
+  doesn't move one.
+- **Sub-accounts don't help.** The holder can create a sub-account
+  (`x/kyc/keeper/msg_server_sub_account.go`), but it must be an eth_secp256k1 key, and
+  the Did query doesn't resolve sub-accounts (`x/did/keeper/grpc_query.go:17-39`). It
+  would be refused for having no ME ID, not for being frozen.
+
+So step 14 only runs if the second wallet really resolves to the borrower's ME ID. The
+runner checks this and otherwise skips the step with that reason. The behaviour itself
+is covered by the contract tests: `default_hits_first_loss_freezes_the_me_id_and_survives_a_new_wallet`
+and `demo_lifecycle_runs_with_demo_timings`. In the video, show the test, or show the
+freeze keyed by ME ID through the `credit` query by ME ID.
+
+## Do the short terms change the logic?
+
+No contract logic assumes days. The score and the tier change only on repayment and
+default events (`score.rs`, `contract.rs` in `apply_payment` and `exec_mark_default`).
+`validate_config` sets no minimum term (`contract.rs:90-128`). These points are worth
+knowing for the submission and for Eddy's decisions:
+
+1. **Promotion is instant at any term.** A loan repaid in the same block it was opened
+   still promotes (test `promotion_does_not_depend_on_loan_duration`). The demo makes
+   this visible, but it holds for the 14-day settings too: someone could climb all four
+   tiers in minutes for 3% per step. The only brakes are the 50% utilization rule and
+   the fee. A minimum loan age before promotion would close this. That's a design
+   change, so it's Eddy's call.
+2. **The fee is a flat 3% per loan, whatever the term.** The demo's 10-minute loans
+   don't show a realistic rate. With the real 14-day term, 3% is roughly 78% a year
+   (simple interest).
+3. **A default pauses all new loans until recovery.** It nearly empties first-loss,
+   which drops below the 10% minimum ratio (asserted in the demo test). That holds at
+   any term. With the small demo pool, one default pauses everyone. Size the real pool
+   so one tier-0 default doesn't empty first-loss.
+4. **The windows are tight but workable.** Auto-repay has 120 s (about 24 blocks) and
+   the late repayment has 300 s (about 60 blocks). The runner waits on chain time and
+   refuses to act outside the window.
+5. **The commitment bonus isn't in the run.** The demo minimum (0.04 MEC) is scaled from
+   tier 0. I didn't check whether ME's fixed deposits have an on-chain minimum above it.

@@ -1,0 +1,583 @@
+// Rillo lifecycle runner for the testnet demo copy of the contract.
+//
+//   node demo/run.mjs <contract> --dry-run [--lender me1.. --borrower me1.. --agent me1.. --keeper me1.. --second me1..]
+//   node demo/run.mjs <contract>
+//
+// --dry-run prints the plan and checks the contract, balances and ME IDs.
+// It sends nothing and asks for addresses only (flags or a visible prompt).
+//
+// A live run asks for each actor's seed phrase at a hidden prompt (never argv
+// or environment), then runs the full lifecycle and prints every tx hash with
+// an explorer link. Those links are the run records for the submission; they
+// are also written to demo/runs/<contract>.json and .md, so an interrupted run
+// can resume where it stopped.
+//
+// The plan, amounts and timings are pinned by the contract test
+// `demo_lifecycle_runs_with_demo_timings` (contracts/rillo-credit/src/tests.rs).
+// Change them together. Budget and faucet notes are in DEMO.md.
+
+import { readFileSync, writeFileSync, mkdirSync, existsSync } from "node:fs";
+import {
+  CHAIN_ID,
+  RPC,
+  CosmWasmClient,
+  SigningCosmWasmClient,
+  DirectSecp256k1HdWallet,
+  GasPrice,
+  lcd,
+  txLink,
+  accountLink,
+  promptWallet,
+  promptLine,
+  refuseEnvKeys,
+  estimateFee,
+  feeFor,
+  executeMsg,
+  mec,
+} from "../deploy/lib.mjs";
+
+const HERE = new URL(".", import.meta.url).pathname;
+const DEMO_CONFIG = JSON.parse(readFileSync(new URL("../deploy/instantiate.demo.json", import.meta.url), "utf8"));
+const FAUCET = "https://www.mec.me/en-US/faucet";
+
+// ---------------------------------------------------------------- plan
+
+// Amounts in umec. See DEMO.md for why these are the smallest that work.
+const A = {
+  senior: 5_000_000n, // 0.05 MEC
+  firstLoss: 5_000_000n, // 0.05 MEC: covers the whole defaulted principal
+  onTime: 10_000_000n, // 0.1 MEC = 50% of the 0.2 MEC tier-0 limit (min_utilization_bps)
+  late: 5_000_000n,
+  agentCap: 5_000_000n,
+  agent: 5_000_000n,
+  def: 5_000_000n,
+  refused: 1_000_000n, // asked for while frozen; never lent
+};
+const feeOf = (p) => (p * BigInt(DEMO_CONFIG.fee_bps)) / 10_000n;
+const VAULT = A.agent + feeOf(A.agent); // exactly what the agent loan will owe
+const MARGIN_S = 6; // seconds past a chain-time boundary before acting (blocks are ~5 s)
+
+// Per-tx fee budget for the balance check. Real fees are max(0.02 umec/gas x
+// 1.4 x simulated gas, 10000 umec): about 10000 umec for these txs.
+const FEE_BUDGET = 20_000n;
+
+const ACTORS = ["lender", "borrower", "agent", "keeper", "second"];
+const ROLE = {
+  lender: "Lender (funds both pool layers)",
+  borrower: "Borrower (needs an advanced testnet ME ID)",
+  agent: "Agent (AI agent wallet; no ME ID needed)",
+  keeper: "Keeper (triggers auto-repay and default; no ME ID needed)",
+  second: "Second wallet holding the borrower's ME ID (Enter to skip)",
+};
+
+// Each step: who signs, what moves (umec, + received / - sent, fees excluded),
+// and whether it is meant to be refused by the contract.
+const STEPS = [
+  { id: "deposit_senior", by: "lender", flow: { lender: -A.senior }, about: "Lender deposits 0.05 MEC into the senior layer" },
+  { id: "deposit_first_loss", by: "lender", flow: { lender: -A.firstLoss }, about: "Lender deposits 0.05 MEC into the first-loss layer" },
+  { id: "borrow_on_time", by: "borrower", flow: { borrower: A.onTime }, about: "Borrower borrows 0.1 MEC at tier 0 (limit 0.2 MEC)" },
+  { id: "repay_on_time", by: "borrower", flow: { borrower: -(A.onTime + feeOf(A.onTime)) }, about: "Borrower repays on time: tier 0 -> 1 (limit 0.5 MEC)" },
+  { id: "borrow_late", by: "borrower", flow: { borrower: A.late }, about: "Borrower borrows 0.05 MEC (will repay late)" },
+  { id: "open_agent_line", by: "borrower", flow: {}, about: "Borrower opens a 0.05 MEC credit line for the agent" },
+  { id: "agent_borrow", by: "agent", flow: { agent: A.agent }, about: "Agent borrows 0.05 MEC on the line; the debt sits on the borrower's ME ID" },
+  { id: "fund_vault", by: "borrower", flow: { borrower: -VAULT }, about: "Borrower tops up the repayment vault with what the agent loan owes" },
+  { id: "auto_repay", by: "keeper", flow: {}, wait: "agent loan's auto-repay window", about: "Keeper triggers auto-repay from the vault (window opens 120 s before due)" },
+  { id: "borrow_default", by: "borrower", flow: { borrower: A.def }, about: "Borrower borrows 0.05 MEC (will not repay)" },
+  { id: "repay_late", by: "borrower", flow: { borrower: -(A.late + feeOf(A.late)) }, wait: "late loan's due time", about: "Borrower repays after due, inside the 300 s grace: late, tier 1 -> 0" },
+  { id: "mark_default", by: "keeper", flow: {}, wait: "defaulting loan's grace period", about: "Keeper marks the loan defaulted: first-loss absorbs it, ME ID frozen" },
+  { id: "refused_frozen", by: "borrower", flow: {}, refused: true, about: "Borrower asks for 0.01 MEC: refused (frozen)" },
+  { id: "refused_second_wallet", by: "second", flow: {}, refused: true, optional: true, about: "Second wallet with the same ME ID asks: refused (frozen)" },
+  { id: "recover", by: "borrower", flow: { borrower: -(A.def + feeOf(A.def)) }, about: "Borrower repays the defaulted debt: recovered, ME ID unfrozen" },
+  { id: "revoke_agent_line", by: "borrower", flow: {}, about: "Borrower revokes the agent line (leaves the contract ready for a re-run)" },
+];
+
+/** Smallest starting balance per actor: the deepest point of its cash flow, fees included. */
+function budget(skipSecond, done = {}) {
+  const need = {};
+  for (const a of ACTORS) {
+    let bal = 0n;
+    let low = 0n;
+    for (const s of STEPS) {
+      if (done[s.id]) continue;
+      if (s.by === "second" && skipSecond) continue;
+      // the fee is paid before the tx's own transfer lands
+      if (s.by === a) bal -= FEE_BUDGET;
+      if (bal < low) low = bal;
+      bal += s.flow[a] ?? 0n;
+      if (bal < low) low = bal;
+    }
+    need[a] = -low;
+  }
+  if (skipSecond) need.second = 0n;
+  return need;
+}
+
+// ---------------------------------------------------------------- helpers
+
+const args = process.argv.slice(2);
+const DRY = args.includes("--dry-run");
+const flag = (name) => {
+  const i = args.indexOf(`--${name}`);
+  return i >= 0 ? args[i + 1] : undefined;
+};
+const VALUE_FLAGS = new Set(ACTORS.map((a) => `--${a}`));
+let CONTRACT;
+for (let i = 0; i < args.length; i++) {
+  if (VALUE_FLAGS.has(args[i])) {
+    i++;
+    continue;
+  }
+  if (!args[i].startsWith("--")) {
+    CONTRACT = args[i];
+    break;
+  }
+}
+if (CONTRACT && !/^me1[02-9ac-hj-np-z]{38,58}$/.test(CONTRACT)) throw new Error(`${CONTRACT} is not an me1... contract address`);
+
+const KYC = { KYC_LEVEL_NONE: 0, KYC_LEVEL_ONE: 1, KYC_LEVEL_TWO: 2, KYC_LEVEL_THREE: 3, KYC_LEVEL_FOUR: 4, KYC_LEVEL_FIVE: 5 };
+
+async function meId(address) {
+  try {
+    const { info } = await lcd(`/metaearth/did/did?address=${address}`);
+    const level = KYC[info.kycLevel] ?? Number(info.kycLevel);
+    return { did: info.did, active: info.status === "DID_STATUS_ACTIVE", level, levelName: info.kycLevel };
+  } catch (e) {
+    if (e.status && /DID not found/i.test(e.body ?? "")) return null;
+    throw e;
+  }
+}
+
+const secs = (ts) => Number(BigInt(ts) / 1_000_000_000n); // cosmwasm Timestamp (ns string) -> s
+
+async function chainTime(client) {
+  const b = await client.getBlock();
+  return { height: b.header.height, t: Math.floor(new Date(b.header.time).getTime() / 1000) };
+}
+
+async function waitUntil(client, target, what) {
+  for (;;) {
+    const { t } = await chainTime(client);
+    const left = target - t;
+    if (left <= 0) {
+      process.stdout.write("\n");
+      return;
+    }
+    process.stdout.write(`\r  waiting for ${what}: ${left}s of chain time left   `);
+    await new Promise((r) => setTimeout(r, Math.min(5000, left * 1000)));
+  }
+}
+
+const wasmAttr = (events, key) => {
+  for (const e of events ?? []) {
+    if (e.type !== "wasm") continue;
+    for (const a of e.attributes) if (a.key === key) return a.value;
+  }
+  return undefined;
+};
+
+function line(s = "") {
+  console.log(s);
+}
+
+// ---------------------------------------------------------------- checks
+
+async function checkContract(client) {
+  const cfg = await client.queryContractSmart(CONTRACT, { config: {} });
+  const mismatches = Object.keys(DEMO_CONFIG)
+    .filter((k) => !["admin", "underwriter", "treasury"].includes(k))
+    .filter((k) => JSON.stringify(cfg[k]) !== JSON.stringify(DEMO_CONFIG[k]));
+  if (mismatches.length) {
+    throw new Error(
+      `contract ${CONTRACT} is not the demo copy: ${mismatches.map((k) => `${k}=${JSON.stringify(cfg[k])}`).join(", ")}\n` +
+        "  The plan's amounts and waits assume deploy/instantiate.demo.json. Deploy that with: node deploy/deploy.mjs deploy/instantiate.demo.json",
+    );
+  }
+  if (cfg.paused) throw new Error("contract is paused; the admin must unpause it first");
+  const pool = await client.queryContractSmart(CONTRACT, { pool: {} });
+  return { cfg, pool };
+}
+
+async function checkActors(client, addrs, cfg, resume) {
+  const problems = [];
+  const notes = [];
+  const seen = new Map();
+  for (const a of ACTORS) {
+    if (!addrs[a]) continue;
+    if (seen.has(addrs[a])) problems.push(`${a} and ${seen.get(addrs[a])} are the same address; every actor needs its own key`);
+    seen.set(addrs[a], a);
+  }
+
+  const borrowerId = await meId(addrs.borrower);
+  if (!borrowerId) {
+    problems.push(`borrower ${addrs.borrower} has no ME ID. Get an advanced testnet ME ID at ${FAUCET} (tab "Testnet ME ID", Advanced Verification), then re-run.`);
+  } else if (!borrowerId.active || borrowerId.level < cfg.min_kyc_level) {
+    problems.push(
+      `borrower ME ID ${borrowerId.did} is ${borrowerId.active ? "active" : "NOT active"} at ${borrowerId.levelName}; the contract needs an active ME ID at level ${cfg.min_kyc_level}+ (Advanced). Upgrade at ${FAUCET} (tab "Testnet ME ID").`,
+    );
+  } else {
+    notes.push(`borrower ME ID ${borrowerId.did} (${borrowerId.levelName}, active)`);
+    if (CONTRACT && !resume) {
+      const c = await client.queryContractSmart(CONTRACT, { credit_by_address: { address: addrs.borrower } });
+      const r = c.record;
+      if (c.frozen || r.active_loans > 0 || r.tier !== 0 || r.outstanding !== "0") {
+        problems.push(
+          `borrower's ME ID already has history on this contract (tier ${r.tier}, active loans ${r.active_loans}, outstanding ${r.outstanding}, frozen ${c.frozen}). ` +
+            "The plan needs tier 0 with nothing owed: settle it, use another ME ID, or deploy a fresh demo copy.",
+        );
+      }
+    }
+  }
+
+  let skipSecond = !addrs.second;
+  if (addrs.second) {
+    const s = await meId(addrs.second);
+    if (!borrowerId || !s || s.did !== borrowerId.did) {
+      skipSecond = true;
+      notes.push(
+        `second wallet ${addrs.second} resolves to ${s ? `ME ID ${s.did}` : "no ME ID"}, not the borrower's. ` +
+          "That step will be skipped: only ME can bind an existing ME ID to a new address (see DEMO.md).",
+      );
+    } else {
+      notes.push(`second wallet holds the borrower's ME ID ${s.did}`);
+    }
+  } else {
+    notes.push("no second wallet given: the same-ME-ID refusal step will be skipped (it is covered by the contract tests; see DEMO.md)");
+  }
+
+  if (CONTRACT && addrs.agent && !resume) {
+    const l = await client.queryContractSmart(CONTRACT, { agent_line: { agent: addrs.agent } }).catch(() => null);
+    if (l && !(l.revoked && l.outstanding === "0")) {
+      problems.push(`agent ${addrs.agent} already has an open line on this contract (owner ${l.owner}); revoke and settle it, or use another agent key`);
+    }
+  }
+
+  const need = budget(skipSecond, resume?.steps);
+  const balances = {};
+  for (const a of ACTORS) {
+    if (!addrs[a]) continue;
+    const b = BigInt((await client.getBalance(addrs[a], cfg.denom)).amount);
+    balances[a] = b;
+  }
+  return { problems, notes, need, balances, skipSecond, borrowerId };
+}
+
+function printPlan(skipSecond, done = {}) {
+  line("Plan (demo copy: 10-minute term, 5-minute grace, auto-repay window 2 minutes):");
+  STEPS.forEach((s, i) => {
+    const skip = done[s.id] ? "  [done]" : s.id === "refused_second_wallet" && skipSecond ? "  [skipped]" : "";
+    const wait = s.wait ? `  (waits for the ${s.wait})` : "";
+    line(`  ${String(i + 1).padStart(2)}. [${s.by}] ${s.about}${wait}${skip}`);
+  });
+  line("  About 24 minutes end to end, almost all of it waiting on chain time.");
+}
+
+function printBudget(addrs, need, balances) {
+  line("\nBalances (umec; need = deepest point of the actor's cash flow, with 20000 umec per tx for fees):");
+  let short = false;
+  for (const a of ACTORS) {
+    if (!addrs[a]) continue;
+    const have = balances[a] ?? 0n;
+    const ok = have >= need[a];
+    if (!ok) short = true;
+    line(`  ${a.padEnd(9)} ${addrs[a]}  have ${String(have).padStart(12)}  need ${String(need[a]).padStart(11)} (${mec(need[a])})  ${ok ? "ok" : "SHORT " + (need[a] - have)}`);
+  }
+  const total = Object.values(need).reduce((x, y) => x + y, 0n);
+  line(`  total needed ${total} umec = ${mec(total)}; one faucet claim is 2 MEC (${FAUCET}, one claim per address per day)`);
+  return short;
+}
+
+// ---------------------------------------------------------------- run state
+
+const runPath = (ext) => `${HERE}runs/${CONTRACT}.${ext}`;
+
+function loadState() {
+  if (!existsSync(runPath("json"))) return null;
+  return JSON.parse(readFileSync(runPath("json"), "utf8"));
+}
+
+function saveState(st) {
+  mkdirSync(`${HERE}runs`, { recursive: true });
+  writeFileSync(runPath("json"), JSON.stringify(st, null, 2));
+  const md = [
+    `# Rillo demo run on ${CHAIN_ID}`,
+    "",
+    `Contract: [${CONTRACT}](${accountLink(CONTRACT)})`,
+    `Started: ${st.started}${st.finished ? `  Finished: ${st.finished}` : ""}`,
+    "",
+    "| # | Step | Signer | Result | Tx |",
+    "|---|------|--------|--------|----|",
+    ...STEPS.map((s, i) => {
+      const r = st.steps[s.id];
+      if (!r) return `| ${i + 1} | ${s.about} | ${s.by} | pending | |`;
+      if (r.skipped) return `| ${i + 1} | ${s.about} | ${s.by} | skipped: ${r.skipped} | |`;
+      return `| ${i + 1} | ${s.about} | ${s.by} | ${r.summary} | [${r.hash.slice(0, 10)}...](${txLink(r.hash)}) |`;
+    }),
+    "",
+  ].join("\n");
+  writeFileSync(runPath("md"), md);
+}
+
+// ---------------------------------------------------------------- main
+
+if (!CONTRACT && !DRY) {
+  console.error("usage: node demo/run.mjs <contract> [--dry-run]");
+  process.exit(2);
+}
+
+const reader = await CosmWasmClient.connect(RPC);
+if ((await reader.getChainId()) !== CHAIN_ID) throw new Error(`RPC ${RPC} is not on ${CHAIN_ID}`);
+const { minimum_gas_price } = await lcd("/cosmos/base/node/v1beta1/config");
+const price = GasPrice.fromString(minimum_gas_price);
+
+let cfg = DEMO_CONFIG;
+if (CONTRACT) {
+  const c = await checkContract(reader);
+  cfg = c.cfg;
+  line(`contract  ${CONTRACT}  ${accountLink(CONTRACT)}`);
+  line(`pool      idle ${c.pool.pool.idle}  senior ${c.pool.senior.total_assets}  first-loss ${c.pool.first_loss.total_assets}  new loans open: ${c.pool.new_loans_open}`);
+} else {
+  line("no contract given: plan and actor checks only (deploy with: node deploy/deploy.mjs deploy/instantiate.demo.json)");
+}
+
+// ----- an unfinished run on this contract resumes where it stopped
+const prior = CONTRACT ? loadState() : null;
+const resume = prior && !prior.finished ? prior : null;
+if (resume) line(`resuming   ${runPath("json")}: ${STEPS.filter((s) => resume.steps[s.id]).length} of ${STEPS.length} steps done`);
+
+// ----- actors
+const addrs = {};
+const wallets = {};
+if (DRY) {
+  for (const a of ACTORS) {
+    addrs[a] = flag(a) ?? (process.stdin.isTTY ? await promptLine(`${ROLE[a]} address: `) : undefined);
+    if (!addrs[a]) delete addrs[a];
+  }
+} else {
+  if (ACTORS.some((a) => flag(a))) throw new Error("address flags are for --dry-run only; a live run takes each key at the hidden prompt");
+  refuseEnvKeys();
+  for (const a of ACTORS) {
+    if (a === "second") {
+      const want = await promptLine("Add a second wallet holding the borrower's ME ID? [y/N] ");
+      if (!/^y/i.test(want)) continue;
+    }
+    const w = await promptWallet(DirectSecp256k1HdWallet, ROLE[a]);
+    wallets[a] = w.wallet;
+    addrs[a] = w.address;
+    line(`  ${a.padEnd(9)} ${addrs[a]}`);
+  }
+}
+const missing = ["lender", "borrower", "agent", "keeper"].filter((a) => !addrs[a]);
+if (missing.length) {
+  printPlan(true);
+  line(`\nmissing addresses for: ${missing.join(", ")}; nothing else checked.`);
+  process.exit(DRY ? 0 : 1);
+}
+
+if (resume) {
+  const same = ACTORS.every((a) => (resume.addrs[a] ?? null) === (addrs[a] ?? null));
+  if (!same) throw new Error(`${runPath("json")} belongs to a run with other keys; move it aside to start a new run`);
+}
+const chk = await checkActors(reader, addrs, cfg, resume);
+line("");
+printPlan(chk.skipSecond, resume?.steps);
+line("");
+chk.notes.forEach((n) => line(`note: ${n}`));
+const short = printBudget(addrs, chk.need, chk.balances);
+if (chk.problems.length) {
+  line("\nCannot run yet:");
+  chk.problems.forEach((p) => line(`  - ${p}`));
+}
+
+if (DRY) {
+  line(`\ndry run: nothing was sent.${chk.problems.length || short ? " Fix the items above before a live run." : " Ready for a live run."}`);
+  process.exit(0);
+}
+if (chk.problems.length) process.exit(1);
+
+// ----- top up short actors from the lender (one faucet claim can fund everyone)
+if (short) {
+  const lacking = ACTORS.filter((a) => addrs[a] && chk.balances[a] < chk.need[a] && a !== "lender");
+  const totalTopUp = lacking.reduce((s, a) => s + (chk.need[a] - chk.balances[a]), 0n);
+  if (chk.balances.lender < chk.need.lender + totalTopUp + FEE_BUDGET * BigInt(lacking.length) || lacking.length === 0) {
+    line(`\nnot enough MEC: claim at ${FAUCET} for the short addresses above, then re-run.`);
+    process.exit(1);
+  }
+  const ok = await promptLine(`\nSend ${lacking.map((a) => `${chk.need[a] - chk.balances[a]} umec to ${a}`).join(", ")} from the lender? [y/N] `);
+  if (!/^y/i.test(ok)) process.exit(1);
+  const lc = await SigningCosmWasmClient.connectWithSigner(RPC, wallets.lender, { gasPrice: price });
+  for (const a of lacking) {
+    const amt = chk.need[a] - chk.balances[a];
+    const r = await lc.sendTokens(addrs.lender, addrs[a], [{ denom: cfg.denom, amount: String(amt) }], feeFor(200_000, price), "rillo demo top-up");
+    line(`  top-up ${a}: ${amt} umec  ${txLink(r.transactionHash)}`);
+  }
+}
+
+// ----- signing clients
+const clients = {};
+for (const a of Object.keys(wallets)) clients[a] = await SigningCosmWasmClient.connectWithSigner(RPC, wallets[a], { gasPrice: price });
+
+// ----- start or resume
+let st = resume;
+if (st) {
+  const done = STEPS.filter((s) => st.steps[s.id]).length;
+  const go = await promptLine(`Resume at step ${done + 1}? [Y/n] `);
+  if (/^n/i.test(go)) process.exit(1);
+} else {
+  if (prior?.finished) line(`note: ${runPath("json")} holds a finished run; it will be replaced (its .md copy too)`);
+  const go = await promptLine("Start the live run? Every step sends a real testnet transaction. [y/N] ");
+  if (!/^y/i.test(go)) process.exit(1);
+  st = { contract: CONTRACT, chain: CHAIN_ID, started: new Date().toISOString(), addrs, loans: {}, steps: {} };
+}
+saveState(st);
+
+/** Send one contract call, print its hash and link, record it. */
+async function send(step, msg, funds = [], expectError) {
+  const who = step.by;
+  const signer = addrs[who];
+  const m = executeMsg(signer, CONTRACT, msg, funds);
+  let fee;
+  if (expectError) {
+    // Confirm the contract refuses it, then put the refusal on chain as a record.
+    let refusedWith = null;
+    try {
+      await clients[who].simulate(signer, [m], "");
+    } catch (e) {
+      refusedWith = e.message;
+    }
+    if (!refusedWith || !refusedWith.includes(expectError)) {
+      throw new Error(`expected the contract to refuse with "${expectError}", got: ${refusedWith ?? "success"}. Stopping before sending anything.`);
+    }
+    fee = feeFor(400_000, price);
+  } else {
+    fee = await estimateFee(clients[who], signer, [m], price);
+  }
+  const r = await clients[who].signAndBroadcast(signer, [m], fee, `rillo demo: ${step.id}`);
+  const failed = r.code !== 0;
+  if (failed && !expectError) throw new Error(`${step.id} failed on chain (code ${r.code}): ${r.rawLog}\n  ${txLink(r.transactionHash)}`);
+  if (!failed && expectError) throw new Error(`${step.id} was expected to be refused but succeeded: ${txLink(r.transactionHash)}`);
+  line(`  tx ${r.transactionHash}  gas ${r.gasUsed}/${r.gasWanted}  fee ${fee.amount[0].amount}${fee.amount[0].denom}${failed ? "  (refused on chain, as intended)" : ""}`);
+  line(`     ${txLink(r.transactionHash)}`);
+  return { hash: r.transactionHash, events: r.events, rawLog: r.rawLog, height: r.height };
+}
+
+const q = (msg) => reader.queryContractSmart(CONTRACT, msg);
+const credit = () => q({ credit_by_address: { address: addrs.borrower } });
+const showCredit = async (label) => {
+  const c = await credit();
+  line(`     ${label}: tier ${c.record.tier}, limit ${mec(c.limit)}, available ${mec(c.available)}, score ${c.score.score}, frozen ${c.frozen}`);
+  return c;
+};
+const loan = (id) => q({ loan: { id: Number(id) } });
+
+const ACT = {
+  deposit_senior: async (s) => ({ r: await send(s, { deposit: { tranche: "senior" } }, [{ denom: cfg.denom, amount: String(A.senior) }]), summary: "deposited" }),
+  deposit_first_loss: async (s) => ({ r: await send(s, { deposit: { tranche: "first_loss" } }, [{ denom: cfg.denom, amount: String(A.firstLoss) }]), summary: "deposited" }),
+  borrow_on_time: async (s) => {
+    await showCredit("before");
+    const r = await send(s, { borrow: { amount: String(A.onTime) } });
+    st.loans.onTime = wasmAttr(r.events, "loan_id");
+    return { r, summary: `loan ${st.loans.onTime}` };
+  },
+  repay_on_time: async (s) => {
+    const l = await loan(st.loans.onTime);
+    const r = await send(s, { repay: { loan_id: l.id } }, [{ denom: cfg.denom, amount: String(BigInt(l.principal) + BigInt(l.fee) - BigInt(l.repaid)) }]);
+    const c = await showCredit("after");
+    if (c.record.tier < 1) throw new Error("tier did not go up; check min_utilization_bps against the amount");
+    return { r, summary: `on time, tier ${c.record.tier}` };
+  },
+  borrow_late: async (s) => {
+    const r = await send(s, { borrow: { amount: String(A.late) } });
+    st.loans.late = wasmAttr(r.events, "loan_id");
+    const l = await loan(st.loans.late);
+    line(`     loan ${l.id} due at chain time ${new Date(secs(l.due_at) * 1000).toISOString()}`);
+    return { r, summary: `loan ${st.loans.late}` };
+  },
+  open_agent_line: async (s) => ({ r: await send(s, { open_agent_line: { agent: addrs.agent, cap: String(A.agentCap), expires_at: null } }), summary: "line open" }),
+  agent_borrow: async (s) => {
+    const r = await send(s, { agent_borrow: { amount: String(A.agent) } });
+    st.loans.agent = wasmAttr(r.events, "loan_id");
+    const l = await loan(st.loans.agent);
+    line(`     loan ${l.id}: recipient ${l.recipient} (agent), owner ${l.owner}, ME ID ${l.did}`);
+    return { r, summary: `loan ${st.loans.agent} on the borrower's ME ID` };
+  },
+  fund_vault: async (s) => ({ r: await send(s, { fund_vault: {} }, [{ denom: cfg.denom, amount: String(VAULT) }]), summary: `vault +${VAULT}` }),
+  auto_repay: async (s) => {
+    const l = await loan(st.loans.agent);
+    await waitUntil(reader, secs(l.due_at) - Number(cfg.autorepay_window_secs) + MARGIN_S, "the auto-repay window");
+    const now = (await chainTime(reader)).t;
+    if (now > secs(l.due_at)) throw new Error("missed the auto-repay window (past the due time); resume would repay late");
+    const r = await send(s, { auto_repay: { loan_id: l.id } });
+    return { r, summary: `repaid from vault, on_time ${wasmAttr(r.events, "on_time")}` };
+  },
+  borrow_default: async (s) => {
+    const r = await send(s, { borrow: { amount: String(A.def) } });
+    st.loans.def = wasmAttr(r.events, "loan_id");
+    const l = await loan(st.loans.def);
+    line(`     loan ${l.id} defaultable after chain time ${new Date((secs(l.due_at) + Number(cfg.grace_secs)) * 1000).toISOString()}`);
+    return { r, summary: `loan ${st.loans.def}` };
+  },
+  repay_late: async (s) => {
+    const l = await loan(st.loans.late);
+    await waitUntil(reader, secs(l.due_at) + MARGIN_S, "the late loan's due time");
+    const now = (await chainTime(reader)).t;
+    if (now > secs(l.due_at) + Number(cfg.grace_secs) - MARGIN_S) throw new Error("past the grace period; this would no longer show a late (in-grace) repayment");
+    const r = await send(s, { repay: { loan_id: l.id } }, [{ denom: cfg.denom, amount: String(BigInt(l.principal) + BigInt(l.fee) - BigInt(l.repaid)) }]);
+    const c = await showCredit("after late repayment");
+    return { r, summary: `late (on_time ${wasmAttr(r.events, "on_time")}), tier ${c.record.tier}` };
+  },
+  mark_default: async (s) => {
+    const l = await loan(st.loans.def);
+    await waitUntil(reader, secs(l.due_at) + Number(cfg.grace_secs) + MARGIN_S, "the end of the grace period");
+    const before = await q({ pool: {} });
+    const r = await send(s, { mark_default: { loan_id: l.id } });
+    const after = await q({ pool: {} });
+    const fl = wasmAttr(r.events, "first_loss_absorbed");
+    const sl = wasmAttr(r.events, "senior_absorbed");
+    line(`     loss ${wasmAttr(r.events, "loss")}: first-loss absorbed ${fl}, senior absorbed ${sl}`);
+    line(`     first-loss ${before.first_loss.total_assets} -> ${after.first_loss.total_assets}; senior ${before.senior.total_assets} -> ${after.senior.total_assets}; new loans open: ${after.new_loans_open}`);
+    await showCredit("borrower");
+    return { r, summary: `first-loss absorbed ${fl}, senior ${sl}` };
+  },
+  refused_frozen: async (s) => ({ r: await send(s, { borrow: { amount: String(A.refused) } }, [], "credit is frozen"), summary: "refused: credit is frozen" }),
+  refused_second_wallet: async (s) => {
+    if (chk.skipSecond) return { skipped: "no wallet holding the same ME ID on testnet (see DEMO.md)" };
+    const r = await send(s, { borrow: { amount: String(A.refused) } }, [], "credit is frozen");
+    return { r, summary: "refused: same ME ID, still frozen" };
+  },
+  recover: async (s) => {
+    const l = await loan(st.loans.def);
+    const r = await send(s, { repay: { loan_id: l.id } }, [{ denom: cfg.denom, amount: String(BigInt(l.principal) + BigInt(l.fee) - BigInt(l.repaid)) }]);
+    const c = await showCredit("after recovery");
+    const p = await q({ pool: {} });
+    line(`     first-loss ${p.first_loss.total_assets}, unrecovered ${p.first_loss.unrecovered_loss}; new loans open: ${p.new_loans_open}`);
+    if (c.frozen) throw new Error("still frozen after recovery");
+    return { r, summary: `status ${wasmAttr(r.events, "status")}, unfrozen` };
+  },
+  revoke_agent_line: async (s) => ({ r: await send(s, { revoke_agent_line: { agent: addrs.agent } }), summary: "line revoked" }),
+};
+
+line("");
+for (const [i, s] of STEPS.entries()) {
+  if (st.steps[s.id]) continue;
+  line(`${String(i + 1).padStart(2)}. [${s.by}] ${s.about}`);
+  try {
+    const out = await ACT[s.id](s);
+    st.steps[s.id] = out.skipped ? { skipped: out.skipped } : { hash: out.r.hash, height: out.r.height, summary: out.summary };
+    if (out.skipped) line(`     skipped: ${out.skipped}`);
+    saveState(st);
+  } catch (e) {
+    saveState(st);
+    line(`\nstopped at step ${i + 1} (${s.id}): ${e.message}`);
+    line(`progress saved to ${runPath("json")}; run the same command again to resume.`);
+    process.exit(1);
+  }
+}
+st.finished = new Date().toISOString();
+saveState(st);
+
+line("\nRun records:");
+STEPS.forEach((s, i) => {
+  const r = st.steps[s.id];
+  line(`  ${String(i + 1).padStart(2)}. ${s.id.padEnd(22)} ${r.skipped ? `skipped (${r.skipped})` : txLink(r.hash)}`);
+});
+line(`\nwritten to ${runPath("md")}`);
