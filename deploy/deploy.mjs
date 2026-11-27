@@ -1,9 +1,12 @@
 // Upload and instantiate rillo-credit on ME Hub testnet.
 //
 //   node deploy.mjs --check     read-only: chain id, VM versions, gas price, wasm
-//   MNEMONIC="..." node deploy.mjs
+//   node deploy.mjs             prompts for the deployer seed phrase (hidden input)
 //
-// Env (all optional except MNEMONIC for a real deploy):
+// The seed phrase is read from the terminal only, never from argv or the
+// environment, so it does not land in shell history or `ps` output.
+//
+// Env (all optional):
 //   RPC        default https://beta-hub-26657.explorer-testnet.me
 //   LCD        default https://beta-hub-1317.explorer-testnet.me
 //   WASM       default ../artifacts/rillo_credit.wasm
@@ -14,6 +17,7 @@
 // Admin, underwriter and treasury left empty in INIT are set to the deployer.
 
 import { readFileSync } from "node:fs";
+import { createInterface } from "node:readline";
 import { createHash } from "node:crypto";
 import { SigningCosmWasmClient } from "@cosmjs/cosmwasm-stargate";
 import { DirectSecp256k1HdWallet } from "@cosmjs/proto-signing";
@@ -60,8 +64,23 @@ const check = process.argv.includes("--check");
 const { wasm, price } = await preflight();
 if (check) process.exit(0);
 
-if (!process.env.MNEMONIC) throw new Error("set MNEMONIC (cosmos secp256k1 key, coin type 118) or run with --check");
-const wallet = await DirectSecp256k1HdWallet.fromMnemonic(process.env.MNEMONIC, { prefix: PREFIX });
+// Read a line from the terminal without echoing it.
+function promptHidden(question) {
+  if (!process.stdin.isTTY) throw new Error("the seed phrase prompt needs an interactive terminal");
+  return new Promise((resolve, reject) => {
+    const rl = createInterface({ input: process.stdin, output: process.stdout, terminal: true });
+    let muted = false;
+    rl._writeToOutput = (s) => { if (!muted || s.includes("\n")) rl.output.write(muted ? "\n" : s); };
+    rl.on("SIGINT", () => { rl.close(); reject(new Error("cancelled")); });
+    rl.question(question, (answer) => { rl.close(); resolve(answer); });
+    muted = true;
+  });
+}
+
+if (process.env.MNEMONIC) throw new Error("MNEMONIC is no longer read from the environment; unset it and enter the phrase at the prompt");
+const phrase = (await promptHidden("Deployer seed phrase (cosmos secp256k1, coin type 118; input hidden): "))
+  .trim().split(/\s+/).join(" ");
+const wallet = await DirectSecp256k1HdWallet.fromMnemonic(phrase, { prefix: PREFIX });
 const [{ address }] = await wallet.getAccounts();
 const client = await SigningCosmWasmClient.connectWithSigner(RPC, wallet, { gasPrice: price });
 if ((await client.getChainId()) !== CHAIN_ID) throw new Error("RPC is not on " + CHAIN_ID);

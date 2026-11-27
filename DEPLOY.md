@@ -60,7 +60,7 @@ The deployer does not need an ME ID. Borrowers do (see step 4).
 cd deploy
 npm ci
 node deploy.mjs --check                 # read-only preflight
-MNEMONIC="..." node deploy.mjs          # MsgStoreCode, then MsgInstantiateContract
+node deploy.mjs                         # prompts for the seed phrase (hidden), then MsgStoreCode, MsgInstantiateContract
 ```
 
 The script checks the chain ID and VM version, uses the node's minimum gas
