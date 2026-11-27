@@ -24,7 +24,8 @@ jobs:
           docker run --rm -v "$(pwd)":/code \
             --mount type=volume,source=registry_cache,target=/usr/local/cargo/registry \
             cosmwasm/optimizer:0.16.1
-      - uses: dtolnay/rust-toolchain@stable
+      # cosmwasm-check 1.4.x (wasmer 4.1) does not link on current stable Rust
+      - uses: dtolnay/rust-toolchain@1.81.0
       - name: Check against the chain's VM version
         run: |
           cargo install cosmwasm-check --version 1.4.1 --locked
