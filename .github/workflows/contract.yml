@@ -24,11 +24,12 @@ jobs:
           docker run --rm -v "$(pwd)":/code \
             --mount type=volume,source=registry_cache,target=/usr/local/cargo/registry \
             cosmwasm/optimizer:0.16.1
-      # cosmwasm-check 1.4.x (wasmer 4.1) does not link on current stable Rust
-      - uses: dtolnay/rust-toolchain@1.81.0
+      # cosmwasm-check 1.5 uses the same wasmer 4 validation rules as the
+      # chain's VM 1.4; older wasmer does not link on the newest Rust.
+      - uses: dtolnay/rust-toolchain@1.86.0
       - name: Check against the chain's VM version
         run: |
-          cargo install cosmwasm-check --version 1.4.1 --locked
+          cargo install cosmwasm-check --version 1.5.11 --locked
           cosmwasm-check --available-capabilities iterator,staking,stargate,cosmwasm_1_1,cosmwasm_1_2,cosmwasm_1_3,cosmwasm_1_4 artifacts/rillo_credit.wasm
           ls -l artifacts
       - uses: actions/upload-artifact@v4
