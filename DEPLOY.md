@@ -59,16 +59,27 @@ The deployer does not need an ME ID. Borrowers do (see step 4).
 ```sh
 cd deploy
 npm ci
-node deploy.mjs --check                 # read-only preflight
-node deploy.mjs                         # prompts for the seed phrase (hidden), then MsgStoreCode, MsgInstantiateContract
+node deploy.mjs instantiate.demo.json --check     # read-only preflight
+node deploy.mjs instantiate.demo.json             # demo copy, label rillo-credit-v0.1-demo
+node deploy.mjs instantiate.testnet.json          # real settings, label rillo-credit-v0.1-testnet
 ```
 
-The script checks the chain ID and VM version, uses the node's minimum gas
-price, simulates gas for each tx, sets the deployer as the wasm admin (so
-`migrate` works later) and queries `config` on the new contract.
-`CODE_ID=<id>` skips the upload. `INIT=<file>` uses another instantiate message.
+The config file is required, and each config gets its own contract label:
+`rillo-credit-v0.1-<name>`. The seed phrase is read at a hidden prompt.
 
-`deploy/instantiate.testnet.json` is the testnet config. Empty `admin`,
+The script:
+- checks the chain ID and VM version,
+- uses the node's minimum gas price,
+- simulates gas for each tx,
+- sets the deployer as the wasm admin, so `migrate` works later,
+- queries `config` on the new contract.
+
+Every tx pays at least 10,000 umec. me-hub rejects lower fees in CheckTx
+(`app/ante/fee_deduct.go:27`), and CosmJS's own "auto" fee for a small wasm tx
+comes out below that. `CODE_ID=<id>` skips the upload. The demo copy and its
+lifecycle runner are described in DEMO.md.
+
+`deploy/instantiate.testnet.json` holds the real settings. Empty `admin`,
 `underwriter` and `treasury` become the deployer. Two values are different
 from the unit tests:
 
