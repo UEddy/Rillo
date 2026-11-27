@@ -2,15 +2,19 @@
 
 The live demo runs on ME Hub testnet (`mechain_400-1`) against a **separate demo
 copy** of the contract (`deploy/instantiate.demo.json`, label `rillo-credit-v0.1-demo`).
-The demo copy uses 10-minute loans so the whole lifecycle fits in about 24 minutes. The
-submission states the real settings (`deploy/instantiate.testnet.json`): a 14-day term
-and a 7-day grace period.
+The demo copy uses 10-minute loans and 60-second promotion rules, so the whole lifecycle
+fits in about 25 minutes. The submission states the real settings
+(`deploy/instantiate.testnet.json`): a 14-day term, a 7-day grace period and a 1% fee per
+loan, which is about 26% a year on the 14-day term.
 
 | | Demo copy | Real settings |
 |---|---|---|
 | Loan term | 600 s | 1,209,600 s (14 days) |
 | Grace period | 300 s | 604,800 s (7 days) |
 | Auto-repay window | 120 s before due | 172,800 s (2 days) |
+| Minimum loan age for promotion | 60 s | 604,800 s (7 days) |
+| Promotion cooldown | 60 s | 604,800 s (7 days) |
+| Fee per loan | 1% (100 bps) | 1% (100 bps) |
 | Credit limits by tier | 0.2 / 0.5 / 1 / 2 MEC | 5 / 20 / 50 / 150 MEC |
 | Commitment minimum | 0.04 MEC | 1 MEC |
 | Everything else | same | same |
@@ -28,11 +32,14 @@ links are the run records for the submission.
 1. The lender deposits 0.05 MEC into the senior layer.
 2. The lender deposits 0.05 MEC into the first-loss layer.
 3. The borrower borrows 0.1 MEC at tier 0, where the limit is 0.2 MEC.
-4. The borrower repays on time, and the tier goes from 0 to 1 (limit 0.5 MEC).
+4. The borrower repays on time after holding the loan at least 60 s, and the tier goes
+   from 0 to 1 (limit 0.5 MEC). The runner waits out the 60 s minimum loan age, and any
+   cooldown left from an earlier run, before sending this repayment. It stops if the
+   contract doesn't report `promotion=promoted`.
 5. The borrower borrows 0.05 MEC, to be repaid late.
 6. The borrower opens a 0.05 MEC credit line for the agent.
 7. The agent borrows 0.05 MEC on that line. The debt is recorded on the borrower's ME ID.
-8. The borrower tops up the repayment vault with what the agent loan owes (0.0515 MEC).
+8. The borrower tops up the repayment vault with what the agent loan owes (0.0505 MEC).
 9. The keeper triggers auto-repay from the vault. It waits until 120 s before the due
    time.
 10. The borrower borrows 0.05 MEC and doesn't repay it.
@@ -49,8 +56,8 @@ links are the run records for the submission.
 
 Why these amounts:
 - **On-time loan (0.1 MEC):** exactly 50% of the tier-0 limit. That is the smallest
-  amount that earns a promotion (`min_utilization_bps` 5000, `contract.rs` in
-  `apply_payment`).
+  amount that earns a promotion (`min_utilization_bps` 5000, `promotion_check` in
+  `contract.rs`). With the 1% fee it owes 0.101 MEC, inside the 0.2 MEC limit.
 - **First-loss deposit (0.05 MEC):** covers the whole defaulted principal, so senior
   takes nothing.
 - **Liquidity:** at most 0.1 MEC is ever out at once, and at most 2 loans are active,
@@ -86,15 +93,17 @@ Real fees are 10,000 umec for these txs, because me-hub has a 10,000 umec fee fl
 | Actor | Smallest balance | Txs |
 |---|---|---|
 | lender | 10,040,000 umec = 0.1004 MEC | 2 |
-| borrower | 5,950,000 umec = 0.0595 MEC | 10 |
+| borrower | 5,450,000 umec = 0.0545 MEC | 10 |
 | agent | 20,000 umec = 0.0002 MEC | 1 |
 | keeper | 40,000 umec = 0.0004 MEC | 2 |
 | second (if used) | 20,000 umec = 0.0002 MEC | 1 |
-| **run total** | **16,070,000 umec = 0.1607 MEC** | 16 |
-| deployer | about 360,000 umec = 0.0036 MEC | upload (about 15.8M gas on testnet) + instantiate |
+| **run total** | **15,570,000 umec = 0.1557 MEC** | 16 |
+| deployer | about 364,000 umec = 0.0036 MEC | upload (about 16.0M gas on testnet) + instantiate |
 
-The borrower's 0.0595 MEC is the four loan fees (0.0075 MEC), plus the 0.05 MEC it puts
-in the vault (the agent keeps the 0.05 MEC it borrowed), plus fees.
+The borrower's 0.0545 MEC is the four 1% loan fees (0.0025 MEC), plus the 0.05 MEC it
+puts in the vault (the agent keeps the 0.05 MEC it borrowed), plus tx fees. The runner
+computes these figures from `fee_bps` in `instantiate.demo.json`, so `--dry-run` always
+shows the current ones.
 
 **One faucet claim (2 MEC) covers everything, about 12 times over.** Claim once for the
 lender address. When the run starts, `run.mjs` offers to send each short actor exactly
@@ -159,25 +168,38 @@ freeze keyed by ME ID through the `credit` query by ME ID.
 ## Do the short terms change the logic?
 
 No contract logic assumes days. The score and the tier change only on repayment and
-default events (`score.rs`, `contract.rs` in `apply_payment` and `exec_mark_default`).
-`validate_config` sets no minimum term (`contract.rs:90-128`). These points are worth
-knowing for the submission and for Eddy's decisions:
+default events (`score.rs`, `contract.rs` in `apply_payment`, `promotion_check` and
+`exec_mark_default`). Every duration is a config value in seconds, validated in
+`validate_config`. The demo copy only shortens those values.
 
-1. **Promotion is instant at any term.** A loan repaid in the same block it was opened
-   still promotes (test `promotion_does_not_depend_on_loan_duration`). The demo makes
-   this visible, but it holds for the 14-day settings too: someone could climb all four
-   tiers in minutes for 3% per step. The only brakes are the 50% utilization rule and
-   the fee. A minimum loan age before promotion would close this. That's a design
-   change, so it's Eddy's call.
-2. **The fee is a flat 3% per loan, whatever the term.** The demo's 10-minute loans
-   don't show a realistic rate. With the real 14-day term, 3% is roughly 78% a year
-   (simple interest).
+1. **Promotion needs time, at both settings.** An on-time repayment promotes only if all
+   of these hold:
+   - the loan used at least 50% of the limit,
+   - it was outstanding for at least `min_promotion_age_secs` (demo 60 s, real 7 days),
+   - the last promotion was at least `promotion_cooldown_secs` ago (demo 60 s, real 7
+     days).
+
+   Earlier repayments still count as on time and still raise the score. The repayment's
+   `promotion` attribute says what happened: `promoted`, `too_young`, `cooldown`,
+   `low_utilization` or `top_tier`. This stops bust-out farming, where someone climbs
+   all four tiers in minutes and then defaults on the top limit. With the real settings,
+   reaching tier 3 takes at least three 7-day loans, about 21 days. The tests
+   `bust_out_farming_stays_at_tier_zero` and
+   `bust_out_farming_cannot_pass_tier_one_within_the_cooldown` cover both brakes.
+2. **The fee is 1% per loan, whatever the term.** With the real 14-day term that's about
+   26% a year (simple, 365/14 × 1%). The demo's 10-minute loans don't show a realistic
+   rate.
 3. **A default pauses all new loans until recovery.** It nearly empties first-loss,
    which drops below the 10% minimum ratio (asserted in the demo test). That holds at
    any term. With the small demo pool, one default pauses everyone. Size the real pool
    so one tier-0 default doesn't empty first-loss.
-4. **The windows are tight but workable.** Auto-repay has 120 s (about 24 blocks) and
-   the late repayment has 300 s (about 60 blocks). The runner waits on chain time and
-   refuses to act outside the window.
+4. **The windows are tight but workable.** In the demo:
+   - auto-repay has 120 s (about 24 blocks),
+   - the late repayment has 300 s (about 60 blocks),
+   - the promotion repayment has to wait 60 s.
+
+   The runner waits on chain time and refuses to act outside a window.
 5. **The commitment bonus isn't in the run.** The demo minimum (0.04 MEC) is scaled from
    tier 0. I didn't check whether ME's fixed deposits have an on-chain minimum above it.
+   The bonus counts as a promotion: it starts the cooldown, so it can't be stacked with
+   an immediate loan promotion (test `commitment_bonus_starts_the_cooldown`).
