@@ -35,7 +35,8 @@ Target: first prize. Every judging criterion should land at 9+ out of 10.
 ## Verified facts (from the me-hub source; re-verify if the chain upgrades)
 
 - ME Hub: Cosmos SDK v0.47.13 (ME fork), wasmd v0.43.0, wasmvm v1.4.1. Address prefix `me`.
-  Testnet chain id `mechain_400-1`, LCD `beta-hub-1317.explorer-testnet.me`.
+  Mainnet chain id `me-chain` (me-docs for-developers.md:61). Testnet chain id
+  `mechain_400-1`, LCD `beta-hub-1317.explorer-testnet.me`.
 - Chain capabilities: iterator, staking, stargate, cosmwasm_1_1 to cosmwasm_1_4.
   Stay on cosmwasm-std 1.5 (no 2.x).
 - Build with `cosmwasm/optimizer:0.16.1` (Rust 1.81). Newer Rust emits Wasm features this
