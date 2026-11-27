@@ -3,3 +3,4 @@ artifacts/
 schema/
 .env
 *.key
+node_modules/
