@@ -76,7 +76,7 @@ const STEPS = [
   { id: "deposit_senior", by: "lender", flow: { lender: -A.senior }, about: "Lender deposits 0.05 MEC into the senior layer" },
   { id: "deposit_first_loss", by: "lender", flow: { lender: -A.firstLoss }, about: "Lender deposits 0.05 MEC into the first-loss layer" },
   { id: "borrow_on_time", by: "borrower", flow: { borrower: A.onTime }, about: "Borrower borrows 0.1 MEC at tier 0 (limit 0.2 MEC)" },
-  { id: "repay_on_time", by: "borrower", flow: { borrower: -(A.onTime + feeOf(A.onTime)) }, about: "Borrower repays on time: tier 0 -> 1 (limit 0.5 MEC)" },
+  { id: "repay_on_time", by: "borrower", flow: { borrower: -(A.onTime + feeOf(A.onTime)) }, wait: "60 s promotion age and any running cooldown", about: "Borrower repays on time after holding the loan 60 s: tier 0 -> 1 (limit 0.5 MEC)" },
   { id: "borrow_late", by: "borrower", flow: { borrower: A.late }, about: "Borrower borrows 0.05 MEC (will repay late)" },
   { id: "open_agent_line", by: "borrower", flow: {}, about: "Borrower opens a 0.05 MEC credit line for the agent" },
   { id: "agent_borrow", by: "agent", flow: { agent: A.agent }, about: "Agent borrows 0.05 MEC on the line; the debt sits on the borrower's ME ID" },
@@ -268,7 +268,7 @@ function printPlan(skipSecond, done = {}) {
     const wait = s.wait ? `  (waits for the ${s.wait})` : "";
     line(`  ${String(i + 1).padStart(2)}. [${s.by}] ${s.about}${wait}${skip}`);
   });
-  line("  About 24 minutes end to end, almost all of it waiting on chain time.");
+  line("  About 25 minutes end to end, almost all of it waiting on chain time.");
 }
 
 function printBudget(addrs, need, balances) {
@@ -464,7 +464,8 @@ const q = (msg) => reader.queryContractSmart(CONTRACT, msg);
 const credit = () => q({ credit_by_address: { address: addrs.borrower } });
 const showCredit = async (label) => {
   const c = await credit();
-  line(`     ${label}: tier ${c.record.tier}, limit ${mec(c.limit)}, available ${mec(c.available)}, score ${c.score.score}, frozen ${c.frozen}`);
+  line(`     ${label}: tier ${c.record.tier}, limit ${mec(c.limit)}, available ${mec(c.available)}, score ${c.score.score}, frozen ${c.frozen}` +
+    (c.next_promotion_after ? `, next promotion after ${new Date(secs(c.next_promotion_after) * 1000).toISOString()}` : ""));
   return c;
 };
 const loan = (id) => q({ loan: { id: Number(id) } });
@@ -480,10 +481,19 @@ const ACT = {
   },
   repay_on_time: async (s) => {
     const l = await loan(st.loans.onTime);
+    // Promotion needs the loan outstanding min_promotion_age_secs and, after an
+    // earlier promotion (a re-run), the cooldown over. Repaying sooner would be
+    // on time but would not change the tier.
+    const before = await credit();
+    const agedAt = secs(l.opened_at) + Number(cfg.min_promotion_age_secs);
+    const cooledAt = before.next_promotion_after ? secs(before.next_promotion_after) : 0;
+    await waitUntil(reader, Math.max(agedAt, cooledAt) + MARGIN_S, "the promotion rules (minimum loan age, cooldown)");
+    if ((await chainTime(reader)).t > secs(l.due_at) - MARGIN_S) throw new Error("too close to the due time to show an on-time promotion");
     const r = await send(s, { repay: { loan_id: l.id } }, [{ denom: cfg.denom, amount: String(BigInt(l.principal) + BigInt(l.fee) - BigInt(l.repaid)) }]);
+    const promotion = wasmAttr(r.events, "promotion");
     const c = await showCredit("after");
-    if (c.record.tier < 1) throw new Error("tier did not go up; check min_utilization_bps against the amount");
-    return { r, summary: `on time, tier ${c.record.tier}` };
+    if (promotion !== "promoted") throw new Error(`repaid on time but not promoted (contract says "${promotion}")`);
+    return { r, summary: `on time, promoted to tier ${c.record.tier}` };
   },
   borrow_late: async (s) => {
     const r = await send(s, { borrow: { amount: String(A.late) } });

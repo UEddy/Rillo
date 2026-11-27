@@ -1,0 +1,110 @@
+# Rillo
+
+Rillo is a credit layer for verified humans and their AI agents on ME Network (Meta
+Earth). It is a CosmWasm contract on ME Hub. Credit belongs to a person's ME ID, not to
+a wallet address. Repaying on time unlocks larger limits, and a person can extend part
+of their credit to an AI agent. The project is an entry for the HARBOR hackathon, On-chain
+Finance and Trading track.
+
+## How it works
+
+**Who can borrow.** Only an address with an active ME ID at KYC level 2 (advanced
+verification) or higher. The contract asks ME Hub directly through the whitelisted
+Stargate query `/metaearth.did.Query/Did`. Credit records are keyed by ME ID, so moving
+to a new wallet doesn't reset a history or escape a default.
+
+**Where the money comes from.** Lenders deposit into one of two layers:
+- **First-loss.** It takes losses first. In return its capital earns 3× the fee share
+  per unit that senior earns (`junior_weight_bps` 30000). New loans are only open while
+  first-loss is at least 10% of the pool.
+- **Senior.** It is protected by first-loss. Recoveries refill senior first.
+
+Rillo keeps 10% of each fee (`protocol_fee_bps` 1000).
+
+**What a loan costs.** A flat fee of 1% of principal per loan (`fee_bps` 100). The credit
+limit covers principal plus fee. With the real 14-day term that's about 26% a year.
+
+**Credit limits and promotion.** Everyone starts at tier 0. With the real settings the
+four tiers are 5 / 20 / 50 / 150 (MEC on testnet, which has no USDT). An on-time
+repayment always counts toward the score. It raises the tier by one only if all
+of these hold:
+1. **Utilization:** the loan used at least 50% of the limit at the time
+   (`min_utilization_bps`). Dust loans don't count.
+2. **Age:** the loan was outstanding at least `min_promotion_age_secs` (7 days). Repaying
+   sooner is still on time and still raises the score, but leaves the tier alone.
+3. **Cooldown:** the last promotion was at least `promotion_cooldown_secs` ago (7 days).
+
+Together these stop bust-out farming, where someone climbs every tier in minutes with
+quick borrow-and-repay rounds and then defaults on the top limit. Reaching the top tier
+takes at least three 7-day loans. Each repayment reports a `promotion` attribute:
+`promoted`, `too_young`, `cooldown`, `low_utilization`, `top_tier` or `none`. The
+`credit` query returns `next_promotion_after`. A late repayment costs one tier. A
+verified ME fixed deposit can unlock tier 1 once, and that counts as a promotion for the
+cooldown.
+
+**The score.** A transparent 300-850 number computed only from the ME ID's on-chain
+record. It starts at 500:
+- +25 per on-time repayment, up to +300,
+- +30 for the commitment bonus,
+- −30 per late repayment,
+- −150 per default, which is permanent,
+- −100 while a default is unpaid.
+
+Any app can read it with `credit` (by ME ID) or `credit_by_address`.
+
+**Agents.** A verified human can open capped, revocable credit lines for AI agent
+addresses. The agent borrows and receives the funds. The debt sits on the owner's ME ID
+and limit, and the line stops working the moment the owner's ME ID is no longer active.
+
+**Repayment vault and keeper.** A borrower can prefund a vault. Anyone, typically a
+repayment agent, can trigger `auto_repay` in the window before the due time. Vault money
+can only repay the owner's loans or go back to the owner.
+
+**Defaults.** After the due time plus a grace period, anyone can mark a loan defaulted.
+First-loss absorbs the unpaid principal first, the ME ID is frozen for every wallet that
+holds it, and the score drops. Repaying the debt later recovers the loan and unfreezes
+the ME ID. The default stays on the record.
+
+## Settings
+
+| | Real settings (`deploy/instantiate.testnet.json`) | Demo copy (`deploy/instantiate.demo.json`) |
+|---|---|---|
+| Loan term / grace | 14 days / 7 days | 600 s / 300 s |
+| Auto-repay window | 2 days before due | 120 s before due |
+| Promotion: minimum loan age / cooldown | 7 days / 7 days | 60 s / 60 s |
+| Fee per loan | 1% | 1% |
+| Limits by tier (testnet, MEC) | 5 / 20 / 50 / 150 | 0.2 / 0.5 / 1 / 2 |
+
+The demo copy is a separate contract with shortened durations, so the whole lifecycle
+can be shown on testnet in about 25 minutes. The product's terms are the real settings.
+
+## Repository
+
+- `contracts/rillo-credit/`: the contract.
+  - `meid.rs`: ME ID and fixed-deposit queries.
+  - `pool.rs`: senior and first-loss accounting.
+  - `score.rs`: the score and limits.
+  - `contract.rs`: messages and rules.
+  - `tests.rs`: lifecycle tests against a mock ME Hub that answers the Stargate queries
+    the way the chain does.
+- `deploy/`: upload and instantiate on testnet (`deploy.mjs <config.json>`), and the two
+  configs. See [DEPLOY.md](DEPLOY.md).
+- `demo/run.mjs`: runs the full lifecycle against the demo copy and prints every tx with
+  an explorer link. See [DEMO.md](DEMO.md).
+
+## Build and test
+
+```sh
+cargo test --locked
+docker run --rm -v "$(pwd)":/code \
+  --mount type=volume,source=registry_cache,target=/usr/local/cargo/registry \
+  cosmwasm/optimizer:0.16.1
+```
+
+ME Hub runs wasmd v0.43 and wasmvm v1.4.1, so the contract stays on cosmwasm-std 1.5 and
+builds with optimizer 0.16.1 (Rust 1.81). CI checks the wasm with `cosmwasm-check 1.4.1`.
+
+## Status
+
+Not audited. The real settings are for testnet; any mainnet deployment would use tiny
+limits and a small pool.
