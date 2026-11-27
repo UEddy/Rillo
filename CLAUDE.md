@@ -41,8 +41,9 @@ Target: first prize. Every judging criterion should land at 9+ out of 10.
 - Build with `cosmwasm/optimizer:0.16.1` (Rust 1.81). Newer Rust emits Wasm features this
   VM rejects. Dependencies are pinned to rust-version 1.81
   (`CARGO_RESOLVER_INCOMPATIBLE_RUST_VERSIONS=fallback cargo generate-lockfile`).
-- CI validates with `cosmwasm-check 1.5.11` on Rust 1.86 (1.4.1 no longer compiles on
-  current Rust). The wasm ships as the `rillo-credit-wasm` artifact.
+- CI validates with `cosmwasm-check 1.4.1` (the chain's exact VM) built on Rust 1.83
+  (its locked deps need 1.83; current stable fails to link it). The optimizer stays on
+  1.81. The wasm ships as the `rillo-credit-wasm` artifact.
 - Contracts can make exactly three Stargate queries (app/keepers/wasm_me_query.go):
   `/metaearth.did.Query/Did`, `/metaearth.wstaking.Query/Region`,
   `/metaearth.wstaking.Query/FixedDeposit`. Requests are protobuf; responses are proto
@@ -55,11 +56,43 @@ Target: first prize. Every judging criterion should land at 9+ out of 10.
 - The FixedDeposit query looks up by id only and ignores the address, so the contract
   must check `account == sender`. A fixed deposit can't be withdrawn before `end_time`.
 - No ME ID precompile exists on the EVM side, so Rillo is a CosmWasm contract.
-- USDT on ME Hub is the bank denom `uusdt`.
+- USDT on ME Hub (mainnet) is the bank denom `uusdt`.
+- Key types: med defaults to coin type 60 / eth_secp256k1 (`SetBip44CoinType`), but the
+  ante handler falls back to the standard SDK check, so a plain secp256k1 coin-type-118
+  key signs fine. The deployer is a dedicated key, never an ME Pass wallet phrase.
+
+## Testnet (verified live, see DEPLOY.md)
+
+- `mechain_400-1`, med v2.0.18. RPC `https://beta-hub-26657.explorer-testnet.me`.
+- Code upload and instantiate permissions: Everybody. Min gas price `0.02umec`.
+- No USDT on testnet: only `umec` (8 decimals) and one IBC denom. Testnet config lends umec.
+- LCD `GET /metaearth/did/did?address=` mirrors the Did query the contract uses.
+
+## Open questions (answer from sources before building on them)
+
+1. **Testnet MEC.** How does a new address get testnet MEC? ME's June 2026 press release
+   (Chainwire, via The Block) mentions a developer faucet; ME's docs list it as in
+   development. Find the real faucet or other route.
+2. **Testnet ME IDs.** Can a new testnet address get an ME ID at KYC level 2 or higher?
+   If not, testnet can only cover upload, instantiate, queries, deposits and rejected
+   borrows, and the full lifecycle must run on mainnet.
+3. **Mainnet upload permission.** Is `code_upload_access` on mainnet (`mechain_100-1`)
+   Everybody, an allow-list, or governance only? If restricted, what's the route
+   (Open Platform developer registration, a proposal, something else)?
+4. **Mainnet endpoint.** A working mainnet RPC/LCD. It isn't in the docs or the Cosmos
+   chain registry. Candidates: the mainnet explorer, the ME Pass app's or the bridge's
+   network calls, the Open Platform docs.
+5. **Mainnet cost.** Gas in MEC for upload, instantiate and a full demo run, plus the
+   smallest USDT pool seed that still demonstrates first-loss absorbing a default.
+   Eddy decides whether to spend it (zero-spend rule).
+
+Mainnet means real money and an unaudited contract: tiny limits, a small pool, and a
+separate admin key that can pause (pause blocks new loans only) and migrate.
 
 ## Plan
 
-- Week 1 (to Dec 4): contract and tests (done), testnet deploy path, deploy.
+- Week 1 (to Dec 4): contract and tests (done), testnet deploy path (done, not yet
+  deployed), answer the open questions, deploy to testnet, then mainnet if cleared.
 - Week 2 (to Dec 11): ME Pass mini-app with gas paid by Rillo, underwriting and repayment
   agents, score lookup.
 - Week 3 (to Dec 18): live run with real ME IDs, including a late payment and a default.
