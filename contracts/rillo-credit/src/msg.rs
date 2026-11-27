@@ -20,6 +20,11 @@ pub struct InstantiateMsg {
     pub min_junior_ratio_bps: u16,
     pub limit_ladder: Vec<Uint128>,
     pub min_utilization_bps: u16,
+    /// A repayment counts toward promotion only if the loan was outstanding
+    /// at least this long.
+    pub min_promotion_age_secs: u64,
+    /// At most one promotion per this period.
+    pub promotion_cooldown_secs: u64,
     pub max_active_loans: u32,
     pub max_agent_lines: u32,
     pub commitment_denom: String,
@@ -92,6 +97,8 @@ pub struct ConfigUpdate {
     pub min_junior_ratio_bps: Option<u16>,
     pub limit_ladder: Option<Vec<Uint128>>,
     pub min_utilization_bps: Option<u16>,
+    pub min_promotion_age_secs: Option<u64>,
+    pub promotion_cooldown_secs: Option<u64>,
     pub max_active_loans: Option<u32>,
     pub max_agent_lines: Option<u32>,
     pub commitment_denom: Option<String>,
@@ -146,6 +153,9 @@ pub struct CreditResponse {
     pub limit: Uint128,
     pub available: Uint128,
     pub next_tier_limit: Option<Uint128>,
+    /// Earliest time the promotion cooldown allows the next promotion
+    /// (None: no promotion yet, so no cooldown is running).
+    pub next_promotion_after: Option<Timestamp>,
     pub frozen: bool,
 }
 

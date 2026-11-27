@@ -124,12 +124,14 @@ fn init_msg() -> InstantiateMsg {
         loan_term_secs: 14 * DAY,
         grace_secs: 7 * DAY,
         autorepay_window_secs: 2 * DAY,
-        fee_bps: 300,
+        fee_bps: 100,
         protocol_fee_bps: 1_000,
         junior_weight_bps: 30_000,
         min_junior_ratio_bps: 1_000,
         limit_ladder: ladder(),
         min_utilization_bps: 5_000,
+        min_promotion_age_secs: 7 * DAY,
+        promotion_cooldown_secs: 7 * DAY,
         max_active_loans: 2,
         max_agent_lines: 3,
         commitment_denom: "umec".into(),
@@ -176,6 +178,13 @@ impl T {
         let f = if funds > 0 { coins(funds, &self.denom) } else { vec![] };
         let r = execute(self.deps.as_mut(), self.env.clone(), mock_info(sender, &f), msg);
         self.check_invariant();
+        if let Ok(resp) = &r {
+            // wasmd v0.43 rejects the whole tx on an empty attribute key or
+            // value (x/wasm/keeper/events.go:52-60); the mock would not.
+            for a in &resp.attributes {
+                assert!(!a.key.trim().is_empty() && !a.value.trim().is_empty(), "empty attribute {a:?}");
+            }
+        }
         r
     }
 
@@ -259,6 +268,10 @@ fn rejects_unsafe_configs() {
         bad(&|m| m.limit_ladder = vec![Uint128::new(10), Uint128::new(10)]),
         bad(&|m| m.limit_ladder = vec![Uint128::zero(), Uint128::new(10)]),
         bad(&|m| m.loan_term_secs = 0),
+        bad(&|m| m.min_promotion_age_secs = 0),
+        bad(&|m| m.min_promotion_age_secs = m.loan_term_secs + 1),
+        bad(&|m| m.promotion_cooldown_secs = 0),
+        bad(&|m| m.promotion_cooldown_secs = 365 * DAY + 1),
     ];
     for m in cases {
         let e = instantiate(deps.as_mut(), mock_env(), mock_info("x", &[]), m).unwrap_err();
@@ -298,18 +311,20 @@ fn full_happy_path_builds_credit() {
     assert_eq!(c.limit, Uint128::new(5_000_000));
     assert_eq!(c.score.score, 500);
 
-    // limit covers principal + 3% fee: 4.85 + 0.1455 <= 5
-    let over = t.borrow("alice", 4_900_000).unwrap_err();
+    // limit covers principal + 1% fee: 4.96 + 0.0496 > 5
+    let over = t.borrow("alice", 4_960_000).unwrap_err();
     assert!(matches!(over, ContractError::OverLimit { .. }));
     let id = t.borrow("alice", 4_800_000).unwrap();
     let l = t.loan(id);
-    assert_eq!(l.fee, Uint128::new(144_000));
+    assert_eq!(l.fee, Uint128::new(48_000));
     assert_eq!(l.owner, Addr::unchecked("alice"));
     assert_eq!(t.pool().pool.lent, Uint128::new(4_800_000));
 
+    // outstanding 10 days: past the 7-day minimum age, no promotion yet
     t.advance(10 * DAY);
     let r = t.repay_all("alice", id);
     assert_eq!(attr(&r, "on_time"), "true");
+    assert_eq!(attr(&r, "promotion"), "promoted");
     assert_eq!(attr(&r, "tier"), "1");
     assert_eq!(attr(&r, "score"), "525");
 
@@ -318,18 +333,19 @@ fn full_happy_path_builds_credit() {
     assert_eq!(c.record.repaid_on_time, 1);
     assert_eq!(c.record.outstanding, Uint128::zero());
     assert_eq!(c.next_tier_limit, Some(Uint128::new(50_000_000)));
+    assert_eq!(c.next_promotion_after, Some(t.env.block.time.plus_seconds(7 * DAY)));
 
-    // fee 144_000: 14_400 protocol, rest split senior 9000 : junior 3000 by weight
+    // fee 48_000: 4_800 protocol, rest split senior 9000 : junior 3000 by weight
     let p = t.pool();
-    assert_eq!(p.pool.protocol_fees, Uint128::new(14_400));
+    assert_eq!(p.pool.protocol_fees, Uint128::new(4_800));
     assert_eq!(p.pool.lent, Uint128::zero());
     let earned_s = p.senior.total_assets.u128() - 900_000_000;
     let earned_j = p.first_loss.total_assets.u128() - 100_000_000;
-    assert_eq!(earned_s + earned_j, 129_600);
+    assert_eq!((earned_s, earned_j), (32_400, 10_800));
     assert!(earned_j * 9 > earned_s, "first-loss must earn more per dollar");
 
     let r = t.exec("anyone", 0, ExecuteMsg::ClaimProtocolFees {}).unwrap();
-    assert_eq!(sent(&r), vec![("treasury".to_string(), 14_400)]);
+    assert_eq!(sent(&r), vec![("treasury".to_string(), 4_800)]);
 
     // lenders exit with their yield
     let lj: LenderResponse = t.q(QueryMsg::Lender { address: "lender_j".into() });
@@ -355,6 +371,7 @@ fn late_repayment_costs_a_tier_and_score() {
     let mut t = T::new();
     t.fund_pool(900_000_000, 100_000_000);
     let id = t.borrow("alice", 4_000_000).unwrap();
+    t.advance(7 * DAY);
     t.repay_all("alice", id);
     assert_eq!(t.credit("did:me:alice").record.tier, 1);
 
@@ -416,10 +433,13 @@ fn big_default_reaches_senior_and_recovery_refills_senior_first() {
     // thin but valid first-loss: 10%
     t.fund_pool(27_000_000, 3_000_000);
     t.exec("admin", 0, ExecuteMsg::SetCap { did: "did:me:bob".into(), cap: None, reason: "test".into() }).unwrap();
-    // bob reaches tier 2 (50 USDT limit) via the underwriter-free path: two good loans
+    // bob reaches tier 2 (50 USDT limit) via the underwriter-free path: two good
+    // loans, each outstanding 7 days and promoted 7 days apart
     let id = t.borrow("bob", 4_000_000).unwrap();
+    t.advance(7 * DAY);
     t.repay_all("bob", id);
     let id = t.borrow("bob", 15_000_000).unwrap();
+    t.advance(7 * DAY);
     t.repay_all("bob", id);
     assert_eq!(t.credit("did:me:bob").record.tier, 2);
 
@@ -471,7 +491,7 @@ fn agent_lines_put_the_owner_on_the_hook() {
         ContractError::OverLimit { .. }
     ));
     // agent debt uses the owner's limit
-    assert_eq!(t.credit("did:me:alice").record.outstanding, Uint128::new(1_545_000));
+    assert_eq!(t.credit("did:me:alice").record.outstanding, Uint128::new(1_515_000));
 
     // only the owner can change or revoke
     assert_eq!(t.exec("bob", 0, ExecuteMsg::RevokeAgentLine { agent: "agent1".into() }).unwrap_err(), ContractError::Unauthorized {});
@@ -529,12 +549,12 @@ fn vault_only_repays_its_owners_loans() {
     assert!(r.messages.is_empty(), "auto-repay never sends money out");
     assert_eq!(attr(&r, "closed"), "true");
     assert_eq!(attr(&r, "on_time"), "true");
-    assert_eq!(t.q::<Uint128>(QueryMsg::Vault { did: "did:me:alice".into() }), Uint128::new(5_880_000));
+    assert_eq!(t.q::<Uint128>(QueryMsg::Vault { did: "did:me:alice".into() }), Uint128::new(5_960_000));
 
     // bob cannot drain alice's vault, and bob's own vault is empty
     assert_eq!(t.exec("bob", 0, ExecuteMsg::WithdrawVault { amount: Uint128::new(1) }).unwrap_err(), ContractError::VaultEmpty {});
-    let r = t.exec("alice", 0, ExecuteMsg::WithdrawVault { amount: Uint128::new(5_880_000) }).unwrap();
-    assert_eq!(sent(&r), vec![("alice".to_string(), 5_880_000)]);
+    let r = t.exec("alice", 0, ExecuteMsg::WithdrawVault { amount: Uint128::new(5_960_000) }).unwrap();
+    assert_eq!(sent(&r), vec![("alice".to_string(), 5_960_000)]);
 }
 
 #[test]
@@ -616,7 +636,7 @@ fn overpayment_is_refunded_and_anyone_can_repay() {
     t.fund_pool(900_000_000, 100_000_000);
     let id = t.borrow("alice", 1_000_000).unwrap();
     let r = t.exec("friend", 5_000_000, ExecuteMsg::Repay { loan_id: id }).unwrap();
-    assert_eq!(sent(&r), vec![("friend".to_string(), 3_970_000)]);
+    assert_eq!(sent(&r), vec![("friend".to_string(), 3_990_000)]);
     assert_eq!(t.loan(id).status, LoanStatus::Repaid);
     assert_eq!(t.exec("friend", 1, ExecuteMsg::Repay { loan_id: id }).unwrap_err(), ContractError::LoanNotActive {});
 }
@@ -710,10 +730,15 @@ fn shipped_configs_pass_validation() {
     let demo = shipped_config(DEMO_JSON);
     assert_eq!((demo.loan_term_secs, demo.grace_secs, demo.autorepay_window_secs), (600, 300, 120));
     assert_eq!(demo.limit_ladder, [20_000_000u128, 50_000_000, 100_000_000, 200_000_000].map(Uint128::new));
+    assert_eq!((demo.fee_bps, demo.min_promotion_age_secs, demo.promotion_cooldown_secs), (100, 60, 60));
+    let real = shipped_config(TESTNET_JSON);
+    assert_eq!((real.loan_term_secs, real.grace_secs), (14 * DAY, 7 * DAY));
+    assert_eq!((real.fee_bps, real.min_promotion_age_secs, real.promotion_cooldown_secs), (100, 7 * DAY, 7 * DAY));
 }
 
 /// The exact plan demo/run.mjs sends, with its amounts and its timing.
 /// If this test changes, update demo/run.mjs and DEMO.md together.
+/// Times are seconds after the first borrow (t = 0).
 #[test]
 fn demo_lifecycle_runs_with_demo_timings() {
     let mut t = T::with_config(shipped_config(DEMO_JSON));
@@ -722,44 +747,48 @@ fn demo_lifecycle_runs_with_demo_timings() {
     // 1. lender funds both layers: 0.05 MEC each
     t.fund_pool(5_000_000, 5_000_000);
 
-    // 2. on-time loan at exactly half the tier-0 limit (the promotion threshold)
+    // 2. on-time loan at exactly half the tier-0 limit (the utilization threshold),
+    //    held for the 60 s minimum age before repaying
     let a1 = t.borrow("alice", 10_000_000).unwrap();
-    assert_eq!(t.loan(a1).fee, Uint128::new(300_000));
-    t.repay_all("alice", a1);
+    assert_eq!(t.loan(a1).fee, Uint128::new(100_000), "1% fee");
+    t.advance(60); // t = 60
+    let r = t.repay_all("alice", a1);
+    assert_eq!(attr(&r, "promotion"), "promoted");
     let c = t.credit(me);
     assert_eq!((c.record.tier, c.limit), (1, Uint128::new(50_000_000)), "tier 0 -> 1");
 
-    // 3. late loan, 4. agent line + agent loan, 5. vault for auto-repay
+    // 3. late loan, 4. agent line + agent loan, 5. vault for auto-repay (all at t = 60)
     let l2 = t.borrow("alice", 5_000_000).unwrap();
     t.exec("alice", 0, ExecuteMsg::OpenAgentLine { agent: "agentbot".into(), cap: Uint128::new(5_000_000), expires_at: None })
         .unwrap();
     let r = t.exec("agentbot", 0, ExecuteMsg::AgentBorrow { amount: Uint128::new(5_000_000) }).unwrap();
     let l3: u64 = attr(&r, "loan_id").parse().unwrap();
     assert_eq!(t.loan(l3).owner, Addr::unchecked("alice"));
-    t.exec("alice", 5_150_000, ExecuteMsg::FundVault {}).unwrap();
+    t.exec("alice", 5_050_000, ExecuteMsg::FundVault {}).unwrap();
 
-    // auto-repay opens 120 s before the due time, not a second earlier
-    t.advance(479);
+    // auto-repay opens 120 s before the due time (660), not a second earlier
+    t.advance(479); // t = 539
     assert_eq!(t.exec("keeper", 0, ExecuteMsg::AutoRepay { loan_id: l3 }).unwrap_err(), ContractError::OutsideRepayWindow {});
-    t.advance(1);
+    t.advance(1); // t = 540
     let r = t.exec("keeper", 0, ExecuteMsg::AutoRepay { loan_id: l3 }).unwrap();
     assert_eq!((attr(&r, "status").as_str(), attr(&r, "on_time").as_str()), ("repaid", "true"));
-    assert_eq!(t.credit(me).record.tier, 1, "small agent loan does not promote");
+    assert_eq!(attr(&r, "promotion"), "low_utilization", "small agent loan does not promote");
+    assert_eq!(t.credit(me).record.tier, 1);
 
-    // 6. the loan that will default, opened at t=480 (only one other loan is active)
+    // 6. the loan that will default, opened at t = 540 (only one other loan is active)
     let l4 = t.borrow("alice", 5_000_000).unwrap();
 
-    // 3b. late repayment: after the due time (600), inside grace (900)
-    t.advance(121); // t = 601
+    // 3b. late repayment: after the due time (660), inside grace (960)
+    t.advance(121); // t = 661
     let r = t.repay_all("alice", l2);
     assert_eq!(attr(&r, "on_time"), "false");
     let c = t.credit(me);
     assert_eq!((c.record.repaid_late, c.record.tier), (1, 0), "late costs a tier");
 
-    // 6b. default only after due + grace: l4 is due at 1080, defaultable after 1380
-    t.advance(779); // t = 1380
+    // 6b. default only after due + grace: l4 is due at 1140, defaultable after 1440
+    t.advance(779); // t = 1440
     assert_eq!(t.exec("keeper", 0, ExecuteMsg::MarkDefault { loan_id: l4 }).unwrap_err(), ContractError::NotDefaultable {});
-    t.advance(1);
+    t.advance(1); // t = 1441
     let r = t.exec("keeper", 0, ExecuteMsg::MarkDefault { loan_id: l4 }).unwrap();
     assert_eq!(attr(&r, "first_loss_absorbed"), "5000000");
     assert_eq!(attr(&r, "senior_absorbed"), "0");
@@ -787,14 +816,170 @@ fn demo_lifecycle_runs_with_demo_timings() {
     assert!(p.new_loans_open, "recovery refills first-loss and reopens lending");
 }
 
-/// Promotion depends only on repaying on time, not on how long the loan ran:
-/// a loan repaid in the same block it was opened still promotes. This holds
-/// for the 14-day term too, so short demo terms do not change the logic.
+// ---------------------------------------------------------------- promotion rules
+
+/// Config where only the cooldown can stop a promotion: loans age in 1 day,
+/// promotions are 7 days apart.
+fn cooldown_config() -> InstantiateMsg {
+    let mut m = init_msg();
+    m.min_promotion_age_secs = DAY;
+    m.promotion_cooldown_secs = 7 * DAY;
+    m
+}
+
+/// Bust-out farming: four fast borrow-and-repay rounds, then borrow the most
+/// the ladder allows and walk away. With the real config the rounds never
+/// leave tier 0, so the bust-out is capped at the tier-0 limit.
 #[test]
-fn promotion_does_not_depend_on_loan_duration() {
+fn bust_out_farming_stays_at_tier_zero() {
+    let mut t = T::new();
+    t.fund_pool(900_000_000, 100_000_000);
+    for round in 0..4 {
+        let id = t.borrow("alice", 2_500_000).unwrap(); // 50% of the 5 USDT limit
+        t.advance(DAY); // repaid a day later: well inside the 7-day minimum age
+        let r = t.repay_all("alice", id);
+        assert_eq!(attr(&r, "on_time"), "true", "round {round}");
+        assert_eq!(attr(&r, "promotion"), "too_young", "round {round}");
+    }
+    let c = t.credit("did:me:alice");
+    assert_eq!((c.record.tier, c.record.repaid_on_time), (0, 4));
+    assert_eq!(c.limit, Uint128::new(5_000_000));
+    // the top limit (150 USDT) is out of reach; the most at risk is tier 0's
+    assert!(matches!(t.borrow("alice", 148_000_000).unwrap_err(), ContractError::OverLimit { .. }));
+    assert!(matches!(t.borrow("alice", 19_000_000).unwrap_err(), ContractError::OverLimit { .. }));
+    let id = t.borrow("alice", 4_950_000).unwrap();
+    assert_eq!(t.loan(id).limit_at_open, Uint128::new(5_000_000));
+}
+
+/// Same farming with loans that do meet the minimum age: the cooldown alone
+/// holds the account at tier 1 for the whole window.
+#[test]
+fn bust_out_farming_cannot_pass_tier_one_within_the_cooldown() {
+    let mut t = T::with_config(cooldown_config());
+    t.fund_pool(900_000_000, 100_000_000);
+    let id = t.borrow("alice", 2_500_000).unwrap();
+    t.advance(DAY);
+    assert_eq!(attr(&t.repay_all("alice", id), "promotion"), "promoted");
+    let promoted_at = t.env.block.time;
+    for round in 1..4 {
+        let id = t.borrow("alice", 10_000_000).unwrap(); // 50% of the 20 USDT limit
+        t.advance(DAY);
+        let r = t.repay_all("alice", id);
+        assert_eq!(attr(&r, "promotion"), "cooldown", "round {round}");
+    }
+    let c = t.credit("did:me:alice");
+    assert_eq!((c.record.tier, c.limit), (1, Uint128::new(20_000_000)));
+    assert_eq!(c.next_promotion_after, Some(promoted_at.plus_seconds(7 * DAY)));
+    assert!(matches!(t.borrow("alice", 148_000_000).unwrap_err(), ContractError::OverLimit { .. }));
+    assert!(matches!(t.borrow("alice", 49_000_000).unwrap_err(), ContractError::OverLimit { .. }));
+    assert!(t.borrow("alice", 19_800_000).is_ok());
+}
+
+/// Repaying before the minimum age is still on time and still raises the
+/// score; only the tier stays put. One second short is too young.
+#[test]
+fn early_repayment_counts_on_time_and_raises_the_score_but_not_the_tier() {
     let mut t = T::new();
     t.fund_pool(900_000_000, 100_000_000);
     let id = t.borrow("alice", 2_500_000).unwrap();
+    t.advance(7 * DAY - 1);
+    let r = t.repay_all("alice", id);
+    assert_eq!(attr(&r, "on_time"), "true");
+    assert_eq!(attr(&r, "promotion"), "too_young");
+    assert_eq!(attr(&r, "score"), "525");
+    let c = t.credit("did:me:alice");
+    assert_eq!((c.record.repaid_on_time, c.record.tier, c.score.score), (1, 0, 525));
+    assert_eq!((c.record.last_promoted_at, c.next_promotion_after), (None, None));
+
+    // same block as the borrow: also on time, also no tier change
+    let id = t.borrow("alice", 2_500_000).unwrap();
+    let r = t.repay_all("alice", id);
+    assert_eq!((attr(&r, "on_time").as_str(), attr(&r, "promotion").as_str()), ("true", "too_young"));
+    assert_eq!(t.credit("did:me:alice").score.score, 550);
+}
+
+/// Exactly at the minimum age, and exactly when the cooldown ends, the tier goes up.
+#[test]
+fn promotion_works_once_both_rules_are_met() {
+    let mut t = T::new();
+    t.fund_pool(900_000_000, 100_000_000);
+    let id = t.borrow("alice", 2_500_000).unwrap();
+    t.advance(7 * DAY);
+    let r = t.repay_all("alice", id);
+    assert_eq!((attr(&r, "promotion").as_str(), attr(&r, "tier").as_str()), ("promoted", "1"));
+    let first = t.env.block.time;
+    assert_eq!(t.credit("did:me:alice").record.last_promoted_at, Some(first));
+
+    // borrowed right after the promotion; 7 days later both rules are met again
+    let id = t.borrow("alice", 10_000_000).unwrap();
+    t.advance(7 * DAY);
+    let r = t.repay_all("alice", id);
+    assert_eq!((attr(&r, "promotion").as_str(), attr(&r, "tier").as_str()), ("promoted", "2"));
+    let c = t.credit("did:me:alice");
+    assert_eq!(c.limit, Uint128::new(50_000_000));
+    assert_eq!(c.record.last_promoted_at, Some(first.plus_seconds(7 * DAY)));
+}
+
+/// The cooldown blocks a second promotion inside its window, to the second.
+#[test]
+fn cooldown_blocks_a_second_promotion_inside_its_window() {
+    let mut t = T::with_config(cooldown_config());
+    t.fund_pool(900_000_000, 100_000_000);
+    let id = t.borrow("alice", 2_500_000).unwrap();
+    t.advance(DAY);
     t.repay_all("alice", id);
+    let first = t.env.block.time;
     assert_eq!(t.credit("did:me:alice").record.tier, 1);
+
+    // aged loan repaid 1 s before the cooldown ends: blocked
+    let id = t.borrow("alice", 10_000_000).unwrap();
+    t.advance(7 * DAY - 1);
+    let r = t.repay_all("alice", id);
+    assert_eq!((attr(&r, "on_time").as_str(), attr(&r, "promotion").as_str()), ("true", "cooldown"));
+    assert_eq!(t.credit("did:me:alice").record.tier, 1);
+
+    // the next aged loan, repaid after the window: promoted
+    let id = t.borrow("alice", 10_000_000).unwrap();
+    t.advance(DAY);
+    assert!(t.env.block.time >= first.plus_seconds(7 * DAY));
+    let r = t.repay_all("alice", id);
+    assert_eq!((attr(&r, "promotion").as_str(), attr(&r, "tier").as_str()), ("promoted", "2"));
+}
+
+/// The commitment bonus counts as a promotion: it starts the cooldown, so it
+/// can't be stacked with a loan promotion straight away.
+#[test]
+fn commitment_bonus_starts_the_cooldown() {
+    let mut t = T::with_config(cooldown_config());
+    t.fund_pool(900_000_000, 100_000_000);
+    let end = "2027-06-01T00:00:00Z";
+    t.deps.querier.deposits.insert(
+        9,
+        format!(r#"{{"FixedDeposit":{{"id":"9","account":"alice","principal":{{"denom":"umec","amount":"5000000"}},"interest":{{"denom":"umec","amount":"0"}},"start_time":"2026-01-01T00:00:00Z","end_time":"{end}","term":"12","rate":"0.05"}}}}"#),
+    );
+    t.exec("alice", 0, ExecuteMsg::VerifyCommitment { fixed_deposit_id: 9 }).unwrap();
+    let c = t.credit("did:me:alice");
+    assert_eq!(c.record.tier, 1);
+    assert_eq!(c.record.last_promoted_at, Some(t.env.block.time));
+
+    let id = t.borrow("alice", 10_000_000).unwrap();
+    t.advance(DAY);
+    assert_eq!(attr(&t.repay_all("alice", id), "promotion"), "cooldown");
+}
+
+/// The fee is 1% of principal, rounded down, and the limit covers it.
+#[test]
+fn fees_are_one_percent() {
+    let mut t = T::new();
+    t.fund_pool(900_000_000, 100_000_000);
+    for (principal, fee) in [(99u128, 0u128), (100, 1), (1_000_000, 10_000), (2_500_000, 25_000), (4_950_000, 49_500)] {
+        let id = t.borrow("alice", principal).unwrap();
+        let l = t.loan(id);
+        assert_eq!((l.fee.u128(), l.total_due().u128()), (fee, principal + fee), "principal {principal}");
+        t.repay_all("alice", id);
+    }
+    // 4,950,496 + 49,504 = 5,000,000 fits the 5 USDT limit exactly; one more does not
+    assert!(matches!(t.borrow("alice", 4_950_497).unwrap_err(), ContractError::OverLimit { .. }));
+    let id = t.borrow("alice", 4_950_496).unwrap();
+    assert_eq!(t.loan(id).total_due(), Uint128::new(5_000_000));
 }

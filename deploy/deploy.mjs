@@ -54,7 +54,7 @@ const LABEL = `rillo-credit-${VERSION}-${configName}`;
 const REQUIRED = [
   "denom", "min_kyc_level", "loan_term_secs", "grace_secs", "autorepay_window_secs", "fee_bps",
   "protocol_fee_bps", "junior_weight_bps", "min_junior_ratio_bps", "limit_ladder", "min_utilization_bps",
-  "max_active_loans", "max_agent_lines", "commitment_denom", "commitment_min_amount",
+  "min_promotion_age_secs", "promotion_cooldown_secs", "max_active_loans", "max_agent_lines", "commitment_denom", "commitment_min_amount",
 ];
 
 function loadConfig() {
@@ -90,6 +90,7 @@ async function preflight() {
   console.log(`label     ${LABEL}`);
   console.log(`terms     loan ${msg.loan_term_secs}s, grace ${msg.grace_secs}s, auto-repay window ${msg.autorepay_window_secs}s, denom ${msg.denom}`);
   console.log(`ladder    ${msg.limit_ladder.join(" / ")} ${msg.denom}`);
+  console.log(`fee       ${msg.fee_bps} bps per loan; promotion needs a loan held ${msg.min_promotion_age_secs}s, at most one per ${msg.promotion_cooldown_secs}s`);
   // Node reports e.g. 0.020000000000000000umec; GAS_PRICE overrides it.
   const price = GasPrice.fromString(process.env.GAS_PRICE ?? minimum_gas_price);
   return { wasm, price, msg };

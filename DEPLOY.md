@@ -41,8 +41,9 @@ cosmwasm-check --available-capabilities \
   `CARGO_HTTP_CAINFO` and `HTTPS_PROXY` on the `docker run`.
 
 Reference build (`artifacts/checksums.txt`):
-`2f6a8309151746a8fc0ae290272e9b810c53be9791b608577d191b1db9cd6acd  rillo_credit.wasm`
-(430,374 bytes, about 143 KB gzipped).
+`5e62ad2a2dbc8a888e8fe548066fead97ba343720aadb971cd6e7694bbb16504  rillo_credit.wasm`
+(434,921 bytes; 145,704 bytes after CosmJS's level-9 gzip). This build has the 1% fee
+default and the promotion age and cooldown rules. It passes `cosmwasm-check 1.4.1`.
 
 ## 2. Deployer key
 
