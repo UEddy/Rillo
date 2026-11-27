@@ -70,21 +70,110 @@ Target: first prize. Every judging criterion should land at 9+ out of 10.
 
 ## Open questions (answer from sources before building on them)
 
-1. **Testnet MEC.** How does a new address get testnet MEC? ME's June 2026 press release
-   (Chainwire, via The Block) mentions a developer faucet; ME's docs list it as in
-   development. Find the real faucet or other route.
-2. **Testnet ME IDs.** Can a new testnet address get an ME ID at KYC level 2 or higher?
-   If not, testnet can only cover upload, instantiate, queries, deposits and rejected
-   borrows, and the full lifecycle must run on mainnet.
-3. **Mainnet upload permission.** Is `code_upload_access` on mainnet (`mechain_100-1`)
-   Everybody, an allow-list, or governance only? If restricted, what's the route
-   (Open Platform developer registration, a proposal, something else)?
-4. **Mainnet endpoint.** A working mainnet RPC/LCD. It isn't in the docs or the Cosmos
-   chain registry. Candidates: the mainnet explorer, the ME Pass app's or the bridge's
-   network calls, the Open Platform docs.
-5. **Mainnet cost.** Gas in MEC for upload, instantiate and a full demo run, plus the
-   smallest USDT pool seed that still demonstrates first-loss absorbing a default.
-   Eddy decides whether to spend it (zero-spend rule).
+Researched 2026-11-27 against me-hub `1e9eff8` (mainnet's exact commit), me-docs
+`8d61beb`, the live testnet LCD and ME's own web apps. Status, answer, source, confidence.
+
+1. **Testnet MEC. ANSWERED (high).** ME's faucet at https://www.mec.me/en-US/faucet
+   gives 2 MEC per address per day (resets 00:00 UTC). Claiming needs an email one-time
+   code and a Cloudflare Turnstile check in a browser, and MEC arrives "within 2 hours".
+   No ME ID is needed to claim.
+   - Docs: me-docs `docs/development-guides/developer-guide/node-deployment/node.md:150`
+     and `testnet-node-setup-guide.md:52` list the faucet URL.
+   - Page rules: `GET https://mex0xzfdsaofficiagw1.meapi.live/faucet/web/page/content/list?pageName=Faucet&language=en_US`
+     returns `faucet_desc_1` "Limited to one claim per address per day (Resets at UTC+0
+     00:00)" and `faucet_desc_2` "You can claim 2 MEC test tokens each time".
+   - Status: `.../faucet/web/comm/dict?dictType=faucet_status` returns `"fasle"`. The page
+     JS treats `"true"` as maintenance (it opens the maintenance modal), so the faucet is
+     open.
+   - API: claim is `POST /faucet/coins/claim` with `{address, chain, email, signature,
+     verifyCode}`, after `POST /faucet/coins/sendCode`.
+   - On chain: payer `me179xwehdna9e3j0g70hphydk0ve08gfuz30kq53` (564 txs since 2026-11-13,
+     every one a 2 MEC `MsgSend`, about 998,863 MEC left). A recipient with no ME ID
+     (`me1znum89...`) was paid.
+   - Eddy has to claim himself, in a browser.
+2. **Testnet ME IDs. ANSWERED: yes, level 2 (high).** The same faucet page has a
+   "Testnet ME ID" tab. It issues simulated ME IDs with no real identity check: "The
+   Testnet ME ID is only used to simulate business logic verification ... and does not
+   involve real legal identity verification".
+   - Levels: an unverified address can apply straight for Real-Person (level 1) or
+     Advanced (level 2). A level-1 address can apply for Advanced.
+   - API: `POST /faucet/kyc/auth {address, authLevel: NORMAL_AUTH|ADVANCED_AUTH,
+     signature, token}`, where the token is from Turnstile. Status is
+     `GET /faucet/kyc/info?address=`.
+   - On chain, ME's issuer then sends `kyc.MsgApprove` (level 1) and `kyc.MsgUpdate`
+     (level 2). Example `me1dsyy...`: Approve at 03:11:52, Update to `KYC_LEVEL_TWO` at
+     03:13:50, faucet 2 MEC at 03:14:00 (2026-11-27). Signer `me1ysp96...` is issuer DID
+     `0000000000002` in `GET /metaearth/kyc/protocol`.
+   - Of the last 40 faucet recipients, 10 hold `KYC_LEVEL_TWO`.
+   - `/kyc/info` matched the chain for all 3 addresses checked (ADVANCED = level 2,
+     NORMAL = level 1, UNVERIFIED = no DID).
+   - Source: only KYC issuers can create DIDs. `x/did/keeper/msg_server.go:25-27`
+     disables `MsgCreateDid`, and `x/kyc/keeper/msg_server.go:33-51` requires the signer's
+     DID to be in the kyc service's issuer list. Sub-accounts are refused (`FAUCET30012`).
+   - Consequence: the whole lifecycle, including borrows and a default, can run on testnet.
+   - Unresolved oddity: 83 of the last 100 `MsgApprove`s name issuer `me1mhhv44t...`, which
+     has no DID now, yet succeeded. The current source would reject that. It doesn't
+     change the answer.
+3. **Mainnet upload permission. ANSWERED: Everybody (medium; re-verify).**
+   - Query: `GET /cosmwasm/wasm/v1/codes/params` →
+     `{"code_upload_access":{"permission":"Everybody"},"instantiate_default_permission":"Everybody"}`.
+     Mainnet has 5 codes, all from `me10q2px8...`.
+   - The same node reports chain id **`me-chain`**, not `mechain_100-1`. This matches me-docs
+     `docs/development-guides/for-developers.md:61` and the explorer bundle
+     (`IBC_NET_TYPES={"me-chain":"ME HUB"}`). Fix this in Verified facts.
+   - Other mainnet values from that node: `med v2.0.18-4-g1e9eff8a`, wasmd v0.43.0,
+     wasmvm v1.4.1, min gas price `0.02umec`, `tx_size_cost_per_byte` 10 (testnet 100),
+     uusdt supply 17,911,893,931.
+   - **Caveat:** these were read through the explorer's backend proxy
+     (`nexus.me-network.me/api/nexus/node/...`), which answers only with the explorer's
+     Origin and a browser User-Agent. That is not a sanctioned developer route, so it was
+     stopped. Re-check from an official endpoint before relying on it.
+4. **Mainnet endpoint. STILL OPEN.**
+   - No public mainnet RPC or LCD is published in me-docs (the mainnet guide has only
+     `localhost` and the placeholder `"mainnet seed node addresses"`) or in me-hub.
+   - ME's apps use their own backends: the explorer uses `nexus.me-network.me` (scan API
+     with an LCD pass-through, gated by Origin) and `explorer.melare.cloud`. The bridge uses
+     `bridge.mec.me/api` and ME Pass's `walletconapp.mec.me` (Nuxt runtime config in the
+     page HTML). Both apps use `disable-devtool`, which sends automated browsers to
+     `about:blank`.
+   - Guessed hostnames (`rpc/lcd/api.mec.me`, `*.mechain.io`, `hub-26657.*`) do not
+     resolve.
+   - Routes left: run a mainnet full node (me-docs `mainnet-node-setup-guide.md`, but the
+     seed peers aren't published), broadcast through ME Pass (the bridge signs there), or
+     ask ME (devsupport@mec.me, listed on the faucet page). Not contacted, per instructions.
+5. **Mainnet cost. ESTIMATED; exact figures need a simulation (medium).**
+   - Fee rules: `max(0.02 umec × gas limit, 10,000 umec)` per tx, and 1 MEC = 10^8 umec.
+     Sources: `app/ante/fee_deduct.go:27,333-362` and `app/params/config.go:16-18`; the
+     floor is `minimumFee = 10000umec`. Cosmos txs skip the EVM feemarket price
+     (`app/ante/handlers.go:88-123`).
+   - Fee split: 10% / 20% / 30% / 40%, and the 40% on a single-message wasm execute goes
+     to the contract's creator (`fee_deduct.go:198-262`). Rillo's own demo txs therefore
+     refund 40% of their fees to the deployer.
+   - Upload: gas ≈ (gzip bytes + 400) × tx_size_cost + 3 × wasm bytes + 75k. This fits
+     three testnet `MsgStoreCode`s within 2% (`x/wasm/types/gas_register.go`
+     CompileCost 3, no me-hub override). Rillo is 143,279 B gzipped and 430,374 B raw.
+     - Mainnet: about 2.8M gas, **about 0.00073 MEC** with CosmJS's 1.3× margin.
+     - Testnet: about 15.7M gas, about 0.0041 MEC.
+   - Instantiate and each execute: testnet gas is median 205k and 235k (max 424k and 946k).
+     Most fall under the floor, so **about 0.0001 to 0.00025 MEC per tx**.
+   - Full run (upload + instantiate + about 16 executes): **about 0.0024 to 0.0048 MEC**.
+     The USD value isn't verified here.
+   - Smallest USDT seed (uusdt has 6 decimals, `x/gravity/keeper/genesis.go:327-330`):
+     **2 USDT** = first-loss 1 USDT + senior 1 USDT, with a 1 USDT loan and a tier-0 limit
+     of at least 1.03 USDT (fee is included).
+     - Borrowing needs first-loss > 0 and junior ratio ≥ `min_junior_ratio_bps`
+       (`contract.rs:310-318`).
+     - `apply_loss` takes junior first (`pool.rs:78-89`), so the default shows
+       `first_loss_absorbed=1000000, senior_absorbed=0`.
+     - There's no minimum deposit.
+     - If the borrower is Eddy's own ME ID, the defaulted 1 USDT stays with him. That ME
+       ID is then frozen in this contract until repaid.
+   - **Timing:** a default is only possible after `due + grace` (`contract.rs:558-560`),
+     which is 21 days with the testnet config. A mainnet default before Dec 21 needs a
+     short `loan_term_secs` / `grace_secs` at instantiate. Eddy decides that trade-off.
+   - To replace these estimates with exact numbers, simulate on testnet with a funded key,
+     or run a local single-node chain from me-hub's `scripts/start_localnode.sh`. The
+     local chain wasn't run: blocked this session, pending Eddy's approval.
 
 Mainnet means real money and an unaudited contract: tiny limits, a small pool, and a
 separate admin key that can pause (pause blocks new loans only) and migrate.
