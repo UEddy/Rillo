@@ -30,6 +30,12 @@ pub struct Config {
     /// A repaid loan counts toward promotion only if it used at least this
     /// share of the limit at the time (stops dust-loan farming).
     pub min_utilization_bps: u16,
+    /// A repayment counts toward promotion only if the loan was outstanding
+    /// at least this long. Faster repayments are still on time and still
+    /// raise the score; they just do not change the tier.
+    pub min_promotion_age_secs: u64,
+    /// At most one promotion per this period (measured from the last one).
+    pub promotion_cooldown_secs: u64,
     pub max_active_loans: u32,
     pub max_agent_lines: u32,
     /// ME fixed deposit that unlocks the commitment bonus (start at tier 1).
@@ -78,6 +84,8 @@ pub struct CreditRecord {
     /// Principal plus fee still owed across active and defaulted loans.
     pub outstanding: Uint128,
     pub tier: u8,
+    /// When the tier last went up (loan promotion or commitment bonus).
+    pub last_promoted_at: Option<Timestamp>,
     /// Underwriter-set ceiling (can only lower the ladder limit).
     pub cap: Option<Uint128>,
     pub commitment_verified: bool,

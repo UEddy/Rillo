@@ -59,6 +59,8 @@ pub fn instantiate(
         min_junior_ratio_bps: msg.min_junior_ratio_bps,
         limit_ladder: msg.limit_ladder,
         min_utilization_bps: msg.min_utilization_bps,
+        min_promotion_age_secs: msg.min_promotion_age_secs,
+        promotion_cooldown_secs: msg.promotion_cooldown_secs,
         max_active_loans: msg.max_active_loans,
         max_agent_lines: msg.max_agent_lines,
         commitment_denom: msg.commitment_denom,
@@ -86,6 +88,9 @@ pub fn migrate(deps: DepsMut, _env: Env, _msg: cosmwasm_std::Empty) -> Result<Re
 fn invalid(reason: &str) -> ContractError {
     ContractError::InvalidConfig { reason: reason.to_string() }
 }
+
+/// Upper bound for promotion_cooldown_secs: 365 days.
+pub const MAX_COOLDOWN_SECS: u64 = 365 * 86_400;
 
 pub fn validate_config(c: &Config) -> Result<(), ContractError> {
     if c.denom.is_empty() {
@@ -117,6 +122,14 @@ pub fn validate_config(c: &Config) -> Result<(), ContractError> {
     }
     if c.limit_ladder[0].is_zero() || c.limit_ladder.windows(2).any(|w| w[0] >= w[1]) {
         return Err(invalid("limit_ladder must be non-zero and strictly ascending"));
+    }
+    // Both promotion brakes must be on: 0 would let a same-block repayment
+    // promote again (bust-out farming).
+    if c.min_promotion_age_secs == 0 || c.min_promotion_age_secs > c.loan_term_secs {
+        return Err(invalid("min_promotion_age_secs must be 1 to loan_term_secs"));
+    }
+    if c.promotion_cooldown_secs == 0 || c.promotion_cooldown_secs > MAX_COOLDOWN_SECS {
+        return Err(invalid("promotion_cooldown_secs must be 1 to 31536000 (365 days)"));
     }
     if c.max_active_loans == 0 || c.max_active_loans > 20 {
         return Err(invalid("max_active_loans must be 1 to 20"));
@@ -417,6 +430,30 @@ struct PaymentOutcome {
     refund: Uint128,
     closed: bool,
     on_time: bool,
+    /// What happened to the tier on an on-time close ("none" otherwise).
+    promotion: &'static str,
+}
+
+/// Why an on-time repayment did or did not raise the tier.
+fn promotion_check(cfg: &Config, rec: &CreditRecord, loan: &Loan, now: Timestamp) -> &'static str {
+    let top = (cfg.limit_ladder.len() - 1) as u8;
+    if rec.tier >= top {
+        return "top_tier";
+    }
+    let used_enough =
+        loan.principal.full_mul(10_000u128) >= loan.limit_at_open.full_mul(cfg.min_utilization_bps as u128);
+    if !used_enough {
+        return "low_utilization";
+    }
+    if now < loan.opened_at.plus_seconds(cfg.min_promotion_age_secs) {
+        return "too_young";
+    }
+    if let Some(last) = rec.last_promoted_at {
+        if now < last.plus_seconds(cfg.promotion_cooldown_secs) {
+            return "cooldown";
+        }
+    }
+    "promoted"
 }
 
 /// Apply `amount` to a loan. Principal is paid first, then the fee.
@@ -468,6 +505,8 @@ fn apply_payment(
 
     let closed = loan.owed().is_zero();
     let on_time = now <= loan.due_at;
+    // wasmd rejects empty attribute values, so "none" when nothing applies
+    let mut promotion = "none";
     if closed {
         loan.closed_at = Some(now);
         if was_defaulted {
@@ -477,12 +516,12 @@ fn apply_payment(
             loan.status = LoanStatus::Repaid;
             rec.active_loans = rec.active_loans.saturating_sub(1);
             if on_time {
+                // on time always counts for the score; the tier needs more
                 rec.repaid_on_time += 1;
-                let used_enough = loan.principal.full_mul(10_000u128)
-                    >= loan.limit_at_open.full_mul(cfg.min_utilization_bps as u128);
-                let top = (cfg.limit_ladder.len() - 1) as u8;
-                if used_enough && rec.tier < top {
+                promotion = promotion_check(cfg, &rec, loan, now);
+                if promotion == "promoted" {
                     rec.tier += 1;
+                    rec.last_promoted_at = Some(now);
                 }
             } else {
                 rec.repaid_late += 1;
@@ -492,7 +531,7 @@ fn apply_payment(
     }
     RECORDS.save(store, &loan.did, &rec)?;
     LOANS.save(store, loan.id, loan)?;
-    Ok(PaymentOutcome { applied: pay, refund, closed, on_time })
+    Ok(PaymentOutcome { applied: pay, refund, closed, on_time, promotion })
 }
 
 fn payment_attrs(resp: Response, loan: &Loan, out: &PaymentOutcome, store: &dyn Storage) -> StdResult<Response> {
@@ -505,6 +544,7 @@ fn payment_attrs(resp: Response, loan: &Loan, out: &PaymentOutcome, store: &dyn 
         .add_attribute("closed", out.closed.to_string())
         .add_attribute("on_time", (out.closed && out.on_time).to_string())
         .add_attribute("status", format!("{:?}", loan.status).to_lowercase())
+        .add_attribute("promotion", out.promotion)
         .add_attribute("tier", rec.tier.to_string())
         .add_attribute("score", compute(&rec).score.to_string()))
 }
@@ -616,6 +656,9 @@ fn exec_verify_commitment(
     rec.commitment_verified = true;
     if rec.tier == 0 && cfg.limit_ladder.len() > 1 && rec.unresolved_defaults == 0 {
         rec.tier = 1;
+        // starts the cooldown, so the commitment bonus cannot be stacked with
+        // an immediate loan promotion
+        rec.last_promoted_at = Some(now);
     }
     rec.last_activity = now;
     RECORDS.save(deps.storage, &id.did, &rec)?;
@@ -828,6 +871,8 @@ fn exec_update_config(deps: DepsMut, info: MessageInfo, u: ConfigUpdate) -> Resu
     if let Some(v) = u.min_junior_ratio_bps { c.min_junior_ratio_bps = v; }
     if let Some(v) = u.limit_ladder { c.limit_ladder = v; }
     if let Some(v) = u.min_utilization_bps { c.min_utilization_bps = v; }
+    if let Some(v) = u.min_promotion_age_secs { c.min_promotion_age_secs = v; }
+    if let Some(v) = u.promotion_cooldown_secs { c.promotion_cooldown_secs = v; }
     if let Some(v) = u.max_active_loans { c.max_active_loans = v; }
     if let Some(v) = u.max_agent_lines { c.max_agent_lines = v; }
     if let Some(v) = u.commitment_denom { c.commitment_denom = v; }
@@ -995,6 +1040,7 @@ fn credit_for(deps: Deps, env: &Env, did: &str) -> StdResult<CreditResponse> {
         limit: credit_limit(&cfg, &rec),
         available: available_credit(&cfg, &rec),
         next_tier_limit: next,
+        next_promotion_after: rec.last_promoted_at.map(|t| t.plus_seconds(cfg.promotion_cooldown_secs)),
         frozen: rec.unresolved_defaults > 0,
         record: rec,
     })
