@@ -1,0 +1,184 @@
+//! Senior / first-loss pool accounting.
+//!
+//! Invariant (checked in tests): senior.total_assets + junior.total_assets
+//! == pool.idle + pool.lent. Vault balances and protocol fees are tracked
+//! separately and never count as lender money.
+
+use cosmwasm_std::{Uint128, Uint256};
+
+use crate::state::{Config, Pool, Tranche};
+
+/// Virtual offsets protect the first depositor from share-inflation attacks.
+pub const VIRTUAL_SHARES: u128 = 1_000_000;
+pub const VIRTUAL_ASSETS: u128 = 1;
+
+pub fn shares_for_deposit(t: &Tranche, amount: Uint128) -> Uint128 {
+    amount.multiply_ratio(
+        t.total_shares + Uint128::new(VIRTUAL_SHARES),
+        t.total_assets + Uint128::new(VIRTUAL_ASSETS),
+    )
+}
+
+pub fn assets_for_shares(t: &Tranche, shares: Uint128) -> Uint128 {
+    shares.multiply_ratio(
+        t.total_assets + Uint128::new(VIRTUAL_ASSETS),
+        t.total_shares + Uint128::new(VIRTUAL_SHARES),
+    )
+}
+
+/// junior / (senior + junior) >= min ratio. An empty pool passes.
+pub fn junior_ratio_ok(senior: &Tranche, junior: &Tranche, min_bps: u16) -> bool {
+    let total = senior.total_assets + junior.total_assets;
+    if total.is_zero() {
+        return true;
+    }
+    Uint256::from(junior.total_assets) * Uint256::from(10_000u128)
+        >= Uint256::from(total) * Uint256::from(min_bps as u128)
+}
+
+/// Split a fee between treasury, senior and junior. Junior capital earns
+/// `junior_weight_bps / 10_000` times what senior capital earns per unit.
+/// Returns (protocol, senior, junior).
+pub fn split_fee(
+    cfg: &Config,
+    senior: &Tranche,
+    junior: &Tranche,
+    fee: Uint128,
+) -> (Uint128, Uint128, Uint128) {
+    let protocol = fee.multiply_ratio(cfg.protocol_fee_bps as u128, 10_000u128);
+    let rest = fee - protocol;
+    let s_w = Uint256::from(senior.total_assets) * Uint256::from(10_000u128);
+    let j_w = Uint256::from(junior.total_assets) * Uint256::from(cfg.junior_weight_bps as u128);
+    let total_w = s_w + j_w;
+    if total_w.is_zero() {
+        // nobody to pay: treasury keeps it
+        return (fee, Uint128::zero(), Uint128::zero());
+    }
+    let to_senior_256 = Uint256::from(rest) * s_w / total_w;
+    let to_senior = Uint128::try_from(to_senior_256).unwrap_or(rest);
+    let to_junior = rest - to_senior;
+    (protocol, to_senior, to_junior)
+}
+
+/// Apply a fee: credit tranches and treasury. Cash goes to idle for the
+/// lender part, protocol part is tracked separately.
+pub fn apply_fee(cfg: &Config, pool: &mut Pool, senior: &mut Tranche, junior: &mut Tranche, fee: Uint128) {
+    if fee.is_zero() {
+        return;
+    }
+    let (p, s, j) = split_fee(cfg, senior, junior, fee);
+    pool.protocol_fees += p;
+    pool.idle += s + j;
+    senior.total_assets += s;
+    junior.total_assets += j;
+}
+
+/// Write off principal: first-loss absorbs first, then senior.
+/// Returns (junior_loss, senior_loss).
+pub fn apply_loss(pool: &mut Pool, senior: &mut Tranche, junior: &mut Tranche, loss: Uint128) -> (Uint128, Uint128) {
+    pool.lent = pool.lent.saturating_sub(loss);
+    let j = loss.min(junior.total_assets);
+    junior.total_assets -= j;
+    junior.unrecovered_loss += j;
+    let s = (loss - j).min(senior.total_assets);
+    senior.total_assets -= s;
+    senior.unrecovered_loss += s;
+    (j, s)
+}
+
+/// Principal recovered on a defaulted loan: refill senior losses first,
+/// then first-loss. Anything beyond both goes to junior as upside.
+pub fn apply_recovery(pool: &mut Pool, senior: &mut Tranche, junior: &mut Tranche, amount: Uint128) {
+    if amount.is_zero() {
+        return;
+    }
+    pool.idle += amount;
+    let s = amount.min(senior.unrecovered_loss);
+    senior.unrecovered_loss -= s;
+    senior.total_assets += s;
+    let rest = amount - s;
+    let j = rest.min(junior.unrecovered_loss);
+    junior.unrecovered_loss -= j;
+    junior.total_assets += rest;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use cosmwasm_std::Addr;
+
+    fn cfg() -> Config {
+        Config {
+            admin: Addr::unchecked("a"),
+            denom: "uusdt".into(),
+            underwriter: Addr::unchecked("u"),
+            treasury: Addr::unchecked("t"),
+            min_kyc_level: 2,
+            loan_term_secs: 1,
+            grace_secs: 1,
+            autorepay_window_secs: 1,
+            fee_bps: 300,
+            protocol_fee_bps: 1_000,
+            junior_weight_bps: 30_000,
+            min_junior_ratio_bps: 1_000,
+            limit_ladder: vec![],
+            min_utilization_bps: 5_000,
+            max_active_loans: 1,
+            max_agent_lines: 1,
+            commitment_denom: "umec".into(),
+            commitment_min_amount: Uint128::zero(),
+            paused: false,
+        }
+    }
+
+    fn t(assets: u128) -> Tranche {
+        Tranche { total_shares: Uint128::new(assets * VIRTUAL_SHARES), total_assets: Uint128::new(assets), unrecovered_loss: Uint128::zero() }
+    }
+
+    #[test]
+    fn fee_split_weights_junior() {
+        // senior 900, junior 100 at 3x weight: weights 9000 vs 3000
+        let (p, s, j) = split_fee(&cfg(), &t(900), &t(100), Uint128::new(1_000));
+        assert_eq!(p, Uint128::new(100));
+        assert_eq!(s + j, Uint128::new(900));
+        assert_eq!(s, Uint128::new(675));
+        assert_eq!(j, Uint128::new(225));
+    }
+
+    #[test]
+    fn loss_hits_junior_first_and_recovery_refills_senior_first() {
+        let mut pool = Pool { idle: Uint128::zero(), lent: Uint128::new(1_000), ..Default::default() };
+        let (mut s, mut j) = (t(900), t(100));
+        let (jl, sl) = apply_loss(&mut pool, &mut s, &mut j, Uint128::new(150));
+        assert_eq!((jl, sl), (Uint128::new(100), Uint128::new(50)));
+        assert_eq!(j.total_assets, Uint128::zero());
+        assert_eq!(s.total_assets, Uint128::new(850));
+        apply_recovery(&mut pool, &mut s, &mut j, Uint128::new(80));
+        assert_eq!(s.total_assets, Uint128::new(900));
+        assert_eq!(j.total_assets, Uint128::new(30));
+        assert_eq!(j.unrecovered_loss, Uint128::new(70));
+    }
+
+    #[test]
+    fn inflation_attack_is_unprofitable() {
+        // attacker deposits 1 unit, then "donates" is impossible here because
+        // assets only change through accounting, but check rounding anyway
+        let mut tr = Tranche::default();
+        let sh = shares_for_deposit(&tr, Uint128::new(1));
+        tr.total_shares += sh;
+        tr.total_assets += Uint128::new(1);
+        let victim = shares_for_deposit(&tr, Uint128::new(1_000_000));
+        assert!(victim > Uint128::zero());
+        tr.total_shares += victim;
+        tr.total_assets += Uint128::new(1_000_000);
+        let back = assets_for_shares(&tr, victim);
+        assert!(back >= Uint128::new(999_999));
+    }
+
+    #[test]
+    fn junior_ratio() {
+        assert!(junior_ratio_ok(&t(900), &t(100), 1_000));
+        assert!(!junior_ratio_ok(&t(901), &t(99), 1_000));
+        assert!(junior_ratio_ok(&Tranche::default(), &Tranche::default(), 1_000));
+    }
+}

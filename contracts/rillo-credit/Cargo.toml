@@ -1,0 +1,25 @@
+[package]
+name = "rillo-credit"
+version = "0.1.0"
+edition = "2021"
+description = "Rillo: a credit layer for verified humans and their AI agents on ME Network"
+license = "Apache-2.0"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[features]
+library = []
+
+[dependencies]
+# ME Hub runs wasmd v0.43 / wasmvm v1.4.1, so stay on the CosmWasm 1.x line.
+cosmwasm-std = { version = "1.5", features = ["stargate"] }
+cosmwasm-schema = "1.5"
+cw-storage-plus = "1.2"
+cw2 = "1.1"
+cw-utils = "1.0"
+serde = { version = "1.0", default-features = false, features = ["derive"] }
+schemars = "0.8"
+thiserror = "1.0"
+
+[dev-dependencies]
