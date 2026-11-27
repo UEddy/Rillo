@@ -1,0 +1,14 @@
+{
+  "name": "rillo-deploy",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "check": "node deploy.mjs --check",
+    "deploy": "node deploy.mjs"
+  },
+  "dependencies": {
+    "@cosmjs/cosmwasm-stargate": "0.32.4",
+    "@cosmjs/proto-signing": "0.32.4",
+    "@cosmjs/stargate": "0.32.4"
+  }
+}
