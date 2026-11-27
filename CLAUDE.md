@@ -35,6 +35,14 @@ Target: first prize. Every judging criterion should land at 9+ out of 10.
    and no ME ID must reach a live, useful view of Rillo from the experience link in
    under two minutes: read-only on-chain data first, the ME Pass mini-app for ME ID
    holders second. Any change that breaks this path is a regression.
+10. **Every URL must be confirmed.** Any URL or hostname reported to Eddy or put in the repo
+    must be confirmed against ME's official domains or source:
+    - mec.me and its subdomains,
+    - the me-docs and me-hub repos,
+    - code served by ME's own apps (explorer, bridge, faucet page, Meta Earth Wallet).
+
+    Say where it was confirmed. Mark anything else **unverified** and never present it as
+    fact. A URL that appears in ME's docs but doesn't resolve stays unverified.
 
 ## Verified facts (from the me-hub source; re-verify if the chain upgrades)
 
@@ -86,6 +94,40 @@ Target: first prize. Every judging criterion should land at 9+ out of 10.
 - **The submission states the real settings:** a 14-day term and a 7-day grace period
   (`deploy/instantiate.testnet.json`). The demo copy is described as a shortened copy,
   never as the product's terms.
+
+- **The loan fee is 1% per loan** (`fee_bps` 100 in every config and the test defaults).
+  The submission states it as about 26% a year on the real 14-day term (365/14 × 1%).
+- **Tier promotion has two brakes against bust-out farming**, validated in
+  `validate_config`. Both are 7 days (604800 s) in `instantiate.testnet.json` and 60 s in
+  the demo copy:
+  - `min_promotion_age_secs`: 1 to `loan_term_secs`,
+  - `promotion_cooldown_secs`: 1 to 365 days.
+
+## How promotion works
+
+An on-time repayment always counts as on time and adds +25 to the score, up to +300. It
+raises the tier by one only if all of these hold (`promotion_check` in `contract.rs`):
+1. The tier is below the top.
+2. The loan used at least `min_utilization_bps` (50%) of the limit at the time.
+3. The loan was outstanding at least `min_promotion_age_secs`.
+4. The last promotion was at least `promotion_cooldown_secs` ago (`last_promoted_at` on
+   the credit record).
+
+More rules:
+- **Attribute:** each repayment reports `promotion` = `promoted`, `too_young`, `cooldown`,
+  `low_utilization`, `top_tier` or `none`. wasmd rejects empty attribute values, so it's
+  never empty.
+- **Query:** the `credit` query returns `next_promotion_after`.
+- **Demotion:** a late repayment drops one tier, and a default resets the tier to 0.
+- **Commitment bonus:** it lifts tier 0 to 1 once, and counts as a promotion for the
+  cooldown.
+- **Real settings:** reaching tier 3 takes at least three 7-day loans.
+- **Tests:** `bust_out_farming_stays_at_tier_zero`,
+  `bust_out_farming_cannot_pass_tier_one_within_the_cooldown`,
+  `early_repayment_counts_on_time_and_raises_the_score_but_not_the_tier`,
+  `promotion_works_once_both_rules_are_met`,
+  `cooldown_blocks_a_second_promotion_inside_its_window`,
+  `commitment_bonus_starts_the_cooldown`.
 
 ## Open questions (answer from sources before building on them)
 
@@ -170,21 +212,21 @@ Researched 2026-11-27 against me-hub `1e9eff8` (mainnet's exact commit), me-docs
      refund 40% of their fees to the deployer.
    - Upload: gas ≈ (gzip bytes + 400) × tx_size_cost + 3 × wasm bytes + 75k. This fits
      three testnet `MsgStoreCode`s within 2% (`x/wasm/types/gas_register.go`
-     CompileCost 3, no me-hub override). Rillo is 143,279 B gzipped and 430,374 B raw.
-     CosmJS gzips at level 9 (144,051 B) and uploads with a 1.1× gas margin.
-     - Mainnet: about 2.8M gas, **about 0.00062 MEC**.
-     - Testnet: about 15.8M gas, about 0.0035 MEC.
+     CompileCost 3, no me-hub override). The current build is 434,921 B raw, and 145,704 B
+     after CosmJS's level-9 gzip. CosmJS uploads with a 1.1× gas margin.
+     - Mainnet: about 2.84M gas, **about 0.00062 MEC**.
+     - Testnet: about 16.0M gas, about 0.0035 MEC.
    - Instantiate and each execute: testnet gas is median 205k and 235k (max 424k and 946k).
      With CosmJS's 1.4× margin most land on the floor, so **about 0.0001 to 0.00027 MEC
      per tx**. The floor is enforced: none of 144 sampled testnet wasm txs paid less, and
      CosmJS "auto" fees fall below it, so `deploy/lib.mjs` applies the floor itself.
    - Full run (upload + instantiate + 16 executes): **about 0.0023 to 0.005 MEC**. The
-     testnet demo run's measured budget is in DEMO.md: 0.16 MEC including the lent
+     testnet demo run's budget at the 1% fee is in DEMO.md: 0.1557 MEC including the lent
      amounts, which is less than one faucet claim.
      The USD value isn't verified here.
    - Smallest USDT seed (uusdt has 6 decimals, `x/gravity/keeper/genesis.go:327-330`):
      **2 USDT** = first-loss 1 USDT + senior 1 USDT, with a 1 USDT loan and a tier-0 limit
-     of at least 1.03 USDT (fee is included).
+     of at least 1.01 USDT (the 1% fee is included).
      - Borrowing needs first-loss > 0 and junior ratio ≥ `min_junior_ratio_bps`
        (`contract.rs:310-318`).
      - `apply_loss` takes junior first (`pool.rs:78-89`), so the default shows
@@ -218,9 +260,9 @@ Sources:
      `getUserInfo` returns only `address`, `authStatus` and similar fields (JSBridge
      §5.1), and no network.
    - The guide has a "UAT" environment ("the test domain environment used in this guide",
-     Operating Guide §1.3; joint debugging in UAT, §3 stage 4; UAT portal
-     `https://me-open-portal.meuat.xyz`, §5.1). It doesn't say which chain UAT's ME Pass
-     signs on, and the UAT portal reset the connection twice from here.
+     Operating Guide §1.3; joint debugging in UAT, §3 stage 4). It doesn't say which chain
+     UAT's ME Pass signs on. §5.1 names a UAT portal address, but that is **unverified**:
+     Eddy found it doesn't exist, and it reset the connection twice from here.
    - Route: ask ME (devsupport@mec.me), or test on a phone with a UAT ME Pass build.
    - Until then, the judge path can't depend on the mini-app reaching the testnet demo
      copy.
@@ -284,6 +326,102 @@ Sources:
    - No personal data: the page needs only on-chain data. The mini-app should use
      `getUserInfo().address` and the on-chain Did query, not the Authorization API, whose
      decrypted payload carries name, phone and email (Authorization API §7, rule 3).
+
+## Research: how users sign on testnet (2026-11-27)
+
+The ME Pass mini-app is treated as mainnet-only.
+
+Sources:
+- **ME's faucet page code:** www.mec.me/en-US/faucet and its JS chunk.
+- **ME's bridge page code:** bridge.mec.me.
+- **The Meta Earth Wallet extension:** v3.5.10, downloaded from Google's extension update
+  endpoint and read, not run.
+- **The live testnet LCD.**
+- **Keplr's docs:** docs.keplr.app/api/guide/suggest-chain and
+  docs.keplr.app/api/multi-ecosystem-support/evm.
+- **Leap's docs root:** docs.leapwallet.io.
+
+The extension ID and download link are confirmed by ME's bridge code. The Keplr and Leap
+URLs are **not ME URLs**: they loaded live from the vendors (HTTP 200) but aren't confirmed
+by any ME source (rule 10). `nexus-beta.explorer-testnet.me` is confirmed by the
+extension's own config.
+
+1. **A testnet ME ID binds to whatever address is typed into the faucet; no wallet is
+   connected (high).**
+   - The form checks only that the address starts with `me`, is 41 characters and is
+     alphanumeric (function `M` in the faucet chunk).
+   - The `signature` field is the page RSA-encrypting `<address>_<timestamp>` with an
+     embedded public key (function `B`). It's a request token, not a wallet signature.
+   - On chain, the issuer's `MsgApprove` carries an empty pubkey (`"key": ""`).
+   - So the holder keeps whichever key produced that address, in any wallet.
+   - Of 60 recent testnet ME ID holders, 51 have never signed a tx. The 9 that have use
+     both key types: 6 `/cosmos.crypto.secp256k1.PubKey` and 3
+     `/ethermint.crypto.v1.ethsecp256k1.PubKey`.
+   - All 9 sign with `SIGN_MODE_DIRECT`, and none use EIP-712 extensions.
+   - Example: eth_secp256k1 account `me145dl2sphkuc...` ran successful
+     `MsgExecuteContract` txs on 2026-11-23 to 25. So the chain accepts both key types
+     for contract calls.
+2. **The Meta Earth Wallet extension can sign a testnet `MsgExecuteContract` (medium: read
+   from its code, not tried end to end).**
+   - ME's bridge links it as wallet "metaearth", with download link
+     `chromewebstore.google.com/detail/meta-earth-wallet/baokghoddjopfpobfonciijjedpfbnfc`,
+     and detects `window.meWallet`. The bridge itself only calls `connect`, `getAccount`,
+     `disconnect` and `on`.
+   - The extension (manifest "Meta Earth Wallet" 3.5.10) injects `window.meWallet` with
+     `connect`, `disconnect`, `getAccount`, `estimateGasFee`, `getStakingDetail`,
+     `requestTransaction`, and `on`/`off("accountsChanged")`.
+   - Dapp transaction types it allows: Transfer, CrossChainExchange,
+     CrossChainTransaction, ContractDeploy, **ContractExecution**, the staking types and
+     ExtractRewards. A `ContractExecution` payload is `contractAddress`, `msg` (a JSON
+     string), `funds` (a JSON string) and `memo`, and it's checked before the approval
+     popup.
+   - Network: a user switch (`localStorage.currentNetwork`, Mainnet or Testnet). The chain
+     id is `me-chain` or `mechain_400-1`. Testnet calls go to
+     `nexus-beta.explorer-testnet.me` (in the extension's config).
+   - The extension signs itself, then submits through ME's backend (`PUT /tx/send`); it
+     doesn't broadcast to an RPC.
+   - Keys: BIP39 at `m/44'/118'/0'/0/<i>`, i.e. coin type 118, not 60. From each key it
+     can make a sha256 address (secp256k1) or a keccak256 address (eth_secp256k1, signed
+     with a keccak256 digest).
+   - A dapp can't set a fee granter, so the user pays gas.
+   - Untested: the exact JSON the injected API expects. The bridge calls it with
+     `JSON.stringify({...})`.
+3. **Keplr: yes, as a suggested custom chain; Leap: not documented (medium).**
+   - Keplr documents `window.keplr.experimentalSuggestChain(chainInfo)`, with `chainId`,
+     `rpc`, `rest`, `bip44.coinType`, `bech32Config`, `currencies`, `feeCurrencies`,
+     `stakeCurrency` and optional `features`.
+   - Its docs recommend coin type 118 and list `eth-address-gen` ("Ethereum-style address
+     generation using coinType 60") and `eth-key-sign` ("Transaction signing with
+     Keccak256 hashing").
+   - The docs don't say which pubkey type Keplr reports for such chains. Keplr's raw
+     source files returned 404, so the validation rules are unverified.
+   - With coin type 118 and no eth features, Keplr produces plain secp256k1 keys, which
+     me-hub accepts (point 1). Standard CosmJS then works unchanged.
+   - Coin type 60 / eth_secp256k1 through Keplr needs the dapp to encode the
+     `/ethermint.crypto.v1.ethsecp256k1.PubKey` type itself. That's untested.
+   - Leap's docs say `window.leap` "mirrors prominent wallet standard Keplr's API", but
+     no custom-chain or eth_secp256k1 page was found.
+
+**Recommendation (Eddy decides).** For a testnet web app, the lowest-friction signing
+route is:
+- **Primary: the Meta Earth Wallet extension.** It's ME's own wallet, it has a testnet
+  switch, and it supports `ContractExecution`, which also helps the "ME application"
+  score.
+- **Fallback: Keplr, through `experimentalSuggestChain`** with `chainId: mechain_400-1`,
+  coin type 118 and bech32 prefix `me`.
+
+Either way the user gets the testnet ME ID and MEC for that address from the faucet page
+(email code + captcha, done by hand). Reading needs no wallet at all (rule 9).
+
+Confidence:
+- **Medium for the extension:** I read the code but haven't sent a tx.
+- **Medium-high for Keplr with coin type 118:** the chain accepts secp256k1, and Keplr's
+  suggest-chain is documented.
+
+Before building on either: Eddy sends one `ContractExecution` / `MsgExecuteContract` on
+testnet with each wallet. A third option, a browser-held burner key, has the least
+friction but keeps a key in browser storage. It's for testnet only, and rule 3 argues
+against it.
 
 Mainnet means real money and an unaudited contract: tiny limits, a small pool, and a
 separate admin key that can pause (pause blocks new loans only) and migrate.
