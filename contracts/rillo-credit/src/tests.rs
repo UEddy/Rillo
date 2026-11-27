@@ -102,6 +102,7 @@ type Deps = OwnedDeps<MockStorage, MockApi, MeHub>;
 struct T {
     deps: Deps,
     env: Env,
+    denom: String,
 }
 
 fn lvl(n: u8) -> String {
@@ -138,6 +139,11 @@ fn init_msg() -> InstantiateMsg {
 
 impl T {
     fn new() -> Self {
+        Self::with_config(init_msg())
+    }
+
+    fn with_config(msg: InstantiateMsg) -> Self {
+        let denom = msg.denom.clone();
         let mut deps = OwnedDeps {
             storage: MockStorage::default(),
             api: MockApi::default(),
@@ -146,8 +152,8 @@ impl T {
         };
         let mut env = mock_env();
         env.block.time = Timestamp::from_seconds(1_800_000_000);
-        instantiate(deps.as_mut(), env.clone(), mock_info("deployer", &[]), init_msg()).unwrap();
-        let mut t = T { deps, env };
+        instantiate(deps.as_mut(), env.clone(), mock_info("deployer", &[]), msg).unwrap();
+        let mut t = T { deps, env, denom };
         t.human("alice", "did:me:alice", 2);
         t.human("bob", "did:me:bob", 3);
         t.human("carol", "did:me:carol", 1);
@@ -167,7 +173,7 @@ impl T {
     }
 
     fn exec(&mut self, sender: &str, funds: u128, msg: ExecuteMsg) -> Result<Response, ContractError> {
-        let f = if funds > 0 { coins(funds, USDT) } else { vec![] };
+        let f = if funds > 0 { coins(funds, &self.denom) } else { vec![] };
         let r = execute(self.deps.as_mut(), self.env.clone(), mock_info(sender, &f), msg);
         self.check_invariant();
         r
@@ -673,4 +679,122 @@ fn any_app_can_read_a_score_by_address() {
     let loans: LoansResponse = t.q(QueryMsg::LoansByDid { did: "did:me:alice".into(), start_after: None, limit: None });
     assert_eq!(loans.loans.len(), 1);
     assert!(query(t.deps.as_ref(), t.env.clone(), QueryMsg::CreditByAddress { address: "nobody".into() }).is_err());
+}
+
+// ---------------------------------------------------------------- shipped configs
+
+/// The instantiate files deploy.mjs sends, with the addresses it fills in.
+fn shipped_config(json: &str) -> InstantiateMsg {
+    let mut m: InstantiateMsg = from_json(json.as_bytes()).unwrap();
+    m.admin = Some("deployer".into());
+    m.underwriter = "underwriter".into();
+    m.treasury = "treasury".into();
+    m
+}
+
+const DEMO_JSON: &str = include_str!("../../../deploy/instantiate.demo.json");
+const TESTNET_JSON: &str = include_str!("../../../deploy/instantiate.testnet.json");
+
+#[test]
+fn shipped_configs_pass_validation() {
+    for json in [DEMO_JSON, TESTNET_JSON] {
+        let m = shipped_config(json);
+        let mut deps = OwnedDeps {
+            storage: MockStorage::default(),
+            api: MockApi::default(),
+            querier: MeHub::default(),
+            custom_query_type: std::marker::PhantomData,
+        };
+        instantiate(deps.as_mut(), mock_env(), mock_info("deployer", &[]), m).unwrap();
+    }
+    let demo = shipped_config(DEMO_JSON);
+    assert_eq!((demo.loan_term_secs, demo.grace_secs, demo.autorepay_window_secs), (600, 300, 120));
+    assert_eq!(demo.limit_ladder, [20_000_000u128, 50_000_000, 100_000_000, 200_000_000].map(Uint128::new));
+}
+
+/// The exact plan demo/run.mjs sends, with its amounts and its timing.
+/// If this test changes, update demo/run.mjs and DEMO.md together.
+#[test]
+fn demo_lifecycle_runs_with_demo_timings() {
+    let mut t = T::with_config(shipped_config(DEMO_JSON));
+    let me = "did:me:alice";
+
+    // 1. lender funds both layers: 0.05 MEC each
+    t.fund_pool(5_000_000, 5_000_000);
+
+    // 2. on-time loan at exactly half the tier-0 limit (the promotion threshold)
+    let a1 = t.borrow("alice", 10_000_000).unwrap();
+    assert_eq!(t.loan(a1).fee, Uint128::new(300_000));
+    t.repay_all("alice", a1);
+    let c = t.credit(me);
+    assert_eq!((c.record.tier, c.limit), (1, Uint128::new(50_000_000)), "tier 0 -> 1");
+
+    // 3. late loan, 4. agent line + agent loan, 5. vault for auto-repay
+    let l2 = t.borrow("alice", 5_000_000).unwrap();
+    t.exec("alice", 0, ExecuteMsg::OpenAgentLine { agent: "agentbot".into(), cap: Uint128::new(5_000_000), expires_at: None })
+        .unwrap();
+    let r = t.exec("agentbot", 0, ExecuteMsg::AgentBorrow { amount: Uint128::new(5_000_000) }).unwrap();
+    let l3: u64 = attr(&r, "loan_id").parse().unwrap();
+    assert_eq!(t.loan(l3).owner, Addr::unchecked("alice"));
+    t.exec("alice", 5_150_000, ExecuteMsg::FundVault {}).unwrap();
+
+    // auto-repay opens 120 s before the due time, not a second earlier
+    t.advance(479);
+    assert_eq!(t.exec("keeper", 0, ExecuteMsg::AutoRepay { loan_id: l3 }).unwrap_err(), ContractError::OutsideRepayWindow {});
+    t.advance(1);
+    let r = t.exec("keeper", 0, ExecuteMsg::AutoRepay { loan_id: l3 }).unwrap();
+    assert_eq!((attr(&r, "status").as_str(), attr(&r, "on_time").as_str()), ("repaid", "true"));
+    assert_eq!(t.credit(me).record.tier, 1, "small agent loan does not promote");
+
+    // 6. the loan that will default, opened at t=480 (only one other loan is active)
+    let l4 = t.borrow("alice", 5_000_000).unwrap();
+
+    // 3b. late repayment: after the due time (600), inside grace (900)
+    t.advance(121); // t = 601
+    let r = t.repay_all("alice", l2);
+    assert_eq!(attr(&r, "on_time"), "false");
+    let c = t.credit(me);
+    assert_eq!((c.record.repaid_late, c.record.tier), (1, 0), "late costs a tier");
+
+    // 6b. default only after due + grace: l4 is due at 1080, defaultable after 1380
+    t.advance(779); // t = 1380
+    assert_eq!(t.exec("keeper", 0, ExecuteMsg::MarkDefault { loan_id: l4 }).unwrap_err(), ContractError::NotDefaultable {});
+    t.advance(1);
+    let r = t.exec("keeper", 0, ExecuteMsg::MarkDefault { loan_id: l4 }).unwrap();
+    assert_eq!(attr(&r, "first_loss_absorbed"), "5000000");
+    assert_eq!(attr(&r, "senior_absorbed"), "0");
+    let p = t.pool();
+    assert!(p.senior.total_assets >= Uint128::new(5_000_000), "senior untouched");
+    // the fee income left in first-loss is far below 10% of the pool, so new
+    // loans pause for everyone until first-loss is refilled
+    assert!(p.first_loss.total_assets < Uint128::new(1_000_000));
+    assert!(!p.new_loans_open);
+
+    // frozen for this wallet and for any wallet holding the same ME ID
+    assert!(t.credit(me).frozen);
+    assert_eq!(t.borrow("alice", 1_000_000).unwrap_err(), ContractError::Frozen {});
+    t.human("alice_second_wallet", me, 2);
+    assert_eq!(t.borrow("alice_second_wallet", 1_000_000).unwrap_err(), ContractError::Frozen {});
+
+    // 7. recovery unfreezes at tier 0; the strike stays
+    t.repay_all("alice", l4);
+    assert_eq!(t.loan(l4).status, LoanStatus::Recovered);
+    let c = t.credit(me);
+    assert!(!c.frozen);
+    assert_eq!((c.record.tier, c.limit, c.record.defaults), (0, Uint128::new(20_000_000), 1));
+    let p = t.pool();
+    assert_eq!(p.first_loss.unrecovered_loss, Uint128::zero());
+    assert!(p.new_loans_open, "recovery refills first-loss and reopens lending");
+}
+
+/// Promotion depends only on repaying on time, not on how long the loan ran:
+/// a loan repaid in the same block it was opened still promotes. This holds
+/// for the 14-day term too, so short demo terms do not change the logic.
+#[test]
+fn promotion_does_not_depend_on_loan_duration() {
+    let mut t = T::new();
+    t.fund_pool(900_000_000, 100_000_000);
+    let id = t.borrow("alice", 2_500_000).unwrap();
+    t.repay_all("alice", id);
+    assert_eq!(t.credit("did:me:alice").record.tier, 1);
 }

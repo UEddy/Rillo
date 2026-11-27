@@ -1,41 +1,70 @@
 // Upload and instantiate rillo-credit on ME Hub testnet.
 //
-//   node deploy.mjs --check     read-only: chain id, VM versions, gas price, wasm
-//   node deploy.mjs             prompts for the deployer seed phrase (hidden input)
+//   node deploy.mjs <config.json> --check   read-only: chain id, VM versions, gas price, wasm, config
+//   node deploy.mjs <config.json>           prompts for the deployer seed phrase (hidden input)
 //
-// The seed phrase is read from the terminal only, never from argv or the
-// environment, so it does not land in shell history or `ps` output.
+//   node deploy.mjs instantiate.demo.json      demo copy (10-minute terms), label rillo-credit-v0.1-demo
+//   node deploy.mjs instantiate.testnet.json   real settings (14-day terms), label rillo-credit-v0.1-testnet
+//
+// Each config gets its own contract label, so the demo copy and the real
+// settings never share an instance.
 //
 // Env (all optional):
-//   RPC        default https://beta-hub-26657.explorer-testnet.me
-//   LCD        default https://beta-hub-1317.explorer-testnet.me
+//   RPC, LCD   testnet endpoints (see lib.mjs)
 //   WASM       default ../artifacts/rillo_credit.wasm
-//   INIT       default ./instantiate.testnet.json
 //   CODE_ID    skip the upload and instantiate this code id
-//   LABEL      default rillo-credit-v0.1
+//   GAS_PRICE  default: the node's minimum gas price
 //
-// Admin, underwriter and treasury left empty in INIT are set to the deployer.
+// Admin, underwriter and treasury left empty in the config are set to the deployer.
 
 import { readFileSync } from "node:fs";
-import { createInterface } from "node:readline";
+import { basename, resolve } from "node:path";
 import { createHash } from "node:crypto";
-import { SigningCosmWasmClient } from "@cosmjs/cosmwasm-stargate";
-import { DirectSecp256k1HdWallet } from "@cosmjs/proto-signing";
-import { GasPrice } from "@cosmjs/stargate";
+import {
+  CHAIN_ID,
+  RPC,
+  SigningCosmWasmClient,
+  DirectSecp256k1HdWallet,
+  GasPrice,
+  lcd,
+  txLink,
+  accountLink,
+  estimateFee,
+  instantiateMsg,
+  promptWallet,
+  refuseEnvKeys,
+} from "./lib.mjs";
 
-const CHAIN_ID = "mechain_400-1";
-const PREFIX = "me";
-const RPC = process.env.RPC ?? "https://beta-hub-26657.explorer-testnet.me";
-const LCD = process.env.LCD ?? "https://beta-hub-1317.explorer-testnet.me";
 const WASM = process.env.WASM ?? new URL("../artifacts/rillo_credit.wasm", import.meta.url).pathname;
-const INIT = process.env.INIT ?? new URL("./instantiate.testnet.json", import.meta.url).pathname;
-const LABEL = process.env.LABEL ?? "rillo-credit-v0.1";
+const VERSION = "v0.1";
 
-const lcd = async (path) => {
-  const r = await fetch(LCD + path);
-  if (!r.ok) throw new Error(`${path}: HTTP ${r.status} ${await r.text()}`);
-  return r.json();
-};
+const args = process.argv.slice(2);
+const check = args.includes("--check");
+const configArg = args.find((a) => !a.startsWith("--"));
+if (!configArg) {
+  console.error("usage: node deploy.mjs <config.json> [--check]\n  e.g. node deploy.mjs instantiate.demo.json");
+  process.exit(2);
+}
+const CONFIG_PATH = resolve(configArg);
+// instantiate.demo.json -> demo; my-config.json -> my-config
+const configName = basename(CONFIG_PATH).replace(/^instantiate\./, "").replace(/\.json$/, "");
+if (!/^[a-z0-9-]+$/.test(configName)) throw new Error(`config name "${configName}" must be lowercase letters, digits or dashes`);
+const LABEL = `rillo-credit-${VERSION}-${configName}`;
+
+const REQUIRED = [
+  "denom", "min_kyc_level", "loan_term_secs", "grace_secs", "autorepay_window_secs", "fee_bps",
+  "protocol_fee_bps", "junior_weight_bps", "min_junior_ratio_bps", "limit_ladder", "min_utilization_bps",
+  "max_active_loans", "max_agent_lines", "commitment_denom", "commitment_min_amount",
+];
+
+function loadConfig() {
+  const msg = JSON.parse(readFileSync(CONFIG_PATH, "utf8"));
+  const missing = REQUIRED.filter((k) => !(k in msg));
+  if (missing.length) throw new Error(`${CONFIG_PATH} is missing ${missing.join(", ")}`);
+  // The contract's validate_config is the authority (and the shipped files are
+  // covered by contracts/rillo-credit/src/tests.rs); this only catches typos early.
+  return msg;
+}
 
 async function preflight() {
   const ni = await lcd("/cosmos/base/tendermint/v1beta1/node_info");
@@ -55,33 +84,22 @@ async function preflight() {
   const wasm = readFileSync(WASM);
   const hash = createHash("sha256").update(wasm).digest("hex");
   console.log(`wasm      ${WASM} ${wasm.length} bytes sha256 ${hash}`);
+
+  const msg = loadConfig();
+  console.log(`config    ${CONFIG_PATH}`);
+  console.log(`label     ${LABEL}`);
+  console.log(`terms     loan ${msg.loan_term_secs}s, grace ${msg.grace_secs}s, auto-repay window ${msg.autorepay_window_secs}s, denom ${msg.denom}`);
+  console.log(`ladder    ${msg.limit_ladder.join(" / ")} ${msg.denom}`);
   // Node reports e.g. 0.020000000000000000umec; GAS_PRICE overrides it.
   const price = GasPrice.fromString(process.env.GAS_PRICE ?? minimum_gas_price);
-  return { wasm, price };
+  return { wasm, price, msg };
 }
 
-const check = process.argv.includes("--check");
-const { wasm, price } = await preflight();
+const { wasm, price, msg } = await preflight();
 if (check) process.exit(0);
 
-// Read a line from the terminal without echoing it.
-function promptHidden(question) {
-  if (!process.stdin.isTTY) throw new Error("the seed phrase prompt needs an interactive terminal");
-  return new Promise((resolve, reject) => {
-    const rl = createInterface({ input: process.stdin, output: process.stdout, terminal: true });
-    let muted = false;
-    rl._writeToOutput = (s) => { if (!muted || s.includes("\n")) rl.output.write(muted ? "\n" : s); };
-    rl.on("SIGINT", () => { rl.close(); reject(new Error("cancelled")); });
-    rl.question(question, (answer) => { rl.close(); resolve(answer); });
-    muted = true;
-  });
-}
-
-if (process.env.MNEMONIC) throw new Error("MNEMONIC is no longer read from the environment; unset it and enter the phrase at the prompt");
-const phrase = (await promptHidden("Deployer seed phrase (cosmos secp256k1, coin type 118; input hidden): "))
-  .trim().split(/\s+/).join(" ");
-const wallet = await DirectSecp256k1HdWallet.fromMnemonic(phrase, { prefix: PREFIX });
-const [{ address }] = await wallet.getAccounts();
+refuseEnvKeys();
+const { wallet, address } = await promptWallet(DirectSecp256k1HdWallet, "Deployer");
 const client = await SigningCosmWasmClient.connectWithSigner(RPC, wallet, { gasPrice: price });
 if ((await client.getChainId()) !== CHAIN_ID) throw new Error("RPC is not on " + CHAIN_ID);
 const bal = await client.getBalance(address, price.denom);
@@ -89,16 +107,21 @@ console.log(`deployer  ${address}  balance ${bal.amount}${bal.denom}`);
 
 let codeId = process.env.CODE_ID ? Number(process.env.CODE_ID) : undefined;
 if (!codeId) {
-  // "auto" simulates and applies a 1.3x margin; CosmJS gzips the wasm.
-  const up = await client.upload(address, wasm, "auto", "rillo-credit v0.1");
+  // "auto" simulates and adds a 1.1x margin for uploads; CosmJS gzips the wasm at level 9.
+  const up = await client.upload(address, wasm, "auto", `rillo-credit ${VERSION}`);
   codeId = up.codeId;
-  console.log(`stored    code_id ${codeId}  tx ${up.transactionHash}  gas ${up.gasUsed}`);
+  console.log(`stored    code_id ${codeId}  gas ${up.gasUsed}`);
+  console.log(`          ${txLink(up.transactionHash)}`);
 }
 
-const msg = JSON.parse(readFileSync(INIT, "utf8"));
 for (const k of ["admin", "underwriter", "treasury"]) if (!msg[k]) msg[k] = address;
-const inst = await client.instantiate(address, codeId, msg, LABEL, "auto", { admin: address });
-console.log(`contract  ${inst.contractAddress}  tx ${inst.transactionHash}  gas ${inst.gasUsed}`);
+// Simulate + 1.4x, with the chain's 10000umec fee floor (see lib.mjs).
+const instFee = await estimateFee(client, address, [instantiateMsg(address, codeId, msg, LABEL, address)], price);
+const inst = await client.instantiate(address, codeId, msg, LABEL, instFee, { admin: address });
+console.log(`contract  ${inst.contractAddress}  gas ${inst.gasUsed}`);
+console.log(`          ${txLink(inst.transactionHash)}`);
+console.log(`          ${accountLink(inst.contractAddress)}`);
 
 const cfg = await client.queryContractSmart(inst.contractAddress, { config: {} }).catch((e) => `(config query failed: ${e.message})`);
 console.log("config   ", JSON.stringify(cfg));
+console.log(`\nnext: node ../demo/run.mjs ${inst.contractAddress} --dry-run`);
