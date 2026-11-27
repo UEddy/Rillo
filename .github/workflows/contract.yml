@@ -1,0 +1,36 @@
+name: contract
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - run: cargo test --locked
+
+  wasm:
+    # ME Hub runs wasmvm v1.4.1. optimizer 0.16.1 ships Rust 1.81, which
+    # does not emit the newer Wasm features that VM rejects.
+    runs-on: ubuntu-latest
+    needs: test
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build optimized wasm
+        run: |
+          docker run --rm -v "$(pwd)":/code \
+            --mount type=volume,source=registry_cache,target=/usr/local/cargo/registry \
+            cosmwasm/optimizer:0.16.1
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Check against the chain's VM version
+        run: |
+          cargo install cosmwasm-check --version 1.4.1 --locked
+          cosmwasm-check --available-capabilities iterator,staking,stargate,cosmwasm_1_1,cosmwasm_1_2,cosmwasm_1_3,cosmwasm_1_4 artifacts/rillo_credit.wasm
+          ls -l artifacts
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rillo-credit-wasm
+          path: artifacts/
