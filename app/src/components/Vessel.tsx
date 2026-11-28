@@ -1,6 +1,7 @@
 import { useState } from "preact/hooks";
 import type { PoolResponse } from "../contract/types";
 import { mecNumber, parseMec } from "../lib/format";
+import { api } from "../contract/api";
 
 /**
  * Who pays when a loan defaults. The same rule as the contract's apply_loss
@@ -70,7 +71,7 @@ export function Vessel({ pool }: { pool: PoolResponse }) {
           </div>
         </div>
         <p class="small muted" style={{ marginTop: 8 }}>
-          Striped: the part of each layer this loss would take. The real pool, read from the contract.
+          Striped: the part of each layer this loss would take. {api().mock ? "Sample pool, not read from the chain." : "Layer sizes read from the contract just now."}
         </p>
       </div>
       <div>

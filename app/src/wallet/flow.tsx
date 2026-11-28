@@ -280,7 +280,7 @@ export function Action(props: {
   const mock = api().mock;
   return (
     <div class="action">
-      {props.risk && <p class="small muted">{props.risk}</p>}
+      {props.risk && <p class="small muted" style={{ marginTop: 12 }}>{props.risk}</p>}
       {(ph.k === "idle" || ph.k === "refused" || ph.k === "failed" || ph.k === "done") && (
         <p style={{ marginTop: 12 }}>
           <button class="btn" onClick={check} disabled={busy}>
@@ -292,7 +292,7 @@ export function Action(props: {
         {ph.k === "checking" && <p class="muted">Checking with the chain…</p>}
         {ph.k === "refused" && <Refusal reason={ph.reason} raw={ph.raw} />}
         {(ph.k === "ready" || ph.k === "signing") && (
-          <Notice tone="good" title={mock ? "What would happen (sample data, not checked with a chain)" : "What will happen. Checked with the chain."}>
+          <Notice title={mock ? "What would happen (sample, not checked on chain)" : "What will happen. Checked with the chain just now."}>
             {mock && props.mockPreview ? props.mockPreview(ph.built) : props.describe(ph.sim.events, ph.built)}
             {!mock && (
               <p class="small muted" style={{ marginTop: 6 }}>

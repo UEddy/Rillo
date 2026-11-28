@@ -14,9 +14,10 @@ export function Run() {
           The recorded run{a.mock && <MockTag />}
         </h1>
         <p class="lede">
-          The whole life of one borrower, sent to ME Hub testnet by <span class="mono">demo/run.mjs</span>. It uses a shortened copy of the
-          contract with 10-minute loans, so a full cycle fits in about 25 minutes. The product's real terms are 14 days to repay and 7 days of
-          grace.
+          One borrower's whole life on Rillo, step by step: borrowing, moving up, paying late, an agent borrowing, a default and the
+          recovery. {a.mock ? "These are sample steps; once the run is sent to testnet, each one links to its transaction on ME's explorer. " : "Every step is a transaction on ME Hub testnet. "}
+          The run uses a shortened copy of the contract with 10-minute loans so it fits in about 25 minutes. Rillo's real terms are 14 days
+          to repay and 7 days of grace.
         </p>
         <p class="small muted">
           Contract <Addr value={a.contract} />
@@ -39,6 +40,7 @@ export function Run() {
 }
 
 function Timeline({ entries }: { entries: RunEntry[] }) {
+  const mock = api().mock;
   if (entries.length === 0) {
     return (
       <section class="section">
@@ -62,7 +64,7 @@ function Timeline({ entries }: { entries: RunEntry[] }) {
   return (
     <section class="section" aria-labelledby="h-steps">
       <div class="head">
-        <h2 id="h-steps">{entries.length} transactions</h2>
+        <h2 id="h-steps">{mock ? `${entries.length} sample steps` : `${entries.length} transactions`}</h2>
         <span class="small muted">over {duration((last - t0) / 1000)}</span>
       </div>
       <ol class="timeline">
@@ -81,7 +83,7 @@ function Timeline({ entries }: { entries: RunEntry[] }) {
                 {e.step && <p class="small muted">{e.step.why}</p>}
                 <p class="meta">
                   {e.step ? ACTOR_LABEL[e.step.actor] : "Unknown"} · {when(e.timeMs)} · +{duration((e.timeMs - t0) / 1000)} ·{" "}
-                  {refused && e.step?.refused ? "refused on chain, as intended · " : refused ? "failed · " : ""}
+                  {refused && e.step?.refused ? (mock ? "refused, as intended · " : "refused on chain, as intended · ") : refused ? "failed · " : ""}
                   <TxLink hash={e.hash} mock={e.mock}>
                     View transaction
                   </TxLink>

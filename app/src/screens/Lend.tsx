@@ -77,17 +77,16 @@ function Position({ w, address }: { w: WalletState; address: string }) {
         <p class="muted">Nothing deposited from this address yet.</p>
       )}
 
-      <h2 style={{ marginTop: 24 }}>Choose a layer</h2>
-      <Layers pool={pool} cfg={cfg} layer={layer} setLayer={setLayer} />
-
-      <div class="chips" role="radiogroup" aria-label="Deposit or withdraw" style={{ marginTop: 16 }}>
+      <div class="segmented" role="group" aria-label="Deposit or withdraw" style={{ marginTop: 24 }}>
         {(["deposit", "withdraw"] as const).map((m) => (
-          <label style={{ display: "inline-flex", gap: 8, alignItems: "center", minHeight: 44 }}>
-            <input type="radio" name="lmode" checked={mode === m} onChange={() => setMode(m)} />
+          <button type="button" aria-pressed={mode === m} onClick={() => setMode(m)}>
             {m === "deposit" ? "Deposit" : "Withdraw"}
-          </label>
+          </button>
         ))}
       </div>
+      <h2 style={{ marginTop: 20 }}>{mode === "deposit" ? "Choose a layer" : "From which layer"}</h2>
+      <Layers pool={pool} cfg={cfg} layer={layer} setLayer={setLayer} />
+
       <label class="label" for="lend-amt">
         How much
       </label>
@@ -113,27 +112,31 @@ function Position({ w, address }: { w: WalletState; address: string }) {
         check={mode === "deposit" ? "Check this deposit" : "Check this withdrawal"}
         confirm={mode === "deposit" ? "Deposit in wallet" : "Withdraw in wallet"}
         risk={
-          layer === "first_loss"
-            ? "First-loss takes defaults before senior does. You can lose part or all of this deposit. Unaudited, testnet only."
-            : "Senior loses money only if a default is bigger than the whole first-loss layer. Unaudited, testnet only."
+          mode === "withdraw"
+            ? undefined
+            : layer === "first_loss"
+              ? "Worst case: a default takes first-loss before anyone else, so you can lose part or all of this deposit. Rillo is unaudited."
+              : "Worst case: senior loses money only when defaults are bigger than the whole first-loss layer. Rillo is unaudited."
         }
         onDone={s.reload}
         describe={(ev) =>
           mode === "deposit" ? (
             <p>
-              You put in <strong>{mecNumber(wasmAttr(ev, "amount") ?? "0")} MEC</strong> and get {Number(wasmAttr(ev, "shares") ?? 0).toLocaleString("en-US")}{" "}
-              {layer === "senior" ? "senior" : "first-loss"} shares. Their value rises as fees come in{layer === "first_loss" ? " and falls first if a loan defaults" : ""}.
+              You put in <strong>{mecNumber(wasmAttr(ev, "amount") ?? "0")} MEC</strong> and get {layer === "senior" ? "senior" : "first-loss"} shares worth
+              that much today. Their value rises as fees come in{layer === "first_loss" ? " and falls first if a loan defaults" : ""}.
             </p>
           ) : (
             <p>
-              You get back <strong>{mecNumber(wasmAttr(ev, "amount") ?? "0")} MEC</strong> for {Number(wasmAttr(ev, "shares") ?? 0).toLocaleString("en-US")} shares.
+              You get back <strong>{mecNumber(wasmAttr(ev, "amount") ?? "0")} MEC</strong> from your {layer === "senior" ? "senior" : "first-loss"} shares.
             </p>
           )
         }
         mockPreview={(b) => (
           <p>
-            {mode === "deposit" ? `You put in ${mecNumber(b.funds[0].amount)} MEC.` : "You get back about the amount you entered."} The exact shares come
-            from the chain when it's live.
+            {mode === "deposit"
+              ? `You put in ${mecNumber(b.funds[0].amount)} MEC and get ${layer === "senior" ? "senior" : "first-loss"} shares worth that much today. Their value moves with fees${layer === "first_loss" ? " and falls first in a default" : ""}.`
+              : "You get back about the amount you entered."}{" "}
+            On chain, the exact numbers come from the contract before you sign.
           </p>
         )}
       />
@@ -142,6 +145,13 @@ function Position({ w, address }: { w: WalletState; address: string }) {
       </p>
     </>
   );
+}
+
+/** share prices start at 1 (contract.rs share_price with no deposits), so price - 1 is the return since launch */
+function returns(price: string) {
+  const r = (Number(price) - 1) * 100;
+  const t = Math.abs(r) < 0.005 ? "0%" : `${r > 0 ? "+" : "−"}${Math.abs(r).toLocaleString("en-US", { maximumFractionDigits: 2 })}%`;
+  return `${t} since launch`;
 }
 
 function Layers({ pool, cfg, layer, setLayer }: { pool: PoolResponse; cfg: Config; layer: TrancheKind; setLayer: (l: TrancheKind) => void }) {
@@ -154,7 +164,7 @@ function Layers({ pool, cfg, layer, setLayer }: { pool: PoolResponse; cfg: Confi
       <span>
         <strong>{title}</strong>
         <span class="small muted" style={{ display: "block" }}>
-          {size} in this layer · share price {Number(price).toFixed(4)}
+          {size} in this layer · {returns(price)}
         </span>
         <span style={{ display: "block", marginTop: 4 }}>{body}</span>
       </span>

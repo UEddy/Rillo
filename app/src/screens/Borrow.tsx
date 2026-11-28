@@ -33,7 +33,7 @@ async function loadAccount(address: string): Promise<Account> {
   return { me, cfg, credit, loans, vault, lines, balance };
 }
 
-const TABS = ["Borrow", "Repay", "Vault", "Agents", "Commitment"] as const;
+const TABS = ["Borrow", "Repay", "More"] as const;
 type Tab = (typeof TABS)[number];
 
 export default function Borrow() {
@@ -55,11 +55,22 @@ export default function Borrow() {
 
 function Signed({ w, address }: { w: WalletState; address: string }) {
   const acc = useAsync(() => loadAccount(address), [address]);
-  const [tab, setTab] = useState<Tab>("Borrow");
+  const [picked, setTab] = useState<Tab | null>(null);
   if (acc.state === "loading") return <Loading what="your account" />;
   if (acc.state === "error") return <ReadError error={acc.error} retry={acc.reload} what="your account" />;
   const d = acc.data;
   const reload = acc.reload;
+  const active = d.loans.filter((l) => l.status === "active").sort((x, y) => tsToMs(x.due_at) - tsToMs(y.due_at));
+  // with money owed, repaying is the first thing to offer
+  const tab: Tab = picked ?? (active.length ? "Repay" : "Borrow");
+  const onTabKey = (e: KeyboardEvent) => {
+    const i = TABS.indexOf(tab);
+    const next = e.key === "ArrowRight" ? (i + 1) % TABS.length : e.key === "ArrowLeft" ? (i + TABS.length - 1) % TABS.length : e.key === "Home" ? 0 : e.key === "End" ? TABS.length - 1 : -1;
+    if (next < 0) return;
+    e.preventDefault();
+    setTab(TABS[next]);
+    document.getElementById(`tab-${TABS[next]}`)?.focus();
+  };
 
   return (
     <>
@@ -97,18 +108,25 @@ function Signed({ w, address }: { w: WalletState; address: string }) {
               </span>
             </li>
             <li>
-              <span class="k">Available to borrow</span>
+              <span class="k">You can borrow</span>
               <span class={`v ${d.credit.frozen ? "bad" : ""}`}>{d.credit.frozen ? "Frozen" : `${mecNumber(d.credit.available)} MEC`}</span>
             </li>
             <li>
               <span class="k">Owed now</span>
-              <span class="v">{mecNumber(d.credit.record.outstanding)} MEC</span>
+              <span class={`v ${active.length && tsToMs(active[0].due_at) < Date.now() ? "bad" : ""}`}>
+                {mecNumber(d.credit.record.outstanding)} MEC
+                {active.length > 0 && (
+                  <small>
+                    {tsToMs(active[0].due_at) < Date.now() ? "Was due" : "Due"} {when(tsToMs(active[0].due_at))}, {relative(tsToMs(active[0].due_at))}
+                  </small>
+                )}
+              </span>
             </li>
           </ul>
 
-          <div role="tablist" class="tabs" aria-label="What to do" style={{ marginTop: 16 }}>
+          <div role="tablist" class="tabs" aria-label="What to do" style={{ marginTop: 16 }} onKeyDown={onTabKey}>
             {TABS.map((t) => (
-              <button role="tab" aria-selected={t === tab} aria-controls={`panel-${t}`} id={`tab-${t}`} onClick={() => setTab(t)}>
+              <button role="tab" aria-selected={t === tab} tabIndex={t === tab ? 0 : -1} aria-controls={`panel-${t}`} id={`tab-${t}`} onClick={() => setTab(t)}>
                 {t}
               </button>
             ))}
@@ -116,9 +134,16 @@ function Signed({ w, address }: { w: WalletState; address: string }) {
           <div role="tabpanel" id={`panel-${tab}`} aria-labelledby={`tab-${tab}`} style={{ paddingTop: 16 }}>
             {tab === "Borrow" && <BorrowPanel w={w} d={d} onDone={reload} />}
             {tab === "Repay" && <RepayPanel w={w} d={d} onDone={reload} />}
-            {tab === "Vault" && <VaultPanel w={w} d={d} onDone={reload} />}
-            {tab === "Agents" && <AgentsPanel w={w} d={d} onDone={reload} />}
-            {tab === "Commitment" && <CommitPanel w={w} d={d} address={address} onDone={reload} />}
+            {tab === "More" && (
+              <>
+                <h3 class="label">Your vault</h3>
+                <VaultPanel w={w} d={d} onDone={reload} />
+                <h3 class="label" style={{ marginTop: 32 }}>Agent lines</h3>
+                <AgentsPanel w={w} d={d} onDone={reload} />
+                <h3 class="label" style={{ marginTop: 32 }}>Prove a commitment</h3>
+                <CommitPanel w={w} d={d} address={address} onDone={reload} />
+              </>
+            )}
           </div>
         </>
       )}
@@ -179,6 +204,13 @@ function BorrowPanel({ w, d, onDone }: { w: WalletState; d: Account; onDone: () 
         <strong>{when(dueMs)}</strong>, {relative(dueMs)}.
       </P>
       <P>
+        {d.credit!.record.tier >= cfg.limit_ladder.length - 1
+          ? "You're on the top tier, so this loan can't move you up."
+          : principal * 10_000n >= BigInt(d.credit!.limit) * BigInt(cfg.min_utilization_bps)
+            ? `Big enough to count toward moving up, if you repay on time and keep it at least ${duration(cfg.min_promotion_age_secs)}.`
+            : `Too small to move you up: a promotion needs a loan of at least ${mecNumber((BigInt(d.credit!.limit) * BigInt(cfg.min_utilization_bps)) / 10_000n)} MEC (${cfg.min_utilization_bps / 100}% of your limit). Repaying it on time still raises your score.`}
+      </P>
+      <P>
         After that you have {duration(cfg.grace_secs)} of grace. Paying in the grace period counts as late and costs a tier. After it, the loan
         can be marked defaulted, which freezes this ME ID.
       </P>
@@ -192,7 +224,7 @@ function BorrowPanel({ w, d, onDone }: { w: WalletState; d: Account; onDone: () 
         value={v}
         set={setV}
         max={maxPrincipal}
-        hint={`Up to ${mecNumber(maxPrincipal)} MEC: your available ${mecNumber(avail)} MEC covers the loan and its ${cfg.fee_bps / 100}% fee. Borrowing at least ${cfg.min_utilization_bps / 100}% of your limit and holding it ${duration(cfg.min_promotion_age_secs)} counts toward a promotion.`}
+        hint={`Up to ${mecNumber(maxPrincipal)} MEC: your available ${mecNumber(avail)} MEC covers the loan and its ${cfg.fee_bps / 100}% fee.`}
       />
       <Action
         w={w}
@@ -200,7 +232,7 @@ function BorrowPanel({ w, d, onDone }: { w: WalletState; d: Account; onDone: () 
         build={build}
         check="Check this loan"
         confirm="Borrow in wallet"
-        risk="Rillo is unaudited and on testnet. Borrow only test MEC you can repay on time."
+        risk="Only borrow what you can repay by the due time. Rillo is unaudited."
         onDone={onDone}
         describe={(ev) => {
           const p = BigInt(wasmAttr(ev, "principal") ?? "0");

@@ -9,7 +9,8 @@ export function Start() {
         <h1>Get a testnet ME ID</h1>
         <p class="lede">
           You don't need one to look around: scores, the pool and the recorded run all work without a wallet. To borrow or lend on testnet,
-          you need an address with a testnet ME ID and some free test MEC. It takes about five minutes.
+          you need desktop Chrome for the wallet extension (it comes from the Chrome Web Store), an address with a testnet ME ID, and some free test MEC.
+          The steps take about five minutes; ME then sends the MEC, which can take up to two hours.
         </p>
       </section>
 
@@ -34,7 +35,7 @@ export function Start() {
           </li>
           <li>
             <strong>Get test MEC.</strong> On the same page, choose the <strong>Faucet</strong> tab, paste the same address, and enter the code
-            sent to your email. You get 2 MEC, once a day per address, usually within 2 hours.
+            sent to your email. You get 2 MEC, once a day per address. ME says it arrives within 2 hours.
           </li>
           <li>
             <strong>Check it worked.</strong> <a href={href({ name: "score" })}>Look up your address</a>. When it shows a score and “Advanced,

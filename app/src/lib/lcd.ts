@@ -60,22 +60,25 @@ async function req<T>(path: string, init?: RequestInit, timeoutMs = 12_000): Pro
 }
 
 /** A read failure in the user's words, plus what to do. */
-export function friendly(e: Error): { what: string; fix: string } {
+export function friendly(e: Error): { what: string; fix: string; kind: "config" | "network" | "contract" | "other" } {
   const m = e.message;
   if (/unknown variant|Error parsing into type/.test(m))
     return {
-      what: "The contract at the configured address isn't Rillo: it doesn't understand Rillo's questions.",
-      fix: "The app is pointed at the wrong contract. Whoever deployed it should check the contract address in app/src/config.ts.",
+      kind: "config",
+      what: "Rillo can't read its contract right now. This is a problem on our side, not with your address.",
+      fix: "For whoever runs this page: the configured address holds a contract that isn't Rillo. Check DEPLOYED_CONTRACT in app/src/config.ts.",
     };
   if (/contract: not found|no such contract|not found: invalid request/i.test(m))
     return {
-      what: "There's no contract at the configured address on testnet.",
-      fix: "It may not be deployed yet, or the address has a typo. Whoever deployed it should check app/src/config.ts.",
+      kind: "config",
+      what: "Rillo can't find its contract on testnet right now. This is a problem on our side, not with your address.",
+      fix: "For whoever runs this page: nothing is deployed at the configured address. Check DEPLOYED_CONTRACT in app/src/config.ts.",
     };
-  if (/took too long|Couldn't reach/.test(m)) return { what: m, fix: "Check your connection, then try again. The testnet node can be slow for a minute." };
+  if (/took too long|Couldn't reach/.test(m))
+    return { kind: "network", what: m, fix: "Check your connection, then try again. The testnet node can be slow for a minute." };
   const reason = e instanceof ChainError ? e.reason : undefined;
-  if (reason) return { what: `The contract says: “${reason}”.`, fix: "" };
-  return { what: "The testnet node returned an error.", fix: "Try again in a minute." };
+  if (reason) return { kind: "contract", what: `The contract says: “${reason}”.`, fix: "" };
+  return { kind: "other", what: "The testnet node returned an error.", fix: "Try again in a minute." };
 }
 
 const b64 = (s: string) => btoa(unescape(encodeURIComponent(s)));

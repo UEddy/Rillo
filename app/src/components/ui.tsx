@@ -17,12 +17,22 @@ export function Notice(p: { tone?: "good" | "warn" | "bad"; title?: string; chil
 /** A read failed: say what happened and what to do. */
 export function ReadError({ error, retry, what }: { error: Error; retry?: () => void; what: string }) {
   const f = friendly(error);
+  const ours = f.kind === "config";
   return (
     <Notice tone="bad" title={`Couldn't load ${what}.`}>
       <p>{f.what}</p>
-      {f.fix && <p>{f.fix}</p>}
+      {ours ? (
+        <p>
+          <a class="hit" href="?mock=1#/">
+            Look around with sample data instead
+          </a>
+        </p>
+      ) : (
+        f.fix && <p>{f.fix}</p>
+      )}
       <details class="small muted" style={{ marginTop: 6 }}>
-        <summary>Details</summary>
+        <summary class="hit">Details</summary>
+        {ours && <p style={{ marginTop: 4 }}>{f.fix}</p>}
         <p class="mono" style={{ marginTop: 4 }}>
           {error.message}
         </p>
@@ -78,7 +88,7 @@ export function Addr({ value, link = true, head = 8, tail = 6 }: { value: string
           {shortAddr(value, head, tail)}
         </span>
       )}
-      <button class="linkbtn" onClick={copy} aria-label={copied ? "Copied" : `Copy address ${value}`} style={{ minWidth: 32, display: "inline-grid", placeItems: "center", textDecoration: "none" }}>
+      <button class="linkbtn" onClick={copy} aria-label={copied ? "Copied" : `Copy address ${value}`} style={{ minWidth: 44, minHeight: 44, display: "inline-grid", placeItems: "center", textDecoration: "none" }}>
         <span style={{ width: 18, height: 18, display: "inline-block" }}>
           <ICopy />
         </span>
@@ -104,9 +114,5 @@ export function TxLink({ hash, mock, children }: { hash: string; mock?: boolean;
 }
 
 export function MockTag() {
-  return (
-    <span class="label warn" style={{ marginLeft: 8 }}>
-      Mock
-    </span>
-  );
+  return <span class="tag">Sample</span>;
 }

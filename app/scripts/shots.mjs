@@ -42,6 +42,8 @@ for (const [tag, vp] of [["m360", { width: 360, height: 780 }], ["d1280", { widt
   ]) {
     await p.goto(base + hash, { waitUntil: "networkidle" });
     await p.waitForTimeout(500);
+    // an open loan makes Repay the first tab; the preview is on Borrow
+    if (name === "borrow-preview") await p.getByRole("tab", { name: "Borrow" }).click();
     await p.fill(input, "0.1");
     await p.getByRole("button", { name: button }).click();
     await p.waitForTimeout(400);
