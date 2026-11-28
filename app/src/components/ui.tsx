@@ -1,6 +1,6 @@
 import type { ComponentChildren } from "preact";
 import { useState } from "preact/hooks";
-import { ChainError } from "../lib/lcd";
+import { friendly } from "../lib/lcd";
 import { accountLink, txLink } from "../config";
 import { shortAddr } from "../lib/format";
 import { ICopy, IExternal } from "./icons";
@@ -16,10 +16,17 @@ export function Notice(p: { tone?: "good" | "warn" | "bad"; title?: string; chil
 
 /** A read failed: say what happened and what to do. */
 export function ReadError({ error, retry, what }: { error: Error; retry?: () => void; what: string }) {
-  const reason = error instanceof ChainError ? error.reason : undefined;
+  const f = friendly(error);
   return (
     <Notice tone="bad" title={`Couldn't load ${what}.`}>
-      <p>{reason ? `The contract says: “${reason}”.` : error.message}</p>
+      <p>{f.what}</p>
+      {f.fix && <p>{f.fix}</p>}
+      <details class="small muted" style={{ marginTop: 6 }}>
+        <summary>Details</summary>
+        <p class="mono" style={{ marginTop: 4 }}>
+          {error.message}
+        </p>
+      </details>
       {retry && (
         <p>
           <button class="linkbtn" onClick={retry}>

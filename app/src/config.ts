@@ -1,9 +1,8 @@
 // Every network setting the app uses, in one place.
 //
-// RILLO_CONTRACT is the one setting to change after Eddy deploys the demo copy
-// (`node deploy/deploy.mjs deploy/instantiate.demo.json` prints it). It can also
-// be set at build time with VITE_RILLO_CONTRACT. While it is empty the app runs
-// on the typed mock and labels every mock figure.
+// DEPLOYED_CONTRACT below is the one setting to change after Eddy deploys the
+// demo copy (`node deploy/deploy.mjs deploy/instantiate.demo.json` prints it).
+// While it is empty the app runs on the typed mock and labels every mock figure.
 //
 // Every URL below is confirmed against ME's own sources (CLAUDE.md rule 10):
 // - LCD and RPC: me-docs docs/development-guides/for-developers.md
@@ -12,7 +11,10 @@
 //   (/<lang>/transactions/<hash>?netType=hub, /<lang>/accountDetails/<address>)
 // - faucet: me-docs node.md and testnet-node-setup-guide.md
 
-export const RILLO_CONTRACT: string = (import.meta.env.VITE_RILLO_CONTRACT as string | undefined) ?? "";
+/** The demo copy's address. Paste it here after deploying (the one setting). */
+const DEPLOYED_CONTRACT = "";
+// VITE_RILLO_CONTRACT overrides it for local testing only.
+export const RILLO_CONTRACT: string = (import.meta.env.VITE_RILLO_CONTRACT as string | undefined) || DEPLOYED_CONTRACT;
 
 export const CHAIN_ID = "mechain_400-1";
 export const LCD = "https://beta-hub-1317.explorer-testnet.me";

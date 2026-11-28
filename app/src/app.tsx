@@ -61,12 +61,19 @@ export function App() {
   const a = api();
   const mainRef = useRef<HTMLElement>(null);
 
-  // move focus to the page on navigation, for keyboard and screen-reader users
+  // On navigation (not on first load), move focus to the new page's heading for
+  // keyboard and screen-reader users. First load keeps the browser's natural
+  // order, so the first Tab reaches "Skip to content".
+  const firstRoute = useRef(true);
   useEffect(() => {
-    const h = mainRef.current?.querySelector("h1");
-    if (h) {
-      h.setAttribute("tabindex", "-1");
-      (h as HTMLElement).focus({ preventScroll: true });
+    if (firstRoute.current) {
+      firstRoute.current = false;
+    } else {
+      const h = mainRef.current?.querySelector("h1");
+      if (h) {
+        h.setAttribute("tabindex", "-1");
+        (h as HTMLElement).focus({ preventScroll: true });
+      }
     }
     const titles: Record<string, string> = {
       home: "Rillo · credit that belongs to you",
@@ -87,10 +94,10 @@ export function App() {
         Skip to content
       </a>
       {a.mock && (
-        <div class="mockbar" role="note">
+        <aside class="mockbar" aria-label="About this data">
           <b>Mock data.</b> The demo contract isn't deployed yet, so these figures are samples in the contract's exact format, not chain
           data. Nothing can be signed.
-        </div>
+        </aside>
       )}
       <div class="topwrap">
         <header class="top">

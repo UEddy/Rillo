@@ -59,6 +59,25 @@ async function req<T>(path: string, init?: RequestInit, timeoutMs = 12_000): Pro
   return body as T;
 }
 
+/** A read failure in the user's words, plus what to do. */
+export function friendly(e: Error): { what: string; fix: string } {
+  const m = e.message;
+  if (/unknown variant|Error parsing into type/.test(m))
+    return {
+      what: "The contract at the configured address isn't Rillo: it doesn't understand Rillo's questions.",
+      fix: "The app is pointed at the wrong contract. Whoever deployed it should check the contract address in app/src/config.ts.",
+    };
+  if (/contract: not found|no such contract|not found: invalid request/i.test(m))
+    return {
+      what: "There's no contract at the configured address on testnet.",
+      fix: "It may not be deployed yet, or the address has a typo. Whoever deployed it should check app/src/config.ts.",
+    };
+  if (/took too long|Couldn't reach/.test(m)) return { what: m, fix: "Check your connection, then try again. The testnet node can be slow for a minute." };
+  const reason = e instanceof ChainError ? e.reason : undefined;
+  if (reason) return { what: `The contract says: “${reason}”.`, fix: "" };
+  return { what: "The testnet node returned an error.", fix: "Try again in a minute." };
+}
+
 const b64 = (s: string) => btoa(unescape(encodeURIComponent(s)));
 
 export async function smart<T>(contract: string, msg: unknown): Promise<T> {
