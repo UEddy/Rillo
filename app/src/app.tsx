@@ -42,16 +42,26 @@ const NAV: { r: Route; label: string; Icon: (p: { title?: string }) => preact.JS
   { r: { name: "lend" }, label: "Lend", Icon: ILend },
 ];
 
-function NetLine() {
+const SAMPLE_MADE = new Date();
+
+/** Where the numbers come from, in the same place in both modes. */
+function Status() {
   const a = api();
-  const b = useAsync(() => a.block(), []);
-  const now = useNow(5000);
-  if (a.mock) return null;
+  const b = useAsync(() => (a.mock ? Promise.resolve(null) : a.block()), []);
+  const now = useNow(15000);
+  if (a.mock)
+    return (
+      <p class="status">
+        <b class="sample">SAMPLE DATA</b>
+        <br />
+        made {SAMPLE_MADE.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}, not from the chain
+      </p>
+    );
   return (
-    <p class="netline" aria-live="off">
-      <b>TESTNET</b>
+    <p class="status">
+      <b class="live">LIVE · TESTNET</b>
       <br />
-      {b.state === "ok" ? `block ${b.data.height.toLocaleString("en-US")} · ${relative(b.data.timeMs, now)}` : b.state === "loading" ? "connecting…" : "offline"}
+      {b.state === "ok" && b.data ? `block ${b.data.height.toLocaleString("en-US")} · ${relative(b.data.timeMs, now)}` : b.state === "loading" ? "connecting…" : "node not answering"}
     </p>
   );
 }
@@ -95,8 +105,7 @@ export function App() {
       </a>
       {a.mock && (
         <aside class="mockbar" aria-label="About this data">
-          <b>Mock data.</b> The demo contract isn't deployed yet, so these figures are samples in the contract's exact format, not chain
-          data. Nothing can be signed.
+          <b>Sample data.</b> The contract isn't deployed yet, so nothing here is on chain and nothing can be signed.
         </aside>
       )}
       <div class="topwrap">
@@ -113,7 +122,7 @@ export function App() {
               </a>
             ))}
           </nav>
-          <NetLine />
+          <Status />
         </header>
       </div>
       <main id="main" ref={mainRef} tabIndex={-1}>
@@ -127,7 +136,7 @@ export function App() {
       </main>
       <footer class="small muted" style={{ maxWidth: "var(--measure)", margin: "0 auto", padding: "0 var(--gutter) 120px" }}>
         <p>
-          Rillo is unaudited and runs on ME Hub testnet. Test MEC has no value. Read-only: this page never asks for a recovery phrase.
+          Rillo is unaudited and runs on ME Hub testnet. Test MEC has no value. Rillo never asks for your recovery phrase.
         </p>
       </footer>
     </>

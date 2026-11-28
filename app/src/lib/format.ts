@@ -49,7 +49,10 @@ export function duration(secs: number): string {
   ];
   const parts: string[] = [];
   let rest = s;
+  // above two minutes, seconds are noise: a statement shouldn't tick
+  const coarse = s >= 120;
   for (const [size, name] of units) {
+    if (coarse && size === 1) break;
     const n = Math.floor(rest / size);
     if (n > 0) {
       parts.push(`${n} ${name}${n === 1 ? "" : "s"}`);

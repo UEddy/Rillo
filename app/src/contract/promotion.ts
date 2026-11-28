@@ -3,7 +3,7 @@
 // against what the chain says right now.
 
 import type { Config, CreditResponse, Loan } from "./types";
-import { tsToMs, duration } from "../lib/format";
+import { tsToMs, duration, when } from "../lib/format";
 
 export type LockState = "open" | "closed" | "unknown";
 export interface Lock {
@@ -46,12 +46,12 @@ export function ladderState(cfg: Config, credit: CreditResponse, activeLoans: Lo
   const coolUntil = credit.next_promotion_after ? tsToMs(credit.next_promotion_after) : 0;
   const cooldown: Lock =
     coolUntil > nowMs
-      ? { key: "cooldown", state: "closed", label: "Time since the last promotion", note: `${duration((coolUntil - nowMs) / 1000)} to go` }
+      ? { key: "cooldown", state: "closed", label: `Wait ${duration(cfg.promotion_cooldown_secs)} after your last promotion`, note: `${duration((coolUntil - nowMs) / 1000)} to go` }
       : {
           key: "cooldown",
           state: "open",
-          label: "Time since the last promotion",
-          note: credit.next_promotion_after ? "Long enough" : "No promotion yet, so nothing to wait for",
+          label: `Wait ${duration(cfg.promotion_cooldown_secs)} after your last promotion`,
+          note: credit.next_promotion_after ? "Done" : "No promotion yet, so nothing to wait for",
         };
 
   // The best candidate: an active loan that could promote when repaid on time.
@@ -92,8 +92,8 @@ export function ladderState(cfg: Config, credit: CreditResponse, activeLoans: Lo
     : readyAt > due
       ? `Loan #${candidate.id} is due before both rules are met, so repaying it won't move the tier. It still raises the score.`
       : readyAt <= nowMs
-        ? `Repay loan #${candidate.id} on time now to move up a tier.`
-        : `Repay loan #${candidate.id} on time after ${duration((readyAt - nowMs) / 1000)} (and before it's due) to move up a tier.`;
+        ? `Repay loan #${candidate.id} by ${when(due)} to move up a tier.`
+        : `Repay loan #${candidate.id} between ${when(readyAt)} and ${when(due)} to move up a tier.`;
   return { tier, top, frozen, locks, next };
 }
 

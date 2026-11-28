@@ -19,8 +19,8 @@ npm run preview    # serve dist/ on http://localhost:4173
 ## The one setting
 
 `DEPLOYED_CONTRACT` in `src/config.ts` is the demo copy's address.
-- **While it's empty**, the app runs on a typed mock. A notice on every page and a "Mock"
-  label on each screen say so, and nothing can be signed.
+- **While it's empty**, the app runs on a typed mock. A banner on every page, the header
+  status and a "Sample" tag on each screen say so, and nothing can be signed.
 - **When it's set**, every figure is read live from the testnet LCD in the visitor's
   browser.
 - `VITE_RILLO_CONTRACT=me1… npm run build` overrides it for local testing.
@@ -66,11 +66,11 @@ Measured 2026-11-28 on the mock build.
 
 | Check | Budget | Result | Script |
 |---|---|---|---|
-| Initial JS (gzip) | ≤ 60 KB | 23 KB | `npm run build` |
-| CSS (gzip) | ≤ 12 KB | 3.4 KB | `npm run build` |
+| Initial JS (gzip) | ≤ 60 KB | 24.3 KB | `npm run build` |
+| CSS (gzip) | ≤ 12 KB | 3.8 KB | `npm run build` |
 | Fonts | ≤ 90 KB | 87 KB (two Latin WOFF2, preloaded) | |
 | Wallet code | lazy | 21.5 KB gzip, loaded only on Borrow and Lend | |
-| First paint and LCP, throttled phone | ≤ 2.0 s | 1.67 to 1.72 s on read-only screens. Borrow and Lend LCP 2.4 s (their code loads on demand) | `scripts/perf.mjs` |
+| First paint and LCP, throttled phone | ≤ 2.0 s | LCP 1.71 to 1.75 s on home, pool, run, start and a tier-1 score; 1.99 to 2.00 s on the frozen score (more rows; the mock adds 120 ms per read). Borrow and Lend LCP 2.4 to 2.5 s (their code loads on demand) | `scripts/perf.mjs` |
 | Layout shift (CLS) | 0 | 0 on every screen | `scripts/perf.mjs` |
 | Long tasks | | under 50 ms total per screen | `scripts/perf.mjs` |
 | axe-core 4.14 (WCAG 2.2 AA + best practice), light and dark, 360 and 1280 px | 0 | 0 violations | `scripts/a11y.mjs` |

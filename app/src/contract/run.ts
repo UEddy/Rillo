@@ -27,7 +27,7 @@ export const STEPS: StepDef[] = [
   { id: "borrow_default", actor: "borrower", title: "Borrows a loan that won't be repaid", why: "Sets up the default." },
   { id: "repay_late", actor: "borrower", title: "Repays the late loan inside the grace period", why: "Late, but not a default: the tier drops by one and the score takes a mark." },
   { id: "mark_default", actor: "keeper", title: "Keeper marks the unpaid loan as defaulted", why: "First-loss absorbs the loss, senior is untouched, and the ME ID is frozen." },
-  { id: "refused_frozen", actor: "borrower", title: "The frozen ME ID asks for more credit", why: "Refused on chain: the freeze follows the person, not the wallet.", refused: true },
+  { id: "refused_frozen", actor: "borrower", title: "The frozen ME ID asks for more credit", why: "The contract refuses it: the freeze follows the person, not the wallet.", refused: true },
   { id: "refused_second_wallet", actor: "second", title: "A second wallet with the same ME ID tries", why: "Refused too: a new wallet doesn't escape a default.", refused: true },
   { id: "recover", actor: "borrower", title: "Borrower repays the defaulted debt", why: "First-loss is refilled and the ME ID unfreezes. The default stays on the record." },
   { id: "revoke_agent_line", actor: "borrower", title: "Borrower closes the agent's line", why: "People stay in control of what their agents can do." },

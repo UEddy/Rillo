@@ -18,15 +18,16 @@ interface ScoreData {
 
 async function load(address: string): Promise<ScoreData> {
   const a = api();
-  const [me, cfg] = await Promise.all([a.meId(address), a.config()]);
+  // credit_by_address resolves the ME ID on chain itself, so it runs in the first round
+  const [me, cfg, credit] = await Promise.all([
+    a.meId(address),
+    a.config(),
+    a.creditByAddress(address).catch((e): CreditResponse | undefined => {
+      if (!(e instanceof ChainError)) throw e;
+      return undefined;
+    }),
+  ]);
   if (!me) return { me, cfg, loans: [], last: null };
-  let credit: CreditResponse | undefined;
-  try {
-    credit = await a.creditByAddress(address);
-  } catch (e) {
-    if (!(e instanceof ChainError)) throw e;
-    credit = undefined;
-  }
   const [loans, last] = await Promise.all([a.loansByDid(me.did), a.lastPromotion(me.did).catch(() => null)]);
   return { me, cfg, credit, loans, last };
 }
@@ -44,7 +45,7 @@ export function Score({ address }: { address?: string }) {
       <section class="section">
         <h1>Check a credit score</h1>
         <p class="lede" style={{ marginBottom: 16 }}>
-          Every Rillo score is public and computed only from the ME ID's own record on chain.
+          A Rillo score is computed only from the ME ID's own record of loans, so anyone can check it.
         </p>
         <Lookup autoFocus />
         <Samples />
@@ -61,11 +62,11 @@ function ScoreFor({ address }: { address: string }) {
 
   return (
     <>
-      <section class="section">
+      <section class="section" style={{ paddingBottom: 8 }}>
         <p class="small">
-          <a href={href({ name: "score" })}>← Check another address</a>
+          <a class="hit" href={href({ name: "score" })}>← Check another address</a>
         </p>
-        <h1 style={{ fontSize: 24, marginTop: 8 }}>
+        <h1 style={{ fontSize: 24, marginTop: 0 }}>
           Credit for <Addr value={address} />
           {a.mock && <MockTag />}
         </h1>
@@ -115,7 +116,7 @@ function Body({ d, now }: { d: ScoreData; now: number }) {
 
   return (
     <div class="split">
-      <section class="section rail" aria-labelledby="h-ladder">
+      <section class="section rail" aria-labelledby="h-ladder" style={{ borderTop: 0, paddingTop: 8 }}>
         <h2 id="h-ladder" class="sr-only">
           Score and tier
         </h2>
@@ -133,7 +134,13 @@ function Body({ d, now }: { d: ScoreData; now: number }) {
             <span class="k">ME ID</span>
             <span class="v mono">
               {me!.did}
-              <small>{me!.level >= cfg.min_kyc_level ? "Advanced, can borrow" : `Level ${me!.level}: needs level ${cfg.min_kyc_level} to borrow`}</small>
+              <small>
+                {me!.level < cfg.min_kyc_level
+                  ? `Level ${me!.level}: needs level ${cfg.min_kyc_level} to borrow`
+                  : credit.frozen
+                    ? "Advanced, frozen"
+                    : "Advanced, can borrow"}
+              </small>
             </span>
           </li>
         </ul>
@@ -156,13 +163,13 @@ function Body({ d, now }: { d: ScoreData; now: number }) {
             <h2 id="h-next">{state.tier >= state.top ? "Top tier" : credit.frozen ? "Next step" : `Moving up to ${mecNumber(cfg.limit_ladder[state.tier + 1])} MEC`}</h2>
           </div>
           <Locks state={state} />
-          {last && (
+          {last && !credit.frozen && (
             <p class="small muted">
               Last repayment {relative(last.timeMs, now)}: {PROMOTION_WORDS[last.promotion] ?? last.promotion}{" "}
               {last.hash && <TxLink hash={last.hash}>See it</TxLink>}
             </p>
           )}
-          {coolUntil > now && (
+          {coolUntil > now && !credit.frozen && (
             <p class="small muted">
               The next promotion is possible after {when(coolUntil)}. Promotions are at least {duration(cfg.promotion_cooldown_secs)} apart.
             </p>
@@ -218,11 +225,24 @@ function Body({ d, now }: { d: ScoreData; now: number }) {
                 <span class="v bad">−{b.unresolved_penalty}</span>
               </li>
             )}
+            {(() => {
+              // the contract clamps the sum to 300..850; show it so the rows add up
+              const raw = b.base + b.on_time_bonus + b.commitment_bonus - b.late_penalty - b.default_penalty - b.unresolved_penalty;
+              const adj = b.score - raw;
+              return adj === 0 ? null : (
+                <li>
+                  <span class="k">
+                    {adj > 0 ? "Floor applied" : "Cap applied"}
+                    <br />
+                    <span class="small">{adj > 0 ? "scores never go below 300" : "scores never go above 850"}</span>
+                  </span>
+                  <span class="v">{adj > 0 ? `+${adj}` : `−${-adj}`}</span>
+                </li>
+              );
+            })()}
             <li>
               <span class="k">
                 <strong>Score</strong>
-                <br />
-                <span class="small">kept between 300 and 850</span>
               </span>
               <span class="v figure">{b.score}</span>
             </li>
