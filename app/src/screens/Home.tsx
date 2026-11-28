@@ -4,6 +4,7 @@ import { MOCK } from "../contract/mock";
 import { useAsync, go, href } from "../lib/hooks";
 import { isMeAddress, mecNumber, pct } from "../lib/format";
 import { Skeleton } from "../components/ui";
+import { friendly } from "../lib/lcd";
 import { Ladder } from "../components/Ladder";
 import { ladderState } from "../contract/promotion";
 import { useNow } from "../lib/hooks";
@@ -21,11 +22,11 @@ function HeroLadder() {
     const [cfg, credit, loans] = await Promise.all([a.config(), a.creditByAddress(borrower), a.loansByDid(me.did)]);
     return { borrower, cfg, credit, loans };
   }, []);
-  if (d.state === "loading") return <div class="hero-ladder" aria-hidden="true"><Skeleton h={208} /></div>;
+  if (d.state === "loading") return <div class="hero-ladder" aria-hidden="true"><Skeleton h={222} /></div>;
   if (d.state !== "ok" || !d.data) return null;
   const { borrower, cfg, credit, loans } = d.data;
   return (
-    <figure class="hero-ladder" style={{ margin: 0 }}>
+    <figure class="hero-ladder" style={{ marginLeft: 0, marginRight: 0, marginBottom: 0 }}>
       <Ladder cfg={cfg} credit={credit} state={ladderState(cfg, credit, loans, now)} />
       <figcaption class="small muted" style={{ marginTop: 12 }}>
         {a.mock ? "Sample borrower." : "The borrower from the recorded run, read from the chain just now."}{" "}
@@ -149,7 +150,7 @@ export function Home() {
         ) : pool.state === "loading" ? (
           <Skeleton h={120} />
         ) : (
-          <p class="small bad">Couldn't read the pool right now. {pool.error.message}</p>
+          <p class="small bad">Couldn't read the pool. {friendly(pool.error).what}</p>
         )}
       </section>
 

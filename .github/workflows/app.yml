@@ -1,0 +1,72 @@
+name: app
+
+# Builds the web app in app/ on every change, and publishes it to GitHub Pages
+# from main once the repository is public.
+#
+# Hosting note (zero spend): on GitHub Free, Pages is available for public
+# repositories only ("GitHub Pages in public repositories",
+# docs.github.com/en/get-started/learning-about-github/githubs-plans). While this
+# repository is private the deploy job is skipped, so nothing fails and nothing
+# is paid for. Builds on a private repository use the account's included Actions
+# usage. No secrets are used: deployment authenticates with the workflow's own
+# token (pages: write, id-token: write).
+#
+# One-time setting when the repository goes public: Settings > Pages > Source:
+# GitHub Actions.
+
+on:
+  push:
+    branches: [main]
+    paths: ["app/**", ".github/workflows/app.yml"]
+  pull_request:
+    paths: ["app/**", ".github/workflows/app.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - run: npm ci
+      # tsc --noEmit, then vite build. The contract address comes from
+      # app/src/config.ts (empty = labelled mock data).
+      - run: npm run build
+      - name: Bundle budget (initial JS <= 60 KB gzip, CSS <= 12 KB gzip)
+        run: |
+          js=$(ls dist/assets/index-*.js | head -1); css=$(ls dist/assets/index-*.css | head -1)
+          jsz=$(gzip -9c "$js" | wc -c); cssz=$(gzip -9c "$css" | wc -c)
+          echo "initial JS ${jsz} B gzip, CSS ${cssz} B gzip"
+          test "$jsz" -le 61440 && test "$cssz" -le 12288
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: app/dist
+
+  deploy:
+    needs: build
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && github.event.repository.private == false
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/configure-pages@v6
+      - id: deploy
+        uses: actions/deploy-pages@v5
