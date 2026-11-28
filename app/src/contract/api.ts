@@ -1,0 +1,169 @@
+// One data API for every screen, backed by the live contract or the typed mock.
+
+import { RILLO_CONTRACT, DENOM, isMock } from "../config";
+import * as lcd from "../lib/lcd";
+import type { MeId, Block } from "../lib/lcd";
+import type { AgentLine, AgentLinesResponse, Config, CreditResponse, LenderResponse, Loan, LoansResponse, PoolResponse } from "./types";
+import { stepById, memoStepId, type RunEntry } from "./run";
+import { mecNumber } from "../lib/format";
+import * as M from "./mock";
+
+export interface LastPromotion {
+  promotion: string;
+  timeMs: number;
+  loanId: number;
+  hash?: string;
+}
+
+/** What one lender put in and took out, per layer, from the chain's events. */
+export interface LenderFlows {
+  depositedSenior: bigint;
+  depositedFirst: bigint;
+  withdrawnSenior: bigint;
+  withdrawnFirst: bigint;
+}
+
+export interface Api {
+  mock: boolean;
+  contract: string;
+  config(): Promise<Config>;
+  pool(): Promise<PoolResponse>;
+  meId(address: string): Promise<MeId | null>;
+  creditByAddress(address: string): Promise<CreditResponse>;
+  loansByDid(did: string): Promise<Loan[]>;
+  lastPromotion(did: string): Promise<LastPromotion | null>;
+  lender(address: string): Promise<LenderResponse>;
+  vault(did: string): Promise<string>;
+  agentLinesByDid(did: string): Promise<AgentLine[]>;
+  balance(address: string): Promise<bigint>;
+  lenderFlows(address: string): Promise<LenderFlows>;
+  block(): Promise<Block>;
+  run(): Promise<RunEntry[]>;
+}
+
+const delay = <T>(v: T, ms = 120) => new Promise<T>((r) => setTimeout(() => r(v), ms));
+const notFound = (what: string) => Promise.reject(new lcd.ChainError(what, "DID not found"));
+
+const mockApi: Api = {
+  mock: true,
+  contract: M.MOCK.contract,
+  config: () => delay(M.mockConfig),
+  pool: () => delay(M.mockPool),
+  meId: (a) => delay(a in M.mockMeIds ? M.mockMeIds[a] : null),
+  creditByAddress: (a) => (M.mockCredit[a] ? delay(M.mockCredit[a]) : notFound("this address has no ME ID")),
+  loansByDid: (d) => delay(M.mockLoans[d] ?? []),
+  lastPromotion: (d) => delay(M.mockLastPromotion[d] ?? null),
+  lender: (a) =>
+    delay(
+      M.mockLender[a] ?? { address: a, senior_shares: "0", senior_value: "0", first_loss_shares: "0", first_loss_value: "0" },
+    ),
+  vault: (d) => delay(M.mockVault[d] ?? "0"),
+  agentLinesByDid: (d) => delay(M.mockLines[d] ?? []),
+  balance: (a) => delay(M.mockBalances[a] ?? 0n),
+  lenderFlows: (a) =>
+    delay(
+      a === M.MOCK.lender
+        ? { depositedSenior: 5_000_000n, depositedFirst: 5_000_000n, withdrawnSenior: 0n, withdrawnFirst: 0n }
+        : { depositedSenior: 0n, depositedFirst: 0n, withdrawnSenior: 0n, withdrawnFirst: 0n },
+    ),
+  block: () => delay({ height: 5_612_345, timeMs: Date.now() - 2_000 }),
+  run: () => delay(M.mockRun, 200),
+};
+
+/** Turn a run transaction's wasm attributes into one plain line. */
+function describe(id: string | null, t: lcd.TxResponse): string {
+  const a = (k: string) => lcd.wasmAttr(t.events, k);
+  const m = (k: string) => (a(k) ? `${mecNumber(a(k)!)} MEC` : "");
+  if (t.code !== 0) {
+    const reason = lcd.contractReason(t.raw_log) ?? t.raw_log;
+    return `Refused: ${reason}`;
+  }
+  switch (a("action")) {
+    case "rillo/deposit":
+      return `${m("amount")} into ${a("tranche") === "first_loss" ? "first-loss" : "senior"}`;
+    case "rillo/borrow":
+    case "rillo/agent_borrow":
+      return `Loan #${a("loan_id")}: ${m("principal")}, owes ${mecNumber(BigInt(a("principal") ?? "0") + BigInt(a("fee") ?? "0"))} MEC`;
+    case "rillo/repay":
+    case "rillo/auto_repay": {
+      const p = a("promotion");
+      const late = a("on_time") === "false" && a("closed") === "true";
+      return `Loan #${a("loan_id")} ${a("status")}${late ? " (late)" : ""}${p === "promoted" ? ": moved up to tier " + a("tier") : a("tier") !== undefined ? `, tier ${a("tier")}` : ""}`;
+    }
+    case "rillo/default":
+      return `Loss ${m("loss")}: first-loss paid ${mecNumber(a("first_loss_absorbed") ?? "0")}, senior paid ${mecNumber(a("senior_absorbed") ?? "0")}`;
+    case "rillo/fund_vault":
+      return `${m("amount")} into the vault`;
+    case "rillo/open_agent_line":
+      return `Cap ${m("cap")}`;
+    case "rillo/revoke_agent_line":
+      return "Line closed";
+    default:
+      return id ? (stepById.get(id)?.title ?? "") : (a("action") ?? "");
+  }
+}
+
+function liveApi(contract: string): Api {
+  return {
+    mock: false,
+    contract,
+    config: () => lcd.smart<Config>(contract, { config: {} }),
+    pool: () => lcd.smart<PoolResponse>(contract, { pool: {} }),
+    meId: (a) => lcd.meId(a),
+    creditByAddress: (a) => lcd.smart<CreditResponse>(contract, { credit_by_address: { address: a } }),
+    loansByDid: async (d) => (await lcd.smart<LoansResponse>(contract, { loans_by_did: { did: d, limit: 30 } })).loans,
+    lastPromotion: async (d) => {
+      const txs = await lcd.repaymentsFor(contract, d, 10);
+      const t = txs[0];
+      if (!t) return null;
+      return {
+        promotion: lcd.wasmAttr(t.events, "promotion") ?? "none",
+        timeMs: Date.parse(t.timestamp),
+        loanId: Number(lcd.wasmAttr(t.events, "loan_id") ?? 0),
+        hash: t.txhash,
+      };
+    },
+    lender: (a) => lcd.smart<LenderResponse>(contract, { lender: { address: a } }),
+    vault: (d) => lcd.smart<string>(contract, { vault: { did: d } }),
+    agentLinesByDid: async (d) => (await lcd.smart<AgentLinesResponse>(contract, { agent_lines_by_did: { did: d } })).lines,
+    balance: (a) => lcd.balance(a, DENOM),
+    lenderFlows: async (a) => {
+      const txs = await lcd.lenderTxs(contract, a);
+      const f: LenderFlows = { depositedSenior: 0n, depositedFirst: 0n, withdrawnSenior: 0n, withdrawnFirst: 0n };
+      for (const t of txs) {
+        if (t.code !== 0) continue;
+        const action = lcd.wasmAttr(t.events, "action");
+        const first = lcd.wasmAttr(t.events, "tranche") === "first_loss";
+        const amt = BigInt(lcd.wasmAttr(t.events, "amount") ?? "0");
+        if (action === "rillo/deposit") first ? (f.depositedFirst += amt) : (f.depositedSenior += amt);
+        if (action === "rillo/withdraw") first ? (f.withdrawnFirst += amt) : (f.withdrawnSenior += amt);
+      }
+      return f;
+    },
+    block: () => lcd.latestBlock(),
+    run: async () => {
+      const txs = await lcd.contractTxs(contract, 200);
+      return txs
+        .filter((t) => memoStepId(t.tx.body.memo))
+        .map((t) => {
+          const id = memoStepId(t.tx.body.memo);
+          return {
+            step: id ? (stepById.get(id) ?? null) : null,
+            memo: t.tx.body.memo,
+            hash: t.txhash,
+            signer: t.tx.body.messages[0]?.sender ?? "",
+            timeMs: Date.parse(t.timestamp),
+            height: Number(t.height),
+            ok: t.code === 0,
+            detail: describe(id, t),
+          };
+        });
+    },
+  };
+}
+
+let current: Api | null = null;
+export function api(): Api {
+  if (!current) current = isMock() ? mockApi : liveApi(RILLO_CONTRACT);
+  return current;
+}
