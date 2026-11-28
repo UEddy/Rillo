@@ -1,0 +1,347 @@
+// The wallet connection and the one flow every action goes through:
+// check with the chain (simulate) -> say what will happen -> sign -> confirm on chain.
+
+import { useEffect, useState } from "preact/hooks";
+import type { ComponentChildren } from "preact";
+import { api } from "../contract/api";
+import { connectKeplr, connectMeWallet, hasKeplr, hasMeWallet, WalletError, type Signer, type WalletKind } from "./wallets";
+import { simulateExecute, waitForTx, NoAccountError, type Coin, type Simulation } from "./tx";
+import { ChainError, contractReason, type TxEvent } from "../lib/lcd";
+import { FAUCET, WALLET_STORE } from "../config";
+import { mecNumber } from "../lib/format";
+import { href } from "../lib/hooks";
+import { Notice, TxLink, Addr } from "../components/ui";
+import { MOCK } from "../contract/mock";
+
+// ---------- connection ----------
+
+export interface WalletState {
+  signer: Signer | null;
+  /** In mock mode the screens show a sample account and nothing can be signed. */
+  sampleAddress: string | null;
+  connecting: WalletKind | null;
+  error: string;
+  connect(kind: WalletKind): void;
+  disconnect(): void;
+}
+
+let remembered: Signer | null = null;
+
+export function useWallet(sample: keyof typeof MOCK = "borrower"): WalletState {
+  const mock = api().mock;
+  const [signer, setSigner] = useState<Signer | null>(remembered);
+  const [connecting, setConnecting] = useState<WalletKind | null>(null);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    if (!signer?.onAccountChange) return;
+    return signer.onAccountChange(() => {
+      remembered = null;
+      setSigner(null);
+      setError("The wallet switched accounts. Connect again to continue.");
+    });
+  }, [signer]);
+  return {
+    signer,
+    sampleAddress: mock ? MOCK[sample] : null,
+    connecting,
+    error,
+    connect(kind) {
+      setError("");
+      setConnecting(kind);
+      (kind === "mewallet" ? connectMeWallet() : connectKeplr()).then(
+        (s) => {
+          remembered = s;
+          setSigner(s);
+          setConnecting(null);
+        },
+        (e: Error) => {
+          setError(e.message);
+          setConnecting(null);
+        },
+      );
+    },
+    disconnect() {
+      remembered = null;
+      setSigner(null);
+    },
+  };
+}
+
+export function Connect({ w, needsMeId }: { w: WalletState; needsMeId: boolean }) {
+  const me = hasMeWallet();
+  const kp = hasKeplr();
+  return (
+    <div>
+      <p>Connect a wallet that holds testnet MEC{needsMeId ? " and an advanced testnet ME ID" : ""}.</p>
+      <div class="chips" style={{ marginTop: 12, gap: 12 }}>
+        <button class="btn" onClick={() => w.connect("mewallet")} disabled={!me || !!w.connecting} aria-describedby="mw-note">
+          {w.connecting === "mewallet" ? "Waiting for the wallet…" : "Connect Meta Earth Wallet"}
+        </button>
+        <button class="btn quiet" onClick={() => w.connect("keplr")} disabled={!kp || !!w.connecting}>
+          {w.connecting === "keplr" ? "Waiting for Keplr…" : "Use Keplr instead"}
+        </button>
+      </div>
+      <p id="mw-note" class="small muted" style={{ marginTop: 8 }}>
+        {me ? (
+          <>Before you connect, open the Meta Earth Wallet and switch it to <strong>Testnet</strong>. The wallet doesn't tell pages which network it's on.</>
+        ) : (
+          <>
+            Meta Earth Wallet isn't installed in this browser.{" "}
+            <a href={WALLET_STORE} target="_blank" rel="noopener">
+              Get it from the Chrome Web Store
+            </a>
+            .{kp ? "" : " Keplr isn't installed either."}
+          </>
+        )}{" "}
+        Keplr adds ME Hub testnet as a new network when you connect.
+      </p>
+      {needsMeId && (
+        <p class="small" style={{ marginTop: 8 }}>
+          No ME ID yet? <a href={href({ name: "start" })}>Get a free testnet one</a> first.
+        </p>
+      )}
+      {w.error && (
+        <div style={{ marginTop: 12 }}>
+          <Notice tone="bad" title="Couldn't connect." live>
+            <p>{w.error}</p>
+          </Notice>
+        </div>
+      )}
+    </div>
+  );
+}
+
+export function WhoBar({ w, extra }: { w: WalletState; extra?: ComponentChildren }) {
+  const addr = w.signer?.address ?? w.sampleAddress;
+  if (!addr) return null;
+  return (
+    <p class="small" style={{ display: "flex", flexWrap: "wrap", gap: "4px 12px", alignItems: "center" }}>
+      <span>
+        {w.signer ? w.signer.name : "Sample account"} · <Addr value={addr} />
+      </span>
+      {extra}
+      {w.signer && (
+        <button class="linkbtn small" onClick={w.disconnect}>
+          Disconnect
+        </button>
+      )}
+    </p>
+  );
+}
+
+// ---------- contract refusals, with what to do about them ----------
+
+const umec = (s: string) => `${mecNumber(s)} MEC`;
+const FIXES: [RegExp, (m: RegExpMatchArray) => string][] = [
+  [/this address has no ME ID/, () => "Rillo lends only to verified people. Get a free testnet ME ID from ME's faucet page, then try again."],
+  [/ME ID is not active/, () => "This ME ID has been deactivated by ME. Credit can't be used until ME reactivates it."],
+  [/verification level (\d+) is below the required level (\d+)/, (m) => `Apply for Advanced Verification (level ${m[2]}) on ME's faucet page, in the Testnet ME ID tab.`],
+  [/borrowing is paused/, () => "The admin has paused new loans. Repaying and withdrawing still work."],
+  [/credit is frozen/, () => "Repay the defaulted loan in full. That unfreezes this ME ID at tier 0."],
+  [/requested (\d+) exceeds available credit (\d+)/, (m) => `You asked for ${umec(m[1])} including the fee, but ${umec(m[2])} is available. Borrow less, or repay an open loan first.`],
+  [/too many active loans.*max (\d+)/, (m) => `Each ME ID can have ${m[1]} loans open at once. Repay one first.`],
+  [/pool has (\d+) idle liquidity, (\d+) requested/, (m) => `The pool has ${umec(m[1])} free to lend right now. Borrow that much or less, or try again after repayments come in.`],
+  [/first-loss layer is below the minimum ratio; new loans are paused/, () => "New loans are paused until the first-loss layer is refilled. Try again later."],
+  [/withdrawal would leave the first-loss layer below the minimum ratio/, () => "While loans are out, first-loss can't drop below its minimum share. Withdraw less, or wait for loans to be repaid."],
+  [/not enough shares/, () => "You're asking for more than your position is worth. Use the full amount shown, or less."],
+  [/loan is not active/, () => "That loan is already settled."],
+  [/agent line not found/, () => "This address has no credit line. Ask the person who vouches for it to open one."],
+  [/agent line is revoked or expired/, () => "The line was closed or has expired. The owner can open a new one."],
+  [/already has an agent line/, () => "That agent already serves someone. An agent can have one owner at a time."],
+  [/too many agent lines.*max (\d+)/, (m) => `You can have ${m[1]} open agent lines. Close one first.`],
+  [/an agent cannot be its owner/, () => "Use a different address for the agent."],
+  [/vault balance is empty/, () => "The vault has less than that. Withdraw the balance shown, or less."],
+  [/fixed deposit does not belong to the sender/, () => "Choose one of your own fixed deposits."],
+  [/fixed deposit is expired or too small/, () => "The deposit must still be locked and at least the minimum shown."],
+  [/commitment bonus already used/, () => "Each ME ID can use the commitment bonus once."],
+  [/Insufficient funds|insufficient funds/i, () => "There isn't enough MEC in this address. Get test MEC from ME's faucet page."],
+];
+export function explain(reason: string): string | undefined {
+  for (const [re, f] of FIXES) {
+    const m = reason.match(re);
+    if (m) return f(m);
+  }
+  return undefined;
+}
+
+function Refusal({ reason, raw }: { reason?: string; raw: string }) {
+  const r = reason ?? raw;
+  const fix = explain(r);
+  return (
+    <Notice tone="bad" title="The contract would refuse this." live>
+      <p>
+        It says: <q>{r}</q>.
+      </p>
+      {fix && <p>{fix}</p>}
+      {/faucet/.test(fix ?? "") && (
+        <p>
+          <a href={FAUCET} target="_blank" rel="noopener">
+            Open ME's faucet page
+          </a>
+        </p>
+      )}
+    </Notice>
+  );
+}
+
+// ---------- one action ----------
+
+export interface Built {
+  msg: unknown;
+  funds: Coin[];
+  memo: string;
+}
+export type Builder = () => Built | { invalid: string };
+
+type Phase =
+  | { k: "idle" }
+  | { k: "checking" }
+  | { k: "ready"; sim: Simulation; built: Built }
+  | { k: "refused"; reason?: string; raw: string }
+  | { k: "signing"; sim: Simulation; built: Built }
+  | { k: "waiting"; hash: string }
+  | { k: "done"; hash: string; events: TxEvent[] }
+  | { k: "failed"; message: string; hash?: string };
+
+export function Action(props: {
+  w: WalletState;
+  contract: string;
+  build: Builder;
+  /** What will happen, from the simulated contract response. */
+  describe: (events: TxEvent[], built: Built) => ComponentChildren;
+  /** What did happen, from the real transaction. */
+  result?: (events: TxEvent[]) => ComponentChildren;
+  check: string;
+  confirm: string;
+  risk?: string;
+  onDone?: () => void;
+  /** Mock mode: a preview built from the sample data instead of a simulation. */
+  mockPreview?: (built: Built) => ComponentChildren;
+}) {
+  const [ph, setPh] = useState<Phase>({ k: "idle" });
+  const { w } = props;
+  const sender = w.signer?.address;
+
+  const check = async () => {
+    const b = props.build();
+    if ("invalid" in b) {
+      setPh({ k: "refused", raw: b.invalid, reason: b.invalid });
+      return;
+    }
+    if (!sender) {
+      setPh({ k: "ready", sim: { gasUsed: 0, gasLimit: 0, feeUmec: 0n, events: [] }, built: b });
+      return;
+    }
+    setPh({ k: "checking" });
+    try {
+      const sim = await simulateExecute(sender, props.contract, b.msg, b.funds);
+      setPh({ k: "ready", sim, built: b });
+    } catch (e) {
+      if (e instanceof ChainError) setPh({ k: "refused", reason: e.reason, raw: e.message });
+      else if (e instanceof NoAccountError) setPh({ k: "refused", raw: e.message, reason: "insufficient funds" });
+      else setPh({ k: "failed", message: (e as Error).message });
+    }
+  };
+
+  const sign = async () => {
+    if (ph.k !== "ready" || !w.signer) return;
+    const { sim, built } = ph;
+    setPh({ k: "signing", sim, built });
+    let hash: string;
+    try {
+      hash = await w.signer.execute(props.contract, built.msg, built.funds, built.memo, sim.gasLimit);
+    } catch (e) {
+      const m = e instanceof WalletError ? e.message : e instanceof ChainError ? (contractReason(e.message) ?? e.message) : (e as Error).message;
+      setPh({ k: "failed", message: m });
+      return;
+    }
+    setPh({ k: "waiting", hash });
+    const t = await waitForTx(hash, 60_000);
+    if (!t) {
+      setPh({
+        k: "failed",
+        hash,
+        message:
+          w.signer.kind === "mewallet"
+            ? "The wallet sent it, but it hasn't appeared on testnet after a minute. If the wallet is set to Mainnet, the transaction went there instead; switch it to Testnet. Otherwise check the link and reload in a moment."
+            : "It was sent, but hasn't appeared in a block after a minute. Check the link and reload in a moment.",
+      });
+      return;
+    }
+    if (t.code !== 0) {
+      setPh({ k: "failed", hash, message: contractReason(t.raw_log) ?? t.raw_log });
+      return;
+    }
+    setPh({ k: "done", hash, events: t.events });
+    props.onDone?.();
+  };
+
+  const busy = ph.k === "checking" || ph.k === "signing" || ph.k === "waiting";
+  const mock = api().mock;
+  return (
+    <div class="action">
+      {props.risk && <p class="small muted">{props.risk}</p>}
+      {(ph.k === "idle" || ph.k === "refused" || ph.k === "failed" || ph.k === "done") && (
+        <p style={{ marginTop: 12 }}>
+          <button class="btn" onClick={check} disabled={busy}>
+            {props.check}
+          </button>
+        </p>
+      )}
+      <div aria-live="polite" style={{ marginTop: 12 }}>
+        {ph.k === "checking" && <p class="muted">Checking with the chain…</p>}
+        {ph.k === "refused" && <Refusal reason={ph.reason} raw={ph.raw} />}
+        {(ph.k === "ready" || ph.k === "signing") && (
+          <Notice tone="good" title={mock ? "What would happen (sample data, not checked with a chain)" : "What will happen. Checked with the chain."}>
+            {mock && props.mockPreview ? props.mockPreview(ph.built) : props.describe(ph.sim.events, ph.built)}
+            {!mock && (
+              <p class="small muted" style={{ marginTop: 6 }}>
+                Network fee about {mecNumber(ph.sim.feeUmec, 8)} MEC. Nothing is sent until you confirm in your wallet.
+              </p>
+            )}
+          </Notice>
+        )}
+        {ph.k === "ready" && (
+          <p style={{ marginTop: 12, display: "flex", gap: 12, flexWrap: "wrap" }}>
+            <button class="btn" onClick={sign} disabled={mock || !w.signer} aria-describedby={mock ? "mock-sign" : undefined}>
+              {props.confirm}
+            </button>
+            <button class="btn quiet" onClick={() => setPh({ k: "idle" })}>
+              Change
+            </button>
+          </p>
+        )}
+        {ph.k === "ready" && mock && (
+          <p id="mock-sign" class="small muted">
+            Signing is off while the app shows sample data.
+          </p>
+        )}
+        {ph.k === "signing" && <p class="muted">Confirm it in your wallet…</p>}
+        {ph.k === "waiting" && (
+          <p class="muted">
+            Sent. Waiting for the next block (about 5 seconds)… <TxLink hash={ph.hash} />
+          </p>
+        )}
+        {ph.k === "done" && (
+          <Notice tone="good" title="Done. It's on chain." live>
+            {props.result ? props.result(ph.events) : null}
+            <p>
+              <TxLink hash={ph.hash}>See the transaction on ME's explorer</TxLink>
+            </p>
+          </Notice>
+        )}
+        {ph.k === "failed" && (
+          <Notice tone="bad" title="It didn't go through." live>
+            <p>{ph.message}</p>
+            {explain(ph.message) && <p>{explain(ph.message)}</p>}
+            {ph.hash && (
+              <p>
+                <TxLink hash={ph.hash}>Look it up on ME's explorer</TxLink>
+              </p>
+            )}
+          </Notice>
+        )}
+      </div>
+    </div>
+  );
+}
