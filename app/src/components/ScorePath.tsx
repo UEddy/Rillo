@@ -1,84 +1,69 @@
-/**
- * The recorded run's borrower, score by score. The values follow from the
- * contract's score rules (score.rs: start 500, +25 on time, −30 late, −150 a
- * default, −100 while it's unpaid, floor 300) applied to the run's steps in
- * order, so this is the same chart on sample data and on testnet. Each step is
- * written beside its point. Two drawings: a wide one, and a tall one for phones,
- * so the words never fall under 12 px.
- */
-const POINTS: { label: string; score: number; tone: "" | "up" | "down" }[] = [
-  { label: "Starts", score: 500, tone: "" },
-  { label: "Repays on time, moves up", score: 525, tone: "up" },
-  { label: "Agent repays on time", score: 550, tone: "up" },
-  { label: "Pays late, drops a tier", score: 520, tone: "down" },
-  { label: "Defaults, frozen", score: 300, tone: "down" },
-  { label: "Repays the default", score: 370, tone: "up" },
-];
+import { Step, Person, Light, standOn } from "./motifs";
+import { TERMS } from "../contract/terms";
 
-function Chart({ W, H, pad, fs, wide }: { W: number; H: number; pad: { l: number; r: number; t: number; b: number }; fs: number; wide: boolean }) {
-  const lo = 280;
-  const hi = 600;
-  const x = (i: number) => pad.l + (i * (W - pad.l - pad.r)) / (POINTS.length - 1);
-  const y = (s: number) => pad.t + ((hi - s) * (H - pad.t - pad.b)) / (hi - lo);
-  let d = `M${x(0)} ${y(POINTS[0].score)}`;
-  for (let i = 1; i < POINTS.length; i++) d += `H${x(i)}V${y(POINTS[i].score)}`;
-  const area = `${d}V${H - pad.b}H${x(0)}Z`;
-  const desc = POINTS.map((p) => `${p.label}: ${p.score}`).join(". ");
+/**
+ * The score as the person's path across the steps. Three loans, each held at
+ * least a week and repaid on time, take a new ME ID from tier 0 to tier 3: the
+ * fastest the contract allows (min_promotion_age and the promotion cooldown, 7
+ * days each). Each on-time repayment adds 25 to the score (score.rs: start 500,
+ * +25 on time), so the scores are 500, 525, 550 and 575. The steps the person has
+ * left keep the light on their treads: credit, once earned, stays on the record.
+ */
+const W = 720;
+const H = 520;
+const BASE = 480;
+const BW = 128;
+const GAP = 30;
+const X0 = 28;
+const HEIGHTS = [110, 200, 290, 380];
+const SCORES = [500, 525, 550, 575];
+const bx = (i: number) => X0 + i * (BW + GAP);
+
+export function ScorePath() {
+  const top = TERMS.limits.length - 1;
+  const at = (i: number) => standOn(bx(i), BASE, BW, HEIGHTS[i]);
+  const p = at(top);
+  const label = `The path to the top tier: ${TERMS.limits
+    .map((l, i) => `tier ${i}, limit ${l} ${TERMS.asset}, score ${SCORES[i]}`)
+    .join("; ")}. Each step up is one loan held at least ${TERMS.holdDays} days and repaid on time.`;
   return (
-    <svg class={`path ${wide ? "wide" : "tall"}`} viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`The borrower's score through the run. ${desc}.`}>
-      <defs>
-        <linearGradient id={`area-${wide}`} x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0" stop-color="#FFC21A" stop-opacity="0.22" />
-          <stop offset="1" stop-color="#FFC21A" stop-opacity="0" />
-        </linearGradient>
-      </defs>
-      {[300, 400, 500, 600].map((s) => (
-        <g>
-          <line x1={pad.l} x2={W - pad.r} y1={y(s)} y2={y(s)} class="grid-l" />
-          <text x={pad.l - 10} y={y(s) + fs * 0.35} class="axis" text-anchor="end" style={{ fontSize: fs }}>
-            {s}
-          </text>
-        </g>
-      ))}
-      <path d={area} fill={`url(#area-${wide})`} />
-      <path d={d} class="line" />
-      {POINTS.map((p, i) => {
-        // a fall gets its words below the point, so they never sit on the line it fell from
-        const below = p.tone === "down";
-        const ty = below ? y(p.score) + fs * 2.3 : y(p.score) - fs * 2.6;
-        const anchor = i === 0 ? "start" : i === POINTS.length - 1 ? "end" : "middle";
+    <svg class="climb motif on-paper" viewBox={`0 0 ${W} ${H}`} role="img" aria-label={label}>
+      <Light id="climb-light" cx={p.x} cy={BASE - HEIGHTS[top] - 30} rx={150} ry={150} />
+      {TERMS.limits.map((lim, i) => {
+        const x = bx(i);
+        const y = BASE - HEIGHTS[i];
         return (
-          <g>
-            <circle cx={x(i)} cy={y(p.score)} r={fs * 0.42} class={`pt ${p.tone}`} />
-            <text x={x(i)} y={ty} class="val" text-anchor={anchor} style={{ fontSize: fs * 1.15 }}>
-              {p.score}
+          <g class={`blk ${i === top ? "is-lit" : "passed"}`}>
+            <Step x={x} base={BASE} w={BW} h={HEIGHTS[i]} tone={i === top ? "lit" : ""} cls={i < top ? "trail" : ""} />
+            <text class="c-lim" x={x + BW / 2} y={y + 44}>
+              {lim}
             </text>
-            {wide && (
-              <text x={x(i)} y={ty + fs * 1.25} class="lbl" text-anchor={anchor} style={{ fontSize: fs }}>
-                {p.label}
-              </text>
-            )}
+            <text class="c-unit" x={x + BW / 2} y={y + 74}>
+              {TERMS.asset}
+            </text>
+            {/* the score, on the floor under its step */}
+            <text class="c-score" x={x + BW / 2} y={BASE + 30}>
+              {i === 0 ? `score ${SCORES[i]}` : SCORES[i]}
+            </text>
           </g>
         );
       })}
+      {/* the hops: one loan each */}
+      {[0, 1, 2].map((i) => {
+        const a = at(i);
+        const b = at(i + 1);
+        const peak = Math.min(a.y, b.y) - 74;
+        const mx = (a.x + b.x) / 2;
+        return (
+          <g class="hop">
+            <path d={`M${a.x} ${a.y - 44} Q ${mx} ${peak - 30} ${b.x} ${b.y - 48}`} />
+            <text x={mx - 6} y={peak - 22}>
+              +25
+            </text>
+          </g>
+        );
+      })}
+      <Person x={p.x} y={p.y} ring />
     </svg>
-  );
-}
-
-export function ScorePath() {
-  return (
-    <>
-      <Chart W={1200} H={400} pad={{ l: 56, r: 72, t: 84, b: 36 }} fs={15} wide />
-      <Chart W={640} H={560} pad={{ l: 70, r: 40, t: 70, b: 70 }} fs={28} wide={false} />
-      {/* on a phone the steps are a list under the chart, where the words have room */}
-      <ol class="pathlist">
-        {POINTS.map((p) => (
-          <li class={p.tone}>
-            <b class="num">{p.score}</b>
-            <span>{p.label}</span>
-          </li>
-        ))}
-      </ol>
-    </>
   );
 }

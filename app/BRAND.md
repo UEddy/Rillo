@@ -1,5 +1,66 @@
 # Rillo brand
 
+## Principles (Eddy, standing for every round)
+
+1. **No creative inspiration from other SaaS or crypto products.** Look outside the industry:
+   - A24 films for atmosphere,
+   - Saul Bass for bold, simple visual storytelling with shapes,
+   - the cosmos for world-building.
+
+   Steal the thinking, never the look. Rillo isn't benchmarked against other products' sites.
+2. **Build a visual identity, not pretty frames.** A few distinctive shapes and recurring motifs,
+   the way Rome had the eagle, the laurel and the arch, so people recognise Rillo before they see
+   the logo. See "The motifs" below.
+3. **Design emotions, not effects.**
+   - Contrast creates impact.
+   - Silence builds anticipation.
+   - Timing makes moments land.
+4. **Tell a story; don't list features.**
+   - **Before:** the problem.
+   - **The shift:** Rillo.
+   - **After:** what's now possible.
+
+   The transformation is the centrepiece.
+
+## The motifs
+
+Four shapes, used everywhere, and nothing else. Every illustration on the site is built from
+them, in code from one file (`src/components/motifs.tsx`), so they can't drift apart.
+
+![Motif sheet](brand/motifs.svg)
+
+`scripts/make-motifs.py` redraws the sheet with the same geometry.
+
+| Motif | What it is | What it means |
+|---|---|---|
+| **The step** | The tread from the hero ladder: a block in one fixed oblique projection (depth 0.25 and −0.15 of its width), three flat faces | An amount you can stand on. Its height is always a limit, a cap or a layer of money |
+| **The person** | The yellow disc from the logo, the dot on the *i* in `rillo` | Always the user. Never a coin, never a token |
+| **The ring** | A thin ring around the person | The ME ID: one person, one record that can't be thrown away. A wallet without an ME ID has no ring |
+| **The light** | Yellow used as light: a soft pool of it, or a step lit from above | Where credit is earned. Nothing else glows |
+
+**Rules**
+- **Cut shapes.** Flat fills and hard edges, Saul Bass's method, not his look:
+  - no outlines, except the ink edge a yellow shape needs on the light ground;
+  - no gradients, except the light itself;
+  - no icons, arrows-as-decoration, boxes, cards or menu glyphs inside an illustration.
+- **One projection.** Every step uses the same angle and the same three faces, at any size.
+- **Yellow belongs to the person and to light.** A yellow step is lit because the person stands
+  on it or has earned it. Losses, lenders and agents are never yellow.
+- **An agent is a smaller person in ink, with no ring.** It's tied to its owner by a yellow line
+  that ends at its cap.
+- **Losses are slate,** a calm fill inside a step, never red and never stripes. Signal red stays
+  for errors and refusals in the app.
+- **Story order in light.** Dark grounds are the before; the light arrives with the ME ID; the
+  after is light.
+- **Words in an illustration are labels,** 12 px or larger at every width (phones get their own
+  sizes).
+- **Where they're used:**
+  - the ladder: the Before and Shift screens, and the score page's staircase;
+  - the climb: the score as the person's path across the steps;
+  - the agent line;
+  - the pool: first-loss is the bottom step and takes the fall, on the landing page and on the
+    Pool page.
+
 ## The name
 
 Rillo comes from *amarillo*, Spanish for yellow. Yellow is the brand colour, and it has one
@@ -118,35 +179,53 @@ from `@fontsource-variable/manrope` 5.3.0).
 | Body | 16 / 16 | 400 | 0 |
 | Label | 13 / 13 | 500 | 0, sentence case |
 
-## The landing scene
+## The landing page: a story
 
-The landing page opens dark, with yellow used as light. Everything after it is light, and the
-app screens stay light. The scene's centre is the credit ladder as an object
-(`src/components/Blocks.tsx`):
-- four extruded tiers, each with a front, top and side face, in neutral graphite;
-- the tier you stand on lit yellow from above, with its glow spilling onto the floor;
-- the person as a lit yellow sphere.
+The landing page is told in three acts. Dark is the before and light is the after; the move from
+one to the other is the story.
 
-It's SVG with gradients only (no filters, no WebGL), so it stays cheap on a mid-range phone.
+1. **Before.** Dark, grey and quiet, with no yellow anywhere.
+   - A few words: no credit history a lender can use, a wallet you can throw away after a
+     default, loans that need more collateral than you borrow.
+   - One image: the ladder, unlit and unlabelled. A grey wallet with no ring stands on the first
+     step, and the wallets thrown away before it fall off the edge.
+   - Nothing moves but the last falling wallet. It's the silence before the shift.
+2. **The shift.** The ME ID arrives: one person, one record that can't be thrown away.
+   - The same ladder, now with light in it.
+   - When it comes on screen there's a beat of silence. Then the yellow person drops in, the
+     ring closes around them, tier 0 lights, and the limits appear.
+   - The score check sits here, and the header's "Check a score" button reaches it in one tap
+     from the top.
+   - The section ends in steps: the light page climbs into the dark.
+3. **After.** Light.
+   - The limit climbs with on-time repayment.
+   - The agent borrows inside its cap.
+   - A default lands on first-loss and senior stays whole: scrolling drops the unpaid loan
+     onto the bottom step.
+   - Then the closing score lookup.
 
 The landing page states the product's real terms (`src/contract/terms.ts`, taken from the
-contract's defaults): USDT limits of 5, 20, 50 and 150, a 1% fee, a 14-day term and 7 days'
-grace. The demo's shortened terms appear only on the run page and in the FAQ.
+contract's defaults):
+- USDT limits of 5, 20, 50 and 150;
+- a 1% fee;
+- a 14-day term and 7 days' grace.
+
+The demo's shortened terms appear only on the run page and in the FAQ.
 
 ## Motion
 
-Yellow moves; nothing else does.
-- **The opening sequence, about 1.5 s, once:**
-  - the tiers rise;
-  - the person lands on tier 0 and climbs to tier 1;
-  - tier 1 lights up and its label changes to "you";
-  - the +15 USDT unlock appears.
-- **Pointer or tap:** pointing at a tier moves the person there and shows that tier's limit.
-- **Leaving the scene:** as the page scrolls on, the dark scene lifts away (it scales a little
-  and its lower corners round) to hand over to the light page.
-- **The scroll scene:** in the pool section, scrolling drives an unpaid loan into first-loss and
-  stops it at the line where senior begins. The loss fills in ink; yellow only marks
-  "Stops here".
+Yellow moves; nothing else does. Every moment is timed rather than decorated.
+- **Before, on load:** the words settle in, and the last wallet thrown away finishes falling.
+  That's all.
+- **The shift, once, when the ladder is on screen (about 1.8 s):**
+  - 300 ms of nothing;
+  - the person drops onto tier 0, overshoots by a few pixels and settles;
+  - the ring closes in around them;
+  - the step and its light come up;
+  - the limits appear left to right.
+- **Pointer or tap on the ladder:** a tier shows how many steps up it is from tier 0.
+- **The pool scene:** scrolling drops the unpaid loan onto first-loss, the step fills in slate
+  from its tread down, and "Stops here" marks the step up to senior.
 - **App screens:** a tread fills yellow from its base when a tier is reached, and a loan's mark
   slides from open to repaid.
 - **Under reduced motion:** every state is shown finished, at rest.

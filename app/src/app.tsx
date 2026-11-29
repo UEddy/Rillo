@@ -174,6 +174,11 @@ export function App() {
               <h2>Any ME address. Its Rillo score in one step.</h2>
               <Lookup id="lookup-end" />
               <Tries run={endRun.state === "ok" ? endRun.data : []} />
+              <p class="close-run">
+                <a class="link go" href={href({ name: "run" })}>
+                  Follow one borrower's recorded run on testnet
+                </a>
+              </p>
             </div>
           )}
           <div class="foot">

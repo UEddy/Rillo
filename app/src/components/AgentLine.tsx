@@ -1,46 +1,57 @@
+import { Step, Person, Light, standOn } from "./motifs";
+
 /**
  * An agent line as the contract keeps it (state.rs AgentLine): the person's ME ID,
- * a cap they set, and the agent's address. The agent receives what it borrows;
- * the debt is recorded on the person's ME ID and counts against their limit
- * (so the cap can never exceed it). No amounts are drawn: the cap is the person's.
+ * a cap they set, and the agent's address. Drawn from the motifs: the person on
+ * their step (its height is their limit), the agent as a smaller ink figure on a
+ * lower step (its height is the cap, always inside the limit), and the yellow tie
+ * between them that ends at the cap. The agent has no ring: the debt it takes on
+ * is recorded on the person's ME ID. No amounts: the cap is the person's to set.
  */
+const BASE = 470;
+const YOU = { x: 60, w: 170, h: 300 };
+const AG = { x: 430, w: 120, h: 150 };
+
 export function AgentLine() {
+  const y = standOn(YOU.x, BASE, YOU.w, YOU.h);
+  const a = standOn(AG.x, BASE, AG.w, AG.h);
+  const yc = y.y - 21; // the person's centre
+  const ac = a.y - 14; // the agent's centre
+  const capX = a.x - 36;
   return (
-    <svg viewBox="0 0 640 520" class="flow" role="img" aria-label="Your ME ID gives an agent a line with a cap, inside your own limit. The agent borrows within the cap and receives the money; the debt comes back to your ME ID. You can close the line at any time.">
-      <defs>
-        <radialGradient id="ag-sphere" cx="0.36" cy="0.32" r="0.75">
-          <stop offset="0" stop-color="#FFF1C2" />
-          <stop offset="0.35" stop-color="#FFC21A" />
-          <stop offset="1" stop-color="#B07A00" />
-        </radialGradient>
-        <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
-          <path d="M0 0L10 5L0 10z" class="arrhead" />
-        </marker>
-      </defs>
-      {/* you */}
-      <circle cx="96" cy="190" r="56" fill="url(#ag-sphere)" />
-      <text x="96" y="290" class="node">You</text>
-      <text x="96" y="316" class="sub">your ME ID</text>
-      {/* the line: a cap gauge on the arrow, with its control */}
-      <line x1="166" y1="190" x2="460" y2="190" class="rail" marker-end="url(#arr)" />
-      <g class="gauge">
-        <text x="166" y="132" class="sub" text-anchor="start">your cap, within your limit</text>
-        <rect x="166" y="148" width="286" height="20" rx="10" class="g-bg" />
-        <rect x="166" y="148" width="168" height="20" rx="10" class="g-used" />
-      </g>
-      <g class="closebtn">
-        <rect x="166" y="214" width="150" height="40" rx="20" />
-        <text x="241" y="240">Close any time</text>
-      </g>
-      {/* agent */}
-      <rect x="478" y="136" width="108" height="108" rx="20" class="agent" />
-      <path d="M510 180h44M510 200h28" class="agent-lines" />
-      <text x="532" y="290" class="node">Agent</text>
-      <text x="532" y="316" class="sub">gets the money</text>
-      {/* the debt comes back to you, labelled on the arc itself */}
-      <path d="M532 340 C 532 470, 96 470, 96 340" class="back" marker-end="url(#arr)" />
-      <rect x="194" y="418" width="244" height="40" rx="20" class="arclabel" />
-      <text x="316" y="444" class="sub strong">you owe what it borrows</text>
+    <svg
+      viewBox="0 0 640 520"
+      class="agentline motif on-paper"
+      role="img"
+      aria-label="You stand on your step, whose height is your limit. Your agent stands on a lower step, whose height is the cap you set inside that limit. A yellow line ties the agent to you and ends at the cap. The debt the agent takes on is recorded on your ME ID."
+    >
+      <Light id="agent-light" cx={y.x} cy={BASE - YOU.h - 20} rx={200} ry={150} />
+      <Step x={YOU.x} base={BASE} w={YOU.w} h={YOU.h} tone="lit" />
+      <text class="a-in" x={YOU.x + YOU.w / 2} y={BASE - YOU.h + 46}>
+        your limit
+      </text>
+      <Step x={AG.x} base={BASE} w={AG.w} h={AG.h} />
+      <text class="a-in on-ink" x={AG.x + AG.w / 2} y={BASE - AG.h + 44}>
+        its cap
+      </text>
+
+      {/* the tie: yellow, from you to the agent, stopped by the cap */}
+      <path class="tie-edge" d={`M${y.x + 34} ${yc} C ${y.x + 170} ${yc}, ${capX - 120} ${ac}, ${capX} ${ac}`} />
+      <path class="tie" d={`M${y.x + 34} ${yc} C ${y.x + 170} ${yc}, ${capX - 120} ${ac}, ${capX} ${ac}`} />
+      <rect class="cap" x={capX - 4} y={ac - 20} width="10" height="40" rx="2" />
+
+      <Person x={y.x} y={y.y} ring />
+      <Person x={a.x} y={a.y} r={12} ring={false} agent />
+
+      <text class="a-name" x={y.x} y={yc - 52}>
+        You
+      </text>
+      <text class="a-name start" x={a.x + 24} y={ac + 2}>
+        Agent
+      </text>
+      <text class="a-note" x={380} y={128}>
+        its debt is on your ME ID
+      </text>
     </svg>
   );
 }
