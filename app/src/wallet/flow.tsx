@@ -80,32 +80,33 @@ export function Connect({ w, needsMeId }: { w: WalletState; needsMeId: boolean }
   const kp = hasKeplr();
   return (
     <div>
-      <p>Connect a wallet that holds testnet MEC{needsMeId ? " and an advanced testnet ME ID" : ""}.</p>
-      <div class="chips" style={{ marginTop: 12, gap: 12 }}>
-        <button class="btn" onClick={() => w.connect("mewallet")} disabled={!me || !!w.connecting} aria-describedby="mw-note">
+      <p>A wallet with test MEC{needsMeId ? " and an advanced testnet ME ID" : ""}.</p>
+      <div class="action" style={{ marginTop: 0 }}>
+      <div class="btnrow">
+        <button class="btn primary" onClick={() => w.connect("mewallet")} disabled={!me || !!w.connecting} aria-describedby="mw-note">
           {w.connecting === "mewallet" ? "Waiting for the wallet…" : "Connect Meta Earth Wallet"}
         </button>
-        <button class="btn quiet" onClick={() => w.connect("keplr")} disabled={!kp || !!w.connecting}>
+        <button class="btn" onClick={() => w.connect("keplr")} disabled={!kp || !!w.connecting}>
           {w.connecting === "keplr" ? "Waiting for Keplr…" : "Use Keplr instead"}
         </button>
       </div>
+      </div>
       <p id="mw-note" class="small muted" style={{ marginTop: 8 }}>
         {me ? (
-          <>Before you connect, open the Meta Earth Wallet and switch it to <strong>Testnet</strong>. The wallet doesn't tell pages which network it's on.</>
+          <>Switch the wallet to Testnet first: it doesn't tell pages which network it's on.</>
         ) : (
           <>
-            Meta Earth Wallet isn't installed in this browser.{" "}
+            Meta Earth Wallet isn't in this browser.{" "}
             <a href={WALLET_STORE} target="_blank" rel="noopener">
               Get it from the Chrome Web Store
             </a>
-            .{kp ? "" : " Keplr isn't installed either."}
+            .{kp ? "" : " Nor is Keplr."}
           </>
-        )}{" "}
-        Keplr adds ME Hub testnet as a new network when you connect.
+        )}
       </p>
       {needsMeId && (
         <p class="small" style={{ marginTop: 8 }}>
-          No ME ID yet? <a href={href({ name: "start" })}>Get a free testnet one</a> first.
+          No ME ID yet? <a href={href({ name: "start" })}>Get a free testnet one</a>
         </p>
       )}
       {w.error && (
@@ -123,7 +124,7 @@ export function WhoBar({ w, extra }: { w: WalletState; extra?: ComponentChildren
   const addr = w.signer?.address ?? w.sampleAddress;
   if (!addr) return null;
   return (
-    <p class="small" style={{ display: "flex", flexWrap: "wrap", gap: "4px 12px", alignItems: "center" }}>
+    <p class="small who">
       <span>
         {w.signer ? w.signer.name : "Sample account"} · <Addr value={addr} />
       </span>
@@ -295,38 +296,38 @@ export function Action(props: {
     <div class="action">
       {props.risk && <p class="small muted" style={{ marginTop: 12 }}>{props.risk}</p>}
       {(ph.k === "idle" || ph.k === "refused" || ph.k === "failed" || ph.k === "done") && (
-        <p style={{ marginTop: 12 }}>
-          <button class="btn" onClick={check} disabled={busy}>
+        <div class="btnrow">
+          <button class="btn primary" onClick={check} disabled={busy}>
             {props.check}
           </button>
-        </p>
+        </div>
       )}
       <div aria-live="polite" style={{ marginTop: 12 }}>
         {ph.k === "checking" && <p class="muted">Checking with the chain…</p>}
         {ph.k === "refused" && <Refusal reason={ph.reason} raw={ph.raw} />}
         {(ph.k === "ready" || ph.k === "signing") && (
-          <Notice title={mock ? "What would happen (sample, not checked on chain)" : "What will happen. Checked with the chain just now."}>
+          <Notice title={mock ? "What would happen (sample, not checked on chain)" : "What will happen, checked with the chain"}>
             {mock && props.mockPreview ? props.mockPreview(ph.built) : props.describe(ph.sim.events, ph.built)}
             {!mock && (
               <p class="small muted" style={{ marginTop: 6 }}>
-                Network fee about {mecNumber(ph.sim.feeUmec, 8)} MEC. Nothing is sent until you confirm in your wallet.
+                Network fee about {mecNumber(ph.sim.feeUmec, 8)} MEC. Nothing moves until you confirm in your wallet.
               </p>
             )}
           </Notice>
         )}
         {ph.k === "ready" && (
-          <p style={{ marginTop: 12, display: "flex", gap: 12, flexWrap: "wrap" }}>
-            <button class="btn" onClick={sign} disabled={mock || !w.signer} aria-describedby={mock ? "mock-sign" : undefined}>
+          <div class="btnrow" style={{ alignItems: "center" }}>
+            <button class="btn primary" onClick={sign} disabled={mock || !w.signer} aria-describedby={mock ? "mock-sign" : undefined}>
               {props.confirm}
             </button>
-            <button class="btn quiet" onClick={() => setPh({ k: "idle" })}>
-              Change
+            <button class="linkbtn" onClick={() => setPh({ k: "idle" })}>
+              Change the amount
             </button>
-          </p>
+          </div>
         )}
         {ph.k === "ready" && mock && (
           <p id="mock-sign" class="small muted">
-            Signing is off while the app shows sample data.
+            Signing turns on when the contract is live.
           </p>
         )}
         {ph.k === "signing" && <p class="muted">Confirm it in your wallet…</p>}
@@ -336,7 +337,7 @@ export function Action(props: {
           </p>
         )}
         {ph.k === "done" && (
-          <Notice tone="good" title="Done. It's on chain." live>
+          <Notice tone="good" title="Done, on chain." live>
             {props.result ? props.result(ph.events) : null}
             <p>
               <TxLink hash={ph.hash}>See the transaction on ME's explorer</TxLink>

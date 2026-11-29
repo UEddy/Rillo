@@ -1,11 +1,12 @@
+import { useEffect, useRef } from "preact/hooks";
 import { api } from "../contract/api";
 import type { Config, CreditResponse, Loan } from "../contract/types";
 import { ladderState, PROMOTION_WORDS } from "../contract/promotion";
 import { Ladder, Locks } from "../components/Ladder";
-import { Addr, Loading, Notice, ReadError, TxLink, MockTag } from "../components/ui";
-import { Lookup, Samples } from "./Home";
+import { Addr, Loading, Notice, ReadError, TxLink } from "../components/ui";
+import { Lookup, Tries } from "./Home";
 import { useAsync, useNow, href } from "../lib/hooks";
-import { mecNumber, tsToMs, when, relative, duration } from "../lib/format";
+import { mecNumber, tsToMs, when, relative } from "../lib/format";
 import { ChainError, type MeId } from "../lib/lcd";
 
 interface ScoreData {
@@ -32,259 +33,213 @@ async function load(address: string): Promise<ScoreData> {
   return { me, cfg, credit, loans, last };
 }
 
-const STATUS_WORDS: Record<string, [string, string]> = {
+const STATUS: Record<string, [string, string]> = {
   active: ["Open", ""],
-  repaid: ["Repaid", "good"],
+  repaid: ["Repaid", ""],
   defaulted: ["Defaulted", "bad"],
-  recovered: ["Recovered after default", "warn"],
+  recovered: ["Repaid after default", ""],
 };
 
 export function Score({ address }: { address?: string }) {
+  const run = useAsync(() => api().run(), []);
   if (!address) {
     return (
-      <section class="section">
-        <h1>Check a credit score</h1>
-        <p class="lede" style={{ marginBottom: 16 }}>
-          A Rillo score is computed only from the ME ID's own record of loans, so anyone can check it.
-        </p>
-        <Lookup autoFocus />
-        <Samples />
-      </section>
+      <div class="page">
+        <div class="wrap" style={{ maxWidth: 640, marginInline: "max(var(--gut), (100% - var(--wrap)) / 2)" }}>
+          <h1>Check a score</h1>
+          <p class="lead" style={{ marginTop: 12 }}>
+            Every score is public.
+          </p>
+          <div style={{ marginTop: 32 }}>
+            <Lookup autoFocus />
+            <Tries run={run.state === "ok" ? run.data : []} />
+          </div>
+        </div>
+      </div>
     );
   }
   return <ScoreFor address={address} />;
 }
 
 function ScoreFor({ address }: { address: string }) {
+  const a = api();
   const s = useAsync(() => load(address), [address]);
   const now = useNow(1000);
-  const a = api();
-
+  // live data: read again every 30 s, so a repayment or a step up shows here as it lands
+  useEffect(() => {
+    if (a.mock) return;
+    const t = setInterval(() => s.reload(), 30_000);
+    return () => clearInterval(t);
+  }, [address]);
   return (
-    <>
-      <section class="section" style={{ paddingBottom: 8 }}>
-        <p class="small">
-          <a class="hit" href={href({ name: "score" })}>← Check another address</a>
+    <div class="page">
+      <div class="wrap">
+        <p>
+          <a class="link small" href={href({ name: "score" })} style={{ display: "inline-flex", alignItems: "center", minHeight: 44 }}>
+            ← Another address
+          </a>
         </p>
-        <h1 style={{ fontSize: 24, marginTop: 0 }}>
+        <p class="label">
           Credit for <Addr value={address} />
-          {a.mock && <MockTag />}
-        </h1>
-      </section>
-
-      {s.state === "loading" && (
-        <section class="section">
-          <Loading what="the credit record" />
-        </section>
-      )}
-      {s.state === "error" && (
-        <section class="section">
-          <ReadError error={s.error} retry={s.reload} what="this credit record" />
-        </section>
-      )}
-      {s.state === "ok" && <Body d={s.data} now={now} />}
-    </>
+        </p>
+        {!s.data?.credit && <h1 class="sr-only">Credit score</h1>}
+        <div style={{ marginTop: 32 }}>
+          {s.state === "loading" && !s.data && <Loading what="the credit record" />}
+          {s.state === "error" && <ReadError error={s.error} retry={s.reload} what="this credit record" />}
+          {s.data && <Body d={s.data} now={now} address={address} />}
+        </div>
+      </div>
+    </div>
   );
 }
 
-function Body({ d, now }: { d: ScoreData; now: number }) {
+function Body({ d, now, address }: { d: ScoreData; now: number; address: string }) {
+  // what changed since the last read: a tier reached, a loan's status
+  const prev = useRef<{ address: string; tier?: number; status: Record<number, string> }>({ address, status: {} });
+  const tierUp = prev.current.address === address && prev.current.tier !== undefined && d.credit !== undefined && d.credit.record.tier > prev.current.tier;
+  const changed = (l: Loan) => prev.current.address === address && prev.current.status[l.id] !== undefined && prev.current.status[l.id] !== l.status;
+  useEffect(() => {
+    prev.current = { address, tier: d.credit?.record.tier, status: Object.fromEntries(d.loans.map((l) => [l.id, l.status])) };
+  });
+
   if (!d.me) {
     return (
-      <section class="section">
-        <Notice title="This address has no ME ID, so it has no Rillo score.">
-          <p>
-            Rillo only lends to verified people. On testnet anyone can get a free ME ID in a few minutes.{" "}
-            <a href={href({ name: "start" })}>Here's how</a>.
-          </p>
-        </Notice>
-      </section>
+      <Notice title="No ME ID on this address, so no score.">
+        <p>
+          Rillo only lends to verified people. <a href={href({ name: "start" })}>Get a free testnet ME ID</a>
+        </p>
+      </Notice>
     );
   }
   if (!d.credit) {
     return (
-      <section class="section">
-        <Notice tone="warn" title="The contract couldn't read this ME ID right now.">
-          <p>Try again in a minute. If it keeps happening, the ME ID may be inactive.</p>
-        </Notice>
-      </section>
+      <Notice tone="warn" title="The contract couldn't read this ME ID just now.">
+        <p>Try again in a minute.</p>
+      </Notice>
     );
   }
   const { cfg, credit, loans, me, last } = d;
   const state = ladderState(cfg, credit, loans, now);
   const b = credit.score;
-  const coolUntil = credit.next_promotion_after ? tsToMs(credit.next_promotion_after) : 0;
+  const open = loans.filter((l) => l.status === "active");
+  const owed = open.reduce((t, l) => t + BigInt(l.principal) + BigInt(l.fee) - BigInt(l.repaid), 0n);
+  const raw = b.base + b.on_time_bonus + b.commitment_bonus - b.late_penalty - b.default_penalty - b.unresolved_penalty;
+  const adj = b.score - raw;
+  const canBorrow = me!.level >= cfg.min_kyc_level;
 
   return (
-    <div class="split">
-      <section class="section rail" aria-labelledby="h-ladder" style={{ borderTop: 0, paddingTop: 8 }}>
-        <h2 id="h-ladder" class="sr-only">
-          Score and tier
-        </h2>
-        <Ladder cfg={cfg} credit={credit} state={state} />
-        <ul class="rows" style={{ marginTop: 16 }}>
-          <li>
-            <span class="k">Limit now</span>
-            <span class="v">{mecNumber(credit.limit)} MEC</span>
-          </li>
-          <li>
-            <span class="k">Available to borrow</span>
-            <span class="v">{mecNumber(credit.available)} MEC</span>
-          </li>
-          <li>
-            <span class="k">ME ID</span>
-            <span class="v mono">
-              {me!.did}
-              <small>
-                {me!.level < cfg.min_kyc_level
-                  ? `Level ${me!.level}: needs level ${cfg.min_kyc_level} to borrow`
-                  : credit.frozen
-                    ? "Advanced, frozen"
-                    : "Advanced, can borrow"}
-              </small>
-            </span>
-          </li>
-        </ul>
-      </section>
+    <div class="grid">
+      <div class="c-5">
+        <div class={`card ${tierUp ? "tierup" : ""}`}>
+          <Ladder cfg={cfg} credit={credit} state={state} heading />
+        </div>
+        <div class="figs" style={{ "--n": 3, marginTop: 24, borderTop: 0 } as never}>
+          <div>
+            <span class="label">Limit</span>
+            <b>{mecNumber(credit.limit)}</b>
+          </div>
+          <div>
+            <span class="label">Can borrow</span>
+            <b>{mecNumber(credit.available)}</b>
+          </div>
+          <div>
+            <span class="label">Owed</span>
+            <b>{mecNumber(owed)}</b>
+          </div>
+        </div>
+        <p class="small muted" style={{ marginTop: 8 }}>
+          In MEC. ME ID {me!.did}, {canBorrow ? "advanced" : `level ${me!.level}, needs level ${cfg.min_kyc_level} to borrow`}.
+        </p>
+      </div>
 
-      <div>
+      <div class="s-7 stack" style={{ "--gap": "56px" } as never}>
         {credit.frozen && (
-          <section class="section">
-            <Notice tone="bad" title="Credit is frozen.">
-              <p>
-                A loan on this ME ID defaulted and hasn't been repaid. No wallet holding this ME ID can borrow until it is. Repaying it in
-                full unfreezes the ME ID at tier 0; the default stays on the record.
-              </p>
-            </Notice>
-          </section>
+          <Notice tone="bad" title="Frozen.">
+            <p>A loan defaulted. No wallet with this ME ID can borrow until it's repaid. Repaying unfreezes it at tier 0.</p>
+          </Notice>
         )}
 
-        <section class="section" aria-labelledby="h-next">
-          <div class="head">
-            <h2 id="h-next">{state.tier >= state.top ? "Top tier" : credit.frozen ? "Next step" : `Moving up to ${mecNumber(cfg.limit_ladder[state.tier + 1])} MEC`}</h2>
-          </div>
+        {!credit.frozen && <section aria-labelledby="h-next">
+          <h2 id="h-next" style={{ marginBottom: 16 }}>
+            {state.tier >= state.top ? "Top tier" : credit.frozen ? "Next step" : `Next tier: ${mecNumber(cfg.limit_ladder[state.tier + 1])} MEC`}
+          </h2>
           <Locks state={state} />
           {last && !credit.frozen && (
-            <p class="small muted">
-              Last repayment {relative(last.timeMs, now)}: {PROMOTION_WORDS[last.promotion] ?? last.promotion}{" "}
-              {last.hash && <TxLink hash={last.hash}>See it</TxLink>}
+            <p class="small muted" style={{ marginTop: 8 }}>
+              Last repayment {relative(last.timeMs, now)}: {PROMOTION_WORDS[last.promotion] ?? last.promotion} {last.hash && <TxLink hash={last.hash}>View</TxLink>}
             </p>
           )}
-          {coolUntil > now && !credit.frozen && (
-            <p class="small muted">
-              The next promotion is possible after {when(coolUntil)}. Promotions are at least {duration(cfg.promotion_cooldown_secs)} apart.
-            </p>
-          )}
-        </section>
+        </section>}
 
-        <section class="section" aria-labelledby="h-score">
-          <div class="head">
-            <h2 id="h-score">How the score adds up</h2>
-          </div>
+        <section aria-labelledby="h-score">
+          <h2 id="h-score" style={{ marginBottom: 16 }}>
+            How {b.score} adds up
+          </h2>
           <ul class="rows">
             <li>
-              <span class="k">Everyone starts at</span>
+              <span class="k">Start</span>
               <span class="v">{b.base}</span>
             </li>
             <li>
-              <span class="k">
-                On-time repayments
-                <br />
-                <span class="small">+25 each, up to +300</span>
-              </span>
-              <span class={`v ${b.on_time_bonus ? "good" : "muted"}`}>{b.on_time_bonus ? `+${b.on_time_bonus}` : "0"}</span>
+              <span class="k">{credit.record.repaid_on_time} on time</span>
+              <span class="v">+{b.on_time_bonus}</span>
             </li>
             {b.commitment_bonus > 0 && (
               <li>
-                <span class="k">Locked ME fixed deposit</span>
-                <span class="v good">+{b.commitment_bonus}</span>
+                <span class="k">Locked fixed deposit</span>
+                <span class="v">+{b.commitment_bonus}</span>
               </li>
             )}
             <li>
-              <span class="k">
-                Late repayments
-                <br />
-                <span class="small">−30 each</span>
-              </span>
-              <span class={`v ${b.late_penalty ? "warn" : "muted"}`}>{b.late_penalty ? `−${b.late_penalty}` : "0"}</span>
+              <span class="k">{credit.record.repaid_late} late</span>
+              <span class="v">{b.late_penalty ? `−${b.late_penalty}` : "0"}</span>
             </li>
             <li>
-              <span class="k">
-                Defaults
-                <br />
-                <span class="small">−150 each, permanent</span>
-              </span>
-              <span class={`v ${b.default_penalty ? "bad" : "muted"}`}>{b.default_penalty ? `−${b.default_penalty}` : "0"}</span>
+              <span class="k">{credit.record.defaults} defaulted</span>
+              <span class={`v ${b.default_penalty ? "bad" : ""}`}>{b.default_penalty ? `−${b.default_penalty}` : "0"}</span>
             </li>
             {b.unresolved_penalty > 0 && (
               <li>
-                <span class="k">
-                  Defaults not yet repaid
-                  <br />
-                  <span class="small">−100 each, lifted on repayment</span>
-                </span>
+                <span class="k">Not yet repaid</span>
                 <span class="v bad">−{b.unresolved_penalty}</span>
               </li>
             )}
-            {(() => {
-              // the contract clamps the sum to 300..850; show it so the rows add up
-              const raw = b.base + b.on_time_bonus + b.commitment_bonus - b.late_penalty - b.default_penalty - b.unresolved_penalty;
-              const adj = b.score - raw;
-              return adj === 0 ? null : (
-                <li>
-                  <span class="k">
-                    {adj > 0 ? "Floor applied" : "Cap applied"}
-                    <br />
-                    <span class="small">{adj > 0 ? "scores never go below 300" : "scores never go above 850"}</span>
-                  </span>
-                  <span class="v">{adj > 0 ? `+${adj}` : `−${-adj}`}</span>
-                </li>
-              );
-            })()}
-            <li>
-              <span class="k">
-                <strong>Score</strong>
-              </span>
-              <span class="v figure">{b.score}</span>
-            </li>
+            {adj !== 0 && (
+              <li>
+                <span class="k">{adj > 0 ? "Floor of 300" : "Cap of 850"}</span>
+                <span class="v">{adj > 0 ? `+${adj}` : `−${-adj}`}</span>
+              </li>
+            )}
           </ul>
         </section>
 
-        <section class="section" aria-labelledby="h-loans">
-          <div class="head">
-            <h2 id="h-loans">Loans</h2>
-            <span class="small muted">
-              {credit.record.loans_taken} taken · {credit.record.repaid_on_time} on time · {credit.record.repaid_late} late · {credit.record.defaults} defaulted
-            </span>
-          </div>
+        <section aria-labelledby="h-loans">
+          <h2 id="h-loans" style={{ marginBottom: 16 }}>
+            Loans
+          </h2>
           {loans.length === 0 ? (
-            <p class="muted">No loans yet. The first one starts at tier 0, up to {mecNumber(cfg.limit_ladder[0])} MEC.</p>
+            <p class="muted">None yet. The first can be up to {mecNumber(cfg.limit_ladder[0])} MEC.</p>
           ) : (
             <ul class="rows">
               {loans
                 .slice()
                 .sort((x, y) => y.id - x.id)
                 .map((l) => {
-                  const [word, tone] = STATUS_WORDS[l.status] ?? [l.status, ""];
+                  const [word, tone] = STATUS[l.status] ?? [l.status, ""];
                   const due = tsToMs(l.due_at);
                   return (
-                    <li>
+                    <li key={l.id}>
                       <span class="k">
-                        <span style={{ color: "var(--ink)" }}>
+                        <span style={{ color: "var(--ink)", fontWeight: 600 }}>
                           #{l.id} · {mecNumber(l.principal)} MEC
                         </span>
-                        {l.agent && <span class="small"> · via an agent</span>}
+                        {l.agent && " · by an agent"}
                         <br />
-                        <span class="small">
-                          {l.status === "active" ? (due > now ? `Due ${when(due)}, ${relative(due, now)}` : `Was due ${relative(due, now)}`) : `Opened ${when(tsToMs(l.opened_at))}`}
-                        </span>
+                        <span class="small">{l.status === "active" ? (due > now ? `Due ${when(due)}` : `Was due ${relative(due, now)}`) : `Opened ${when(tsToMs(l.opened_at))}`}</span>
                       </span>
-                      <span class={`v ${tone}`}>
+                      <span class={`v ${tone} ${changed(l) ? "flip" : ""}`} key={`${l.id}-${l.status}`}>
                         {word}
-                        <small>
-                          {l.status === "repaid" || l.status === "recovered"
-                            ? `paid ${mecNumber(l.repaid)} MEC`
-                            : `owes ${mecNumber(BigInt(l.principal) + BigInt(l.fee) - BigInt(l.repaid))} MEC`}
-                        </small>
+                        <small>{l.status === "repaid" || l.status === "recovered" ? `paid ${mecNumber(l.repaid)}` : `owes ${mecNumber(BigInt(l.principal) + BigInt(l.fee) - BigInt(l.repaid))}`}</small>
                       </span>
                     </li>
                   );

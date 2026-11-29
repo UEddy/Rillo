@@ -2,28 +2,23 @@ import type { Config, CreditResponse } from "../contract/types";
 import type { LadderState, Lock } from "../contract/promotion";
 import { mecNumber } from "../lib/format";
 
-// ---------- the score's standing word ----------
-
-export function standing(c: CreditResponse): { word: string; tone: "good" | "warn" | "bad" | "" } {
+/** One plain word for where a record stands. */
+export function standing(c: CreditResponse): { word: string; tone: "" | "bad" | "quiet" } {
   if (c.frozen) return { word: "Frozen", tone: "bad" };
   const r = c.record;
-  if (r.repaid_on_time + r.repaid_late + r.defaults === 0) return { word: "New, no history yet", tone: "" };
-  if (r.defaults > 0) return { word: "Rebuilding after a default", tone: "warn" };
-  if (r.repaid_late > 0 && c.score.score < 500) return { word: "Rebuilding", tone: "warn" };
-  if (c.score.score >= 650) return { word: "Strong record", tone: "good" };
-  return { word: "Good record", tone: "good" };
+  if (r.repaid_on_time + r.repaid_late + r.defaults === 0) return { word: "New", tone: "quiet" };
+  if (r.defaults > 0) return { word: "Rebuilding after a default", tone: "" };
+  if (c.score.score >= 650) return { word: "Strong record", tone: "" };
+  return { word: "Good record", tone: "" };
 }
 
-// ---------- lock glyph, shared by the staircase and the list ----------
-
 export function LockGlyph({ state, size = 18 }: { state: Lock["state"]; size?: number }) {
-  // open: a check in a circle; closed: a padlock; unknown: an empty circle
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true" class={`lockglyph ${state}`}>
       {state === "open" ? (
         <>
-          <circle cx="12" cy="12" r="9" fill="currentColor" />
-          <path d="M8 12.5l2.6 2.6L16 9.6" fill="none" stroke="var(--paper)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
+          <circle cx="12" cy="12" r="9.5" fill="currentColor" />
+          <path d="M7.8 12.4l2.8 2.8 5.6-5.8" fill="none" stroke="var(--paper)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
         </>
       ) : state === "closed" ? (
         <>
@@ -31,97 +26,150 @@ export function LockGlyph({ state, size = 18 }: { state: Lock["state"]; size?: n
           <path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5" fill="none" stroke="currentColor" stroke-width="2" />
         </>
       ) : (
-        <circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" stroke-width="2" stroke-dasharray="3 3" />
+        <circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-dasharray="3 3" />
       )}
     </svg>
   );
 }
 
-// ---------- the staircase ----------
-
 interface StairProps {
   limits: string[];
-  tier: number | null; // null: no account yet (shows where everyone starts)
+  /** null: nobody yet, so the person stands where everyone starts */
+  tier: number | null;
   frozen?: boolean;
   locks?: Lock[];
+  build?: boolean;
+  /** a wider drawing for a wide frame, so full width doesn't mean full height */
+  wide?: boolean;
 }
 
 /**
- * Four treads on one baseline, each a step higher than the last. The user's
- * tread is filled; the next one is dashed and carries the contract's three
- * promotion locks. Not interactive: it's a picture of the record.
+ * The ladder of limits as a staircase on one baseline. Your tread is yellow and
+ * the person stands on it; the next one is dashed and carries the contract's
+ * three conditions for moving up.
  */
-export function Staircase({ limits, tier, frozen = false, locks }: StairProps) {
+export function Staircase({ limits, tier, frozen = false, locks, build = false, wide = false }: StairProps) {
   const n = limits.length;
-  const W = 248;
-  const gap = 6;
+  const W = wide ? 480 : 320;
+  const gap = 8;
   const colW = (W - gap * (n - 1)) / n;
-  const base = 150; // baseline y
-  const rise = 26;
-  const first = 34;
-  const H = base + 34;
+  const base = 196;
+  const first = 40;
+  const rise = 38;
+  const H = base + 40;
   const here = tier ?? 0;
   const label =
     tier === null
-      ? `Credit tiers from ${mecNumber(limits[0])} to ${mecNumber(limits[n - 1])} MEC. Everyone starts on tier 0.`
+      ? `Limits from ${mecNumber(limits[0])} to ${mecNumber(limits[n - 1])} MEC. Everyone starts on tier 0.`
       : frozen
         ? `Tier ${tier} of ${n - 1}, frozen.`
         : `Tier ${tier} of ${n - 1}, limit ${mecNumber(limits[tier])} MEC.${tier < n - 1 && locks ? ` Next tier ${mecNumber(limits[tier + 1])} MEC: ${locks.filter((l) => l.state === "open").length} of 3 conditions met.` : ""}`;
+  const hx = here * (colW + gap) + colW / 2;
+  const hy = base - (first + rise * here);
   return (
-    <svg class="stairs" viewBox={`0 0 ${W} ${H}`} role="img" aria-label={label}>
-      <line x1="0" x2={W} y1={base + 0.5} y2={base + 0.5} class="stairs-base" />
+    <svg class={`stairs ${build ? "build" : ""}`} viewBox={`0 -26 ${W} ${H + 26}`} role="img" aria-label={label}>
+      <defs>
+        <pattern id="frozen-hatch" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+          <rect width="7" height="7" fill="var(--paper)" />
+          <rect width="2" height="7" fill="var(--signal)" opacity=".5" />
+        </pattern>
+      </defs>
+      <line x1="0" x2={W} y1={base + 0.5} y2={base + 0.5} class="base" />
       {limits.map((lim, i) => {
         const h = first + rise * i;
         const x = i * (colW + gap);
         const y = base - h;
-        const isHere = tier !== null && i === here;
-        const below = tier !== null && i < here;
-        const isNext = tier !== null && !frozen && i === here + 1;
-        const cls = isHere ? (frozen ? "t-frozen" : "t-here") : below ? "t-below" : isNext ? "t-next" : tier === null && i === 0 ? "t-start" : "t-above";
+        const isHere = i === here;
+        const cls =
+          tier === null
+            ? i === 0
+              ? "t-start"
+              : "t-above"
+            : isHere
+              ? frozen
+                ? "t-frozen"
+                : "t-here"
+              : i < here
+                ? "t-below"
+                : !frozen && i === here + 1
+                  ? "t-next"
+                  : "t-above";
         return (
-          <g class={cls}>
-            <rect x={x + 0.5} y={y + 0.5} width={colW - 1} height={h} rx="2" class="tread-shape" />
-            <text x={x + colW / 2} y={y - 6} text-anchor="middle" class="tread-limit">
-              {mecNumber(lim)}
+          <g class={`tread-g ${cls}`} style={{ "--i": i } as never}>
+            <rect x={x + 0.5} y={y + 0.5} width={colW - 1} height={h} rx="3" class="tread" />
+            <text x={x + colW / 2} y={base + 18} class="tier">
+              tier {i}
             </text>
-            <text x={x + colW / 2} y={base + 18} text-anchor="middle" class="tread-tier">
-              {isHere ? (frozen ? "frozen" : tier === null ? "start" : "you") : `tier ${i}`}
+            {isHere && tier !== null && (
+              <text x={x + colW / 2} y={base + 34} class="tier you">
+                {frozen ? "frozen" : "you"}
+              </text>
+            )}
+            <text x={x + colW / 2} y={y + 20} class="lim">
+              {mecNumber(lim)} MEC
             </text>
-            {isNext && locks && (
+            {cls === "t-next" && locks && (
               <g>
                 {locks.map((l, k) => (
-                  <g transform={`translate(${x + colW / 2 - 8}, ${y + 8 + k * 21})`}>
+                  <g transform={`translate(${x + colW / 2 - 8 + (k - 1) * 20}, ${y + 30})`}>
                     <LockGlyph state={l.state} size={16} />
                   </g>
                 ))}
+                <text x={x + colW / 2} y={y + 64} class="tier">
+                  {locks.filter((l) => l.state === "open").length} of 3 met
+                </text>
               </g>
             )}
           </g>
         );
       })}
-      <text x={W} y={H - 1} text-anchor="end" class="tread-unit">
-        limits in MEC
-      </text>
+      {!frozen && (
+        <g class="person-at" style={{ transform: `translate(${hx}px, ${hy - 12}px)` }}>
+          <circle class="person" cx="0" cy="0" r="9" />
+        </g>
+      )}
     </svg>
   );
 }
 
-/** Score beside the staircase. */
-export function Ladder({ cfg, credit, state, compact = false }: { cfg: Config; credit: CreditResponse; state: LadderState; compact?: boolean }) {
-  const st = standing(credit);
+/** Same box as Ladder, nothing drawn: reserves the space while the record loads. */
+export function LadderShape({ wide = false }: { wide?: boolean }) {
   return (
-    <div class={`ladder ${compact ? "compact" : ""}`}>
-      <div>
-        <p class="label">Rillo score</p>
-        <p class="score" aria-label={`Score ${credit.score.score}. Everyone starts at 500; the range is 300 to 850.`}>
-          {credit.score.score}
+    <div class="ladder" aria-hidden="true" style={{ visibility: "hidden" }}>
+      <p class="label">&nbsp;</p>
+      <p class="score">000</p>
+      {wide ? (
+        <p class="unlock">&nbsp;</p>
+      ) : (
+        <p class="standing" style={{ marginTop: 12 }}>
+          &nbsp;
         </p>
-        <p class={`score-cap ${st.tone}`}>
-          <strong>{st.word}</strong>
-        </p>
-        <p class="muted small">Starts at 500. Range 300 to 850.</p>
+      )}
+      <div style={{ marginTop: wide ? 16 : 24 }}>
+        <svg class="stairs" viewBox={`0 -26 ${wide ? 480 : 320} 262`} />
       </div>
-      <Staircase limits={cfg.limit_ladder} tier={state.tier} frozen={state.frozen} locks={state.locks} />
+    </div>
+  );
+}
+
+/** The score, its word, and the staircase beside it. */
+export function Ladder({ cfg, credit, state, build = false, heading = false }: { cfg: Config; credit: CreditResponse; state: LadderState; build?: boolean; heading?: boolean }) {
+  const st = standing(credit);
+  // on the score page the figure is the page's heading
+  const Fig = heading ? "h1" : "p";
+  return (
+    <div class="ladder">
+      <p class="label">Rillo score, 300 to 850</p>
+      <Fig class="score" data-count={credit.score.score}>
+        {heading && <span class="sr-only">Credit score </span>}
+        {credit.score.score}
+      </Fig>
+      <p class={`standing ${st.tone}`} style={{ marginTop: 12 }}>
+        {st.word}
+      </p>
+      <div style={{ marginTop: 24 }}>
+        <Staircase limits={cfg.limit_ladder} tier={state.tier} frozen={state.frozen} locks={state.locks} build={build} />
+      </div>
     </div>
   );
 }
@@ -129,22 +177,20 @@ export function Ladder({ cfg, credit, state, compact = false }: { cfg: Config; c
 export function Locks({ state }: { state: LadderState }) {
   if (!state.locks.length) return <p>{state.next}</p>;
   return (
-    <div>
+    <>
       <ul class="locks" aria-label="What the contract checks before moving you up">
         {state.locks.map((l) => (
           <li class={l.state}>
             <LockGlyph state={l.state} size={20} />
-            <span>
-              {l.label}
-              <span class="note">
-                <span class="sr-only">{l.state === "open" ? "Met. " : l.state === "closed" ? "Not yet. " : "Not started. "}</span>
-                {l.note}
-              </span>
+            <span>{l.label}</span>
+            <span class="note">
+              <span class="sr-only">{l.state === "open" ? "Met. " : l.state === "closed" ? "Not yet. " : "Not started. "}</span>
+              {l.note}
             </span>
           </li>
         ))}
       </ul>
-      <p style={{ marginTop: 12 }}>{state.next}</p>
-    </div>
+      <p style={{ marginTop: 16 }}>{state.next}</p>
+    </>
   );
 }

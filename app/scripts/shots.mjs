@@ -10,16 +10,17 @@ const out = process.argv[3] ?? "shots";
 const dark = process.argv.includes("--dark");
 mkdirSync(out, { recursive: true });
 const ROUTES = [
-  ["home", "#/"],
-  ["score-empty", "#/score"],
-  ["score-tier1", "#/score/me1pyf505zafcp6qyg9tdn5xyxyhqgsjxzpft6nlz"],
-  ["score-frozen", "#/score/me1gnzcuyxv8cpnarcdkyl5s723lm6gjaxe8vkq6f"],
-  ["score-noid", "#/score/me1v5mmlkcwth6fwmrdcm6fggtm788u7r302568c8"],
-  ["pool", "#/pool"],
-  ["run", "#/run"],
-  ["borrow", "#/borrow"],
-  ["lend", "#/lend"],
-  ["start", "#/start"],
+  ["home", ""],
+  ["score-empty", "?v=score"],
+  ["score-tier1", "?v=score&a=me1pyf505zafcp6qyg9tdn5xyxyhqgsjxzpft6nlz"],
+  ["score-frozen", "?v=score&a=me1gnzcuyxv8cpnarcdkyl5s723lm6gjaxe8vkq6f"],
+  ["score-noid", "?v=score&a=me1v5mmlkcwth6fwmrdcm6fggtm788u7r302568c8"],
+  ["pool", "?v=pool"],
+  ["run", "?v=run"],
+  ["borrow", "?v=borrow"],
+  ["lend", "?v=lend"],
+  ["start", "?v=start"],
+  ["faq", "?v=faq"],
 ];
 const b = await chromium.launch();
 for (const [tag, vp] of [["m360", { width: 360, height: 780 }], ["d1280", { width: 1280, height: 860 }]]) {
@@ -31,14 +32,19 @@ for (const [tag, vp] of [["m360", { width: 360, height: 780 }], ["d1280", { widt
   for (const [name, hash] of ROUTES) {
     await p.goto(base + hash, { waitUntil: "networkidle" });
     await p.waitForTimeout(700);
+    // the landing page renders its lower sections after the hero plays or on the first scroll
+    await p.evaluate(() => window.scrollBy(0, 1));
+    await p.waitForTimeout(400);
+    await p.evaluate(() => window.scrollTo(0, 0));
+    await p.waitForTimeout(200);
     const wide = await p.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1);
     await p.screenshot({ path: `${out}/${name}-${tag}${dark ? "-dark" : ""}.png`, fullPage: true });
     console.log(tag, name, wide ? "HORIZONTAL OVERFLOW" : "ok");
   }
   // interaction states: the "what will happen" preview
   for (const [name, hash, input, button] of [
-    ["borrow-preview", "#/borrow", "#borrow-amt", "Check this loan"],
-    ["lend-preview", "#/lend", "#lend-amt", "Check this deposit"],
+    ["borrow-preview", "?v=borrow", "#borrow-amt", "Check this loan"],
+    ["lend-preview", "?v=lend", "#lend-amt", "Check this deposit"],
   ]) {
     await p.goto(base + hash, { waitUntil: "networkidle" });
     await p.waitForTimeout(500);

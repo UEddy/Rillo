@@ -19,14 +19,22 @@ npm run preview    # serve dist/ on http://localhost:4173
 ## The one setting
 
 `DEPLOYED_CONTRACT` in `src/config.ts` is the demo copy's address.
-- **While it's empty**, the app runs on a typed mock. A banner on every page, the header
-  status and a "Sample" tag on each screen say so, and nothing can be signed.
-- **When it's set**, every figure is read live from the testnet LCD in the visitor's
-  browser.
+- **While it's empty**, the app runs on a typed mock. A "Sample data" chip in the header says so on
+  every screen, and nothing can be signed.
+- **When it's set**, every figure is read live from the testnet LCD in the visitor's browser.
 - `VITE_RILLO_CONTRACT=me1… npm run build` overrides it for local testing.
 
-Every network URL in `src/config.ts` is confirmed against ME's own sources (CLAUDE.md
-rule 10), and the file says where each was confirmed.
+Every network URL in `src/config.ts` is confirmed against ME's own sources (CLAUDE.md rule 10),
+and the file says where each was confirmed. `REPO` is Eddy's own repository, not an ME URL.
+
+## Screens and URLs
+
+One static `index.html`. Every screen has a real URL: `./`, `?v=score&a=me1…`, `?v=pool`,
+`?v=run`, `?v=borrow`, `?v=lend`, `?v=start`, `?v=faq`. Clicks are handled in the page with
+`history.pushState`, so any static host works with no rewrites. `?mock=1` forces sample data, and
+old `#/…` links still open.
+
+Brand, palette, type and motion: [BRAND.md](BRAND.md).
 
 ## Where the data comes from
 
@@ -62,24 +70,27 @@ rule 10), and the file says where each was confirmed.
 
 ## Quality checks and measured results
 
-Measured 2026-11-28 on the mock build.
+Measured 2026-11-29 on the mock build.
 
 | Check | Budget | Result | Script |
 |---|---|---|---|
-| Initial JS (gzip) | ≤ 60 KB | 24.3 KB | `npm run build` |
-| CSS (gzip) | ≤ 12 KB | 3.8 KB | `npm run build` |
-| Fonts | ≤ 90 KB | 87 KB (two Latin WOFF2, preloaded) | |
-| Wallet code | lazy | 5.1 KB gzip on Borrow and Lend; transaction encoding (16.9 KB) loads when the page is idle or on Check | |
-| First paint and LCP, throttled phone | ≤ 2.0 s | LCP 1.71 to 1.75 s on home, pool, run, start and a tier-1 score; 1.99 to 2.00 s on the frozen score (more rows; the mock adds 120 ms per read). Borrow and Lend 1.68 to 1.73 s (their headings render from the main bundle) | `scripts/perf.mjs` |
-| Layout shift (CLS) | 0 | 0 on every screen | `scripts/perf.mjs` |
-| Long tasks | | under 50 ms total per screen | `scripts/perf.mjs` |
-| axe-core 4.14 (WCAG 2.2 AA + best practice), light and dark, 360 and 1280 px | 0 | 0 violations | `scripts/a11y.mjs` |
-| Keyboard | | skip link first, focus ring on every stop, focus moves to the new page's heading after navigation | manual + Playwright |
+| Initial JS (gzip) | ≤ 60 KB | 36.6 KB, including Borrow and Lend | `npm run build` |
+| Transaction encoding (gzip) | lazy | 16.6 KB, loaded when idle or on Check | |
+| CSS (gzip) | ≤ 12 KB | 5.6 KB | `npm run build` |
+| Fonts | ≤ 90 KB | 24.8 KB (Manrope, one Latin variable WOFF2, preloaded) | |
+| LCP, throttled phone | ≤ 2.0 s | 1.63 to 1.96 s on every screen. Borrow 1.89 to 2.02 s across runs (it shows the sample account's open loan) | `scripts/perf.mjs` |
+| Layout shift (CLS) | 0 | 0 on every screen (0.0001 to 0.0008 on some landing runs, as the font file lands) | `scripts/perf.mjs` |
+| Frames, 4× CPU, 360 px | 60 fps | landing sequence and scrolling the default explainer: median and p95 16.7 to 16.8 ms. The only long frames are the page's boot, before anything moves, and once in two runs the render of the lower sections after the sequence ends | `scripts/fps.mjs` |
+| axe-core 4.14 (WCAG 2.2 AA + best practice), light and dark, 360 and 1280 px, every screen | 0 | 0 violations | `scripts/a11y.mjs` |
 | Horizontal overflow at 360 px | none | none | `scripts/shots.mjs` |
 
-The throttled profile is 4× CPU slowdown, DevTools "Fast 3G" (562.5 ms RTT,
-1.44 Mbps), and 360×780 at DPR 2. Screenshots of every screen at 360 and 1280 px, light
-and dark, come from `node scripts/shots.mjs` (output in `shots/`, not committed).
+The throttled profile is 4× CPU slowdown, DevTools "Fast 3G" (562.5 ms RTT, 1.44 Mbps), and
+360×780 at DPR 2. The sample data adds 120 ms to every read, to stand in for the network.
+
+- **Screenshots:** `node scripts/shots.mjs`, plus `--dark`. Every screen at 360 and 1280 px.
+- **Landing video:** `node scripts/video.mjs`, which writes `landing-1280.webm` and
+  `landing-390.webm`.
+- Both write to `shots/`, which isn't committed.
 
 ### Font fallback metrics
 
@@ -87,11 +98,7 @@ Measured in Chromium with canvas `measureText` at 100 px on the same sample sent
 
 | Fallback face | size-adjust | ascent-override | descent-override |
 |---|---|---|---|
-| Instrument Sans vs Arial / Liberation Sans (metric-compatible) | 101.1% | 95.9% | 24.7% |
-| Newsreader vs Times New Roman / Liberation Serif (metric-compatible) | 105.3% | 70.3% | 25.6% |
-
-For Noto Serif (Android) these values are approximate: it isn't installed here to
-measure.
+| Manrope vs Arial / Liberation Sans (metric-compatible) | 102.7% | 104.2% | 29.2% |
 
 ## Hosting (zero spend; Eddy decides)
 

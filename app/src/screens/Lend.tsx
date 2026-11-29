@@ -15,7 +15,7 @@ export default function Lend() {
   const w = useWallet("lender");
   const address = w.signer?.address ?? w.sampleAddress;
   // the heading is drawn by app.tsx so it paints before this chunk loads
-  return <section class="section">{address ? <Position w={w} address={address} /> : <Connect w={w} needsMeId={false} />}</section>;
+  return <section>{address ? <Position w={w} address={address} /> : <Connect w={w} needsMeId={false} />}</section>;
 }
 
 function Position({ w, address }: { w: WalletState; address: string }) {
@@ -147,9 +147,7 @@ function returns(price: string) {
 function Layers({ pool, cfg, layer, setLayer }: { pool: PoolResponse; cfg: Config; layer: TrancheKind; setLayer: (l: TrancheKind) => void }) {
   const opt = (l: TrancheKind, title: string, body: string, size: string, price: string) => (
     <label
-      class="section"
-      style={{ display: "grid", gridTemplateColumns: "24px 1fr", gap: 10, padding: "14px 0", borderTop: "1px solid var(--rule)", cursor: "pointer" }}
-    >
+      class="choice">
       <input type="radio" name="layer" checked={layer === l} onChange={() => setLayer(l)} style={{ marginTop: 4 }} />
       <span>
         <strong>{title}</strong>
@@ -165,14 +163,14 @@ function Layers({ pool, cfg, layer, setLayer }: { pool: PoolResponse; cfg: Confi
       {opt(
         "senior",
         "Senior",
-        "Earns a share of every fee. Loses money only if a default is bigger than the whole first-loss layer, and is refilled first on recovery.",
+        "Loses money only if a default is bigger than the whole first-loss layer.",
         `${mecNumber(pool.senior.total_assets)} MEC`,
         pool.senior_share_price,
       )}
       {opt(
         "first_loss",
         "First-loss",
-        `Earns ${cfg.junior_weight_bps / 10_000} times senior's share of fees per MEC, because it takes defaults first.`,
+        `Takes defaults first. Earns ${cfg.junior_weight_bps / 10_000}× senior's fee share per MEC.`,
         `${mecNumber(pool.first_loss.total_assets)} MEC`,
         pool.first_loss_share_price,
       )}

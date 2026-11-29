@@ -6,7 +6,7 @@ const require = createRequire(import.meta.url);
 const { chromium } = require("playwright");
 
 const base = process.argv[2] ?? "http://localhost:4173/";
-const route = process.argv[3] ?? "#/";
+const route = process.argv[3] ?? "";
 const b = await chromium.launch();
 const ctx = await b.newContext({ viewport: { width: 360, height: 780 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
 const p = await ctx.newPage();

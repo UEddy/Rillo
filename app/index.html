@@ -1,19 +1,25 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-type="software">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <title>Rillo · credit that belongs to you</title>
-    <meta name="description" content="Rillo is a credit layer for verified humans and their AI agents on ME Network. Check any credit score, see the lending pool, and follow a recorded run on testnet. No signup." />
-    <meta name="theme-color" content="#f4f1ea" media="(prefers-color-scheme: light)" />
-    <meta name="theme-color" content="#121613" media="(prefers-color-scheme: dark)" />
+    <title>Rillo: credit for verified people on ME Network</title>
+    <meta name="description" content="Check any ME address's credit score, see who pays in a default, and follow one borrower's recorded run on ME Hub testnet. No signup." />
+    <meta name="page-type" content="software" />
+    <meta name="site-kind" content="software" />
+    <meta property="og:title" content="Rillo: credit that climbs with your ME ID" />
+    <meta property="og:description" content="Small loans for verified ME ID holders and their AI agents. 1% per loan; limits grow with an on-time record." />
+    <meta property="og:type" content="website" />
+    <meta property="og:image" content="./share.jpg" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="theme-color" content="#f5f6f8" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#131417" media="(prefers-color-scheme: dark)" />
+    <!-- canonical: none until the app has its own domain -->
     <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
-    <link rel="preload" href="./fonts/instrument-sans-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin />
-    <link rel="preload" href="./fonts/newsreader-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="./fonts/manrope-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="preconnect" href="https://beta-hub-1317.explorer-testnet.me" crossorigin />
   </head>
   <body>
-    <div id="app"></div>
     <noscript><p style="padding:16px">Rillo needs JavaScript to read the chain from your browser.</p></noscript>
     <script type="module" src="./src/main.tsx"></script>
   </body>

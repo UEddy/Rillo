@@ -2,4 +2,5 @@ import { render } from "preact";
 import "./styles.css";
 import { App } from "./app";
 
-render(<App />, document.getElementById("app")!);
+// straight into <body>: the page is header, main and footer, nothing around them
+render(<App />, document.body);

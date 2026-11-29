@@ -36,22 +36,22 @@ export function ladderState(cfg: Config, credit: CreditResponse, activeLoans: Lo
       top,
       frozen,
       locks: [],
-      next: "Credit is frozen until the defaulted loan is repaid. Repaying it unfreezes this ME ID at tier 0.",
+      next: "Frozen until the defaulted loan is repaid. Repaying unfreezes it at tier 0.",
     };
   }
   if (tier >= top) {
-    return { tier, top, frozen, locks: [], next: "This is the top tier. On-time repayments still raise the score." };
+    return { tier, top, frozen, locks: [], next: "Top tier. On-time repayments still raise the score." };
   }
 
   const coolUntil = credit.next_promotion_after ? tsToMs(credit.next_promotion_after) : 0;
   const cooldown: Lock =
     coolUntil > nowMs
-      ? { key: "cooldown", state: "closed", label: `Wait ${duration(cfg.promotion_cooldown_secs)} after your last promotion`, note: `${duration((coolUntil - nowMs) / 1000)} to go` }
+      ? { key: "cooldown", state: "closed", label: `${duration(cfg.promotion_cooldown_secs)} since the last step up`, note: `${duration((coolUntil - nowMs) / 1000)} to go` }
       : {
           key: "cooldown",
           state: "open",
-          label: `Wait ${duration(cfg.promotion_cooldown_secs)} after your last promotion`,
-          note: credit.next_promotion_after ? "Done" : "No promotion yet, so nothing to wait for",
+          label: `${duration(cfg.promotion_cooldown_secs)} since the last step up`,
+          note: credit.next_promotion_after ? "Done" : "Nothing to wait for",
         };
 
   // The best candidate: an active loan that could promote when repaid on time.
@@ -65,11 +65,11 @@ export function ladderState(cfg: Config, credit: CreditResponse, activeLoans: Lo
       top,
       frozen,
       locks: [
-        { key: "utilization", state: "unknown", label: `Borrow at least ${utilPct}% of the limit`, note: "No loan open right now" },
-        { key: "age", state: "unknown", label: `Hold it at least ${duration(ageS)}`, note: "Starts when you borrow" },
+        { key: "utilization", state: "unknown", label: `Borrow ${utilPct}% of the limit or more`, note: "No loan open" },
+        { key: "age", state: "unknown", label: `Keep it ${duration(ageS)} or more`, note: "Starts when you borrow" },
         cooldown,
       ],
-      next: `To move up, borrow at least ${utilPct}% of your limit, keep it at least ${duration(ageS)}, and repay it on time.`,
+      next: `Borrow ${utilPct}% of your limit or more, keep it ${duration(ageS)}, repay on time.`,
     };
   }
 
@@ -79,11 +79,11 @@ export function ladderState(cfg: Config, credit: CreditResponse, activeLoans: Lo
   const due = tsToMs(candidate.due_at);
   const locks: Lock[] = [
     used
-      ? { key: "utilization", state: "open", label: `Borrow at least ${utilPct}% of the limit`, note: `Loan #${candidate.id} qualifies` }
-      : { key: "utilization", state: "closed", label: `Borrow at least ${utilPct}% of the limit`, note: `Loan #${candidate.id} is too small to count` },
+      ? { key: "utilization", state: "open", label: `Borrow ${utilPct}% of the limit or more`, note: `Loan #${candidate.id} qualifies` }
+      : { key: "utilization", state: "closed", label: `Borrow ${utilPct}% of the limit or more`, note: `Loan #${candidate.id} is too small to count` },
     heldMs >= ageS * 1000
-      ? { key: "age", state: "open", label: `Hold it at least ${duration(ageS)}`, note: `Held ${duration(heldMs / 1000)}` }
-      : { key: "age", state: "closed", label: `Hold it at least ${duration(ageS)}`, note: `${duration((agedAt - nowMs) / 1000)} to go` },
+      ? { key: "age", state: "open", label: `Keep it ${duration(ageS)} or more`, note: `Held ${duration(heldMs / 1000)}` }
+      : { key: "age", state: "closed", label: `Keep it ${duration(ageS)} or more`, note: `${duration((agedAt - nowMs) / 1000)} to go` },
     cooldown,
   ];
   const readyAt = Math.max(agedAt, coolUntil);

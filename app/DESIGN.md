@@ -1,5 +1,11 @@
 # Rillo web app: design
 
+> **Superseded visual language (2026-11-29).** Eddy rejected the first look (cream ground, serif
+> headings, green accent) as a stock look. The palette, type, logo and motion now live in
+> [BRAND.md](BRAND.md). This file keeps the research that still holds: the comparables study,
+> the users, the screens and the principles. Its palette and type sections describe the old
+> version.
+
 The public product page that judges and users try first. It reads the live contract on ME
 Hub testnet from the visitor's browser, with no signup, and lets ME ID holders act with a
 wallet.
