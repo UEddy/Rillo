@@ -35,6 +35,17 @@ import {
   executeMsg,
   mec,
 } from "../deploy/lib.mjs";
+// The agents (agents/README.md): the run uses the same code the agents run on their own.
+// Install their dependencies once with: cd agents && npm ci
+import { Lcd } from "../agents/lib/lcd.mjs";
+import { liveSender, wasmAttr as agentAttr } from "../agents/lib/chain.mjs";
+import { makeLog, registerSecret } from "../agents/lib/redact.mjs";
+import { underwrite } from "../agents/underwriter/run.mjs";
+import { modelFromEnv } from "../agents/underwriter/reason.mjs";
+import { keep } from "../agents/keeper/run.mjs";
+import { Journal } from "../agents/keeper/journal.mjs";
+import { createRilloServer } from "../agents/mcp/server.mjs";
+import { connectLocal } from "../agents/mcp/local.mjs";
 
 const HERE = new URL(".", import.meta.url).pathname;
 const DEMO_CONFIG = JSON.parse(readFileSync(new URL("../deploy/instantiate.demo.json", import.meta.url), "utf8"));
@@ -61,12 +72,13 @@ const MARGIN_S = 6; // seconds past a chain-time boundary before acting (blocks 
 // 1.4 x simulated gas, 10000 umec): about 10000 umec for these txs.
 const FEE_BUDGET = 20_000n;
 
-const ACTORS = ["lender", "borrower", "agent", "keeper", "second"];
+const ACTORS = ["lender", "borrower", "agent", "keeper", "underwriter", "second"];
 const ROLE = {
   lender: "Lender (funds both pool layers)",
   borrower: "Borrower (needs an advanced testnet ME ID)",
   agent: "Agent (AI agent wallet; no ME ID needed)",
   keeper: "Keeper (triggers auto-repay and default; no ME ID needed)",
+  underwriter: "Underwriter (the contract's underwriter key; no ME ID needed)",
   second: "Second wallet holding the borrower's ME ID (Enter to skip)",
 };
 
@@ -79,12 +91,13 @@ const STEPS = [
   { id: "repay_on_time", by: "borrower", flow: { borrower: -(A.onTime + feeOf(A.onTime)) }, wait: "60 s promotion age and any running cooldown", about: "Borrower repays on time after holding the loan 60 s: tier 0 -> 1 (limit 0.5 MEC)" },
   { id: "borrow_late", by: "borrower", flow: { borrower: A.late }, about: "Borrower borrows 0.05 MEC (will repay late)" },
   { id: "open_agent_line", by: "borrower", flow: {}, about: "Borrower opens a 0.05 MEC credit line for the agent" },
-  { id: "agent_borrow", by: "agent", flow: { agent: A.agent }, about: "Agent borrows 0.05 MEC on the line; the debt sits on the borrower's ME ID" },
+  { id: "agent_borrow", by: "agent", flow: { agent: A.agent }, about: "Agent borrows 0.05 MEC through the Rillo MCP server; the debt sits on the borrower's ME ID" },
+  { id: "underwriter_lower", by: "underwriter", flow: {}, about: "Underwriting agent sees 3 loans opened inside one term and lowers the cap, with its reason on chain" },
   { id: "fund_vault", by: "borrower", flow: { borrower: -VAULT }, about: "Borrower tops up the repayment vault with what the agent loan owes" },
-  { id: "auto_repay", by: "keeper", flow: {}, wait: "agent loan's auto-repay window", about: "Keeper triggers auto-repay from the vault (window opens 120 s before due)" },
+  { id: "auto_repay", by: "keeper", flow: {}, wait: "agent loan's auto-repay window", about: "Keeper agent auto-repays the agent loan from the vault (window opens 120 s before due)" },
   { id: "borrow_default", by: "borrower", flow: { borrower: A.def }, about: "Borrower borrows 0.05 MEC (will not repay)" },
   { id: "repay_late", by: "borrower", flow: { borrower: -(A.late + feeOf(A.late)) }, wait: "late loan's due time", about: "Borrower repays after due, inside the 300 s grace: late, tier 1 -> 0" },
-  { id: "mark_default", by: "keeper", flow: {}, wait: "defaulting loan's grace period", about: "Keeper marks the loan defaulted: first-loss absorbs it, ME ID frozen" },
+  { id: "mark_default", by: "keeper", flow: {}, wait: "defaulting loan's grace period", about: "Keeper agent marks the loan defaulted: first-loss absorbs it, ME ID frozen" },
   { id: "refused_frozen", by: "borrower", flow: {}, refused: true, about: "Borrower asks for 0.01 MEC: refused (frozen)" },
   { id: "refused_second_wallet", by: "second", flow: {}, refused: true, optional: true, about: "Second wallet with the same ME ID asks: refused (frozen)" },
   { id: "recover", by: "borrower", flow: { borrower: -(A.def + feeOf(A.def)) }, about: "Borrower repays the defaulted debt: recovered, ME ID unfrozen" },
@@ -207,6 +220,9 @@ async function checkActors(client, addrs, cfg, resume) {
     seen.set(addrs[a], a);
   }
 
+  if (CONTRACT && addrs.underwriter && addrs.underwriter !== cfg.underwriter) {
+    problems.push(`underwriter ${addrs.underwriter} is not this contract's underwriter (${cfg.underwriter}); the underwriting step needs that key`);
+  }
   const borrowerId = await meId(addrs.borrower);
   if (!borrowerId) {
     problems.push(`borrower ${addrs.borrower} has no ME ID. Get an advanced testnet ME ID at ${FAUCET} (tab "Testnet ME ID", Advanced Verification), then re-run.`);
@@ -219,6 +235,12 @@ async function checkActors(client, addrs, cfg, resume) {
     if (CONTRACT && !resume) {
       const c = await client.queryContractSmart(CONTRACT, { credit_by_address: { address: addrs.borrower } });
       const r = c.record;
+      if (r.cap !== null) {
+        problems.push(
+          `borrower's ME ID carries an underwriter cap of ${r.cap} from an earlier run, so the underwriting step would have nothing to lower. ` +
+            "The underwriter clears its own cap one quiet loan term later: run node agents/underwriter/run.mjs, or deploy a fresh demo copy.",
+        );
+      }
       if (c.frozen || r.active_loans > 0 || r.tier !== 0 || r.outstanding !== "0") {
         problems.push(
           `borrower's ME ID already has history on this contract (tier ${r.tier}, active loans ${r.active_loans}, outstanding ${r.outstanding}, frozen ${c.frozen}). ` +
@@ -366,7 +388,7 @@ if (DRY) {
     line(`  ${a.padEnd(9)} ${addrs[a]}`);
   }
 }
-const missing = ["lender", "borrower", "agent", "keeper"].filter((a) => !addrs[a]);
+const missing = ["lender", "borrower", "agent", "keeper", "underwriter"].filter((a) => !addrs[a]);
 if (missing.length) {
   printPlan(true);
   line(`\nmissing addresses for: ${missing.join(", ")}; nothing else checked.`);
@@ -470,6 +492,24 @@ const showCredit = async (label) => {
 };
 const loan = (id) => q({ loan: { id: Number(id) } });
 
+// ----- the agents, with this run's keys and memos
+const agentLcd = new Lcd();
+const agentLog = makeLog({ write: (x) => process.stdout.write(x.replace(/^/gm, "     | ")) });
+const plainMec = (umec) => (Number(umec) / 1e8).toString();
+/** An agents/ Sender for one actor whose txs carry this step's memo, so the app can rebuild the run from chain. */
+async function agentSender(who, stepId) {
+  const sd = await liveSender(wallets[who], addrs[who]);
+  return { ...sd, broadcast: (msgs, fee) => sd.broadcast(msgs, fee, `rillo demo: ${stepId}`) };
+}
+/** One keeper-agent pass scoped to a loan; returns the tx it sent. */
+async function keeperPass(step, loanId, kind) {
+  const journal = new Journal(`${HERE}runs/${CONTRACT}.keeper`);
+  const res = await keep({ lcd: agentLcd, contract: CONTRACT, sender: await agentSender("keeper", step.id), journal, mode: "live", log: agentLog, only: [loanId] });
+  const hit = res.find((a) => a.kind === kind && a.loanId === loanId && a.hash);
+  if (!hit) throw new Error(`the keeper did not ${kind} loan ${loanId}: ${res.map((a) => a.skipped ?? a.refused ?? a.failed).join("; ") || "nothing eligible"}`);
+  return { hash: hit.hash, events: hit.events };
+}
+
 const ACT = {
   deposit_senior: async (s) => ({ r: await send(s, { deposit: { tranche: "senior" } }, [{ denom: cfg.denom, amount: String(A.senior) }]), summary: "deposited" }),
   deposit_first_loss: async (s) => ({ r: await send(s, { deposit: { tranche: "first_loss" } }, [{ denom: cfg.denom, amount: String(A.firstLoss) }]), summary: "deposited" }),
@@ -504,11 +544,30 @@ const ACT = {
   },
   open_agent_line: async (s) => ({ r: await send(s, { open_agent_line: { agent: addrs.agent, cap: String(A.agentCap), expires_at: null } }), summary: "line open" }),
   agent_borrow: async (s) => {
-    const r = await send(s, { agent_borrow: { amount: String(A.agent) } });
-    st.loans.agent = wasmAttr(r.events, "loan_id");
-    const l = await loan(st.loans.agent);
-    line(`     loan ${l.id}: recipient ${l.recipient} (agent), owner ${l.owner}, ME ID ${l.did}`);
-    return { r, summary: `loan ${st.loans.agent} on the borrower's ME ID` };
+    // the agent's side goes through the Rillo MCP server, over the MCP protocol,
+    // exactly as an AI client would call it (the calls here are scripted)
+    const { server } = createRilloServer({ lcd: agentLcd, contract: CONTRACT, sender: await agentSender("agent", s.id), agent: addrs.agent, log: agentLog });
+    const mcp = await connectLocal(server, { clientName: "rillo-demo" });
+    try {
+      const status = await mcp.call("rillo_line_status");
+      line(`     MCP rillo_line_status: ${status.content[0].text.split("\n").find((x) => x.startsWith("Available")) ?? ""}`);
+      const res = await mcp.call("rillo_borrow", { amount: plainMec(A.agent) });
+      if (res.isError) throw new Error(`MCP rillo_borrow: ${res.content[0].text}`);
+      res.content[0].text.split("\n").forEach((x) => line(`     MCP: ${x}`));
+      st.loans.agent = String(res.structuredContent.loan_id);
+      const l = await loan(st.loans.agent);
+      line(`     loan ${l.id}: recipient ${l.recipient} (agent), owner ${l.owner}, ME ID ${l.did}`);
+      return { r: { hash: res.structuredContent.hash }, summary: `loan ${st.loans.agent} through MCP, on the borrower's ME ID` };
+    } finally {
+      await mcp.close();
+    }
+  },
+  underwriter_lower: async (s) => {
+    const out = await underwrite({ lcd: agentLcd, contract: CONTRACT, me: addrs.underwriter, sender: await agentSender("underwriter", s.id), model: modelFromEnv(process.env, registerSecret), mode: "live", log: agentLog });
+    const mine = out.find((e) => e.decision.action === "lower" && e.hash);
+    if (!mine) throw new Error(`the underwriter did not lower a cap (${out.map((e) => e.decision.why).join("; ") || "no ME IDs"})`);
+    st.reason = mine.reason;
+    return { r: { hash: mine.hash }, summary: `cap ${mec(mine.decision.cap)} (${mine.reasonSource}): "${mine.reason}"` };
   },
   fund_vault: async (s) => ({ r: await send(s, { fund_vault: {} }, [{ denom: cfg.denom, amount: String(VAULT) }]), summary: `vault +${VAULT}` }),
   auto_repay: async (s) => {
@@ -516,8 +575,10 @@ const ACT = {
     await waitUntil(reader, secs(l.due_at) - Number(cfg.autorepay_window_secs) + MARGIN_S, "the auto-repay window");
     const now = (await chainTime(reader)).t;
     if (now > secs(l.due_at)) throw new Error("missed the auto-repay window (past the due time); resume would repay late");
-    const r = await send(s, { auto_repay: { loan_id: l.id } });
-    return { r, summary: `repaid from vault, on_time ${wasmAttr(r.events, "on_time")}` };
+    // the keeper agent, scoped to this loan: the borrower's late loan is in its window too,
+    // and by due order the vault would pay that one first (DEMO.md, "Keeper scope")
+    const r = await keeperPass(s, l.id, "auto_repay");
+    return { r, summary: `keeper agent: repaid from vault, on_time ${agentAttr(r.events, "on_time")}` };
   },
   borrow_default: async (s) => {
     const r = await send(s, { borrow: { amount: String(A.def) } });
@@ -539,7 +600,7 @@ const ACT = {
     const l = await loan(st.loans.def);
     await waitUntil(reader, secs(l.due_at) + Number(cfg.grace_secs) + MARGIN_S, "the end of the grace period");
     const before = await q({ pool: {} });
-    const r = await send(s, { mark_default: { loan_id: l.id } });
+    const r = await keeperPass(s, l.id, "mark_default");
     const after = await q({ pool: {} });
     const fl = wasmAttr(r.events, "first_loss_absorbed");
     const sl = wasmAttr(r.events, "senior_absorbed");

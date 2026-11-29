@@ -2,7 +2,7 @@
 // each transaction's memo, so the app can rebuild the recorded run straight
 // from the chain. Keep these ids in sync with STEPS in demo/run.mjs.
 
-export type Actor = "lender" | "borrower" | "agent" | "keeper" | "second";
+export type Actor = "lender" | "borrower" | "agent" | "keeper" | "underwriter" | "second";
 
 export interface StepDef {
   id: string;
@@ -21,12 +21,13 @@ export const STEPS: StepDef[] = [
   { id: "repay_on_time", actor: "borrower", title: "Repays on time and moves up a tier", why: "The loan was held long enough and used enough of the limit, so the tier went up." },
   { id: "borrow_late", actor: "borrower", title: "Borrows again (this one will be late)", why: "Shows what lateness costs." },
   { id: "open_agent_line", actor: "borrower", title: "Gives an AI agent a capped credit line", why: "The agent can borrow, but only up to the cap, and the debt stays on the human's ME ID." },
-  { id: "agent_borrow", actor: "agent", title: "The agent borrows on its line", why: "The money goes to the agent; the obligation stays with the person who vouched for it." },
+  { id: "agent_borrow", actor: "agent", title: "The agent borrows through the Rillo MCP server", why: "The money goes to the agent; the obligation stays with the person who vouched for it." },
+  { id: "underwriter_lower", actor: "underwriter", title: "The underwriting agent lowers the cap", why: "Three loans in one term trip a hard rule. The agent can only lower a cap, and it writes its reason on chain." },
   { id: "fund_vault", actor: "borrower", title: "Borrower tops up the repayment vault", why: "Prefunding lets a keeper repay on time automatically." },
-  { id: "auto_repay", actor: "keeper", title: "Keeper repays the agent's loan from the vault", why: "Automatic repayment is only allowed in the window just before the due time." },
+  { id: "auto_repay", actor: "keeper", title: "The keeper repays the agent's loan from the vault", why: "Automatic repayment is only allowed in the window just before the due time." },
   { id: "borrow_default", actor: "borrower", title: "Borrows a loan that won't be repaid", why: "Sets up the default." },
   { id: "repay_late", actor: "borrower", title: "Repays the late loan inside the grace period", why: "Late, but not a default: the tier drops by one and the score takes a mark." },
-  { id: "mark_default", actor: "keeper", title: "Keeper marks the unpaid loan as defaulted", why: "First-loss absorbs the loss, senior is untouched, and the ME ID is frozen." },
+  { id: "mark_default", actor: "keeper", title: "The keeper marks the unpaid loan as defaulted", why: "First-loss absorbs the loss, senior is untouched, and the ME ID is frozen." },
   { id: "refused_frozen", actor: "borrower", title: "The frozen ME ID asks for more credit", why: "The contract refuses it: the freeze follows the person, not the wallet.", refused: true },
   { id: "refused_second_wallet", actor: "second", title: "A second wallet with the same ME ID tries", why: "Refused too: a new wallet doesn't escape a default.", refused: true },
   { id: "recover", actor: "borrower", title: "Borrower repays the defaulted debt", why: "First-loss is refilled and the ME ID unfreezes. The default stays on the record." },
@@ -40,6 +41,7 @@ export const ACTOR_LABEL: Record<Actor, string> = {
   borrower: "Borrower",
   agent: "Agent",
   keeper: "Keeper",
+  underwriter: "Underwriter",
   second: "Second wallet",
 };
 
