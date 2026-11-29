@@ -217,3 +217,13 @@ test("underwriter --check mode reads only: no key, no sends", async (t) => {
   assert.match(out[0].reason, /3 loans opened in 10 minutes/);
   assert.equal(chain.broadcasts, n);
 });
+
+test("the underwriter refuses a key that is also the contract's admin", async (t) => {
+  const f = await fixture();
+  t.after(() => f.close());
+  f.chain.cfg.admin = ADDR.underwriter;
+  await assert.rejects(
+    underwrite({ lcd: f.lcd, contract: f.chain.contract, me: ADDR.underwriter, sender: f.chain.sender(ADDR.underwriter), mode: "live", log: f.log }),
+    /also its admin/,
+  );
+});

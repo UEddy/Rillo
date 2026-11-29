@@ -1,0 +1,255 @@
+# Rillo's agents
+
+Three programs work on the Rillo contract. Only one of them uses AI, and even that one
+uses it for words, never for decisions.
+
+| Agent | What it does | AI? |
+|---|---|---|
+| **Underwriter** (`underwriter/`) | Reads every borrower's record and loans, and lowers a cap when hard rules say so | **Partly.** Fixed rules decide. A language model, if one is configured, only writes the one-line reason, and a validator checks it |
+| **Keeper** (`keeper/`) | Repays loans from their owners' vaults in the auto-repay window, and marks loans past their grace period as defaulted | **No.** Fixed rules that mirror the contract's own conditions |
+| **MCP server** (`mcp/`) | Gives any AI agent its Rillo credit line as four tools | **No.** It is the bridge an AI uses; the AI is whatever client calls it (Claude, for example) |
+
+All three run on ME testnet (`mechain_400-1`) only. They refuse any other chain at
+startup.
+
+## Set up
+
+On your computer (Node 22 or newer), from the repository root:
+
+```bash
+cd agents
+npm ci
+npm test
+```
+
+`npm test` runs every rule, the reason validator, redaction, and a full simulated run of
+all three agents against a mock LCD. No network or key is needed.
+
+## Keys
+
+Each agent has its own key, and each holds testnet MEC only (for fees, plus the agent's
+own repayments). Never reuse a wallet you use for anything else, and never an ME Pass
+phrase.
+
+| Agent | Interactive (a terminal) | Unattended (Actions, an MCP client) | Startup check |
+|---|---|---|---|
+| Underwriter | hidden prompt | `RILLO_UNDERWRITER_MNEMONIC` | must equal the contract's `underwriter` and must not also be its admin, or it refuses to run |
+| Keeper | hidden prompt | `RILLO_KEEPER_MNEMONIC` | must not be the contract's underwriter or admin |
+| MCP server | none: stdin carries the protocol | `RILLO_AGENT_MNEMONIC` | must not be the line's owner, nor hold the owner's ME ID |
+
+The rules (`lib/keys.mjs`, `lib/redact.mjs`):
+- **Where keys come from.** Never from argv or from a file in the repository.
+- **Generic variables refused.** If `MNEMONIC`, `SEED`, `SEED_PHRASE` or `PRIVATE_KEY` is
+  set, the agent stops.
+- **Read once.** The role's variable is read once and deleted from the process
+  environment.
+- **Redaction.** Every log line passes through the redactor first. It hides the loaded
+  phrase in any spacing, anything shaped like a 12 to 24-word seed phrase, and anything
+  shaped like a 64-hex private key. Addresses and transaction hashes stay readable.
+- **Bad keys.** A malformed phrase is reported as "not a valid seed phrase", never echoed
+  back.
+
+`test/safety.test.mjs` tests each of these.
+
+## The underwriter
+
+On your computer:
+
+```bash
+node underwriter/run.mjs --check --contract me1...    # read-only, live testnet: what it would do; no key
+node underwriter/run.mjs --dry-run --contract me1...  # with the key: decisions and reasons, sends nothing
+node underwriter/run.mjs --contract me1...            # the same, then each SetCap (simulated first)
+```
+
+It finds every ME ID that has borrowed through `Loans`; the contract has no query that
+lists every record. For each ME ID it reads `Credit`, `LoansByDid` and `AgentLinesByDid`,
+plus the last `set_cap` for that ME ID from the chain's transaction search.
+
+**The rules** (`underwriter/rules.mjs`, one test each in `test/rules.test.mjs`). The
+windows equal one loan term: 14 days on the real settings, 600 s on the demo copy.
+
+| Rule | Fires when | Caps the limit at |
+|---|---|---|
+| Repeated late repayments | 2 or more of the last 5 repaid loans were late | 50% of the ladder limit |
+| Loan burst | 3 or more loans opened within one loan term | 50% |
+| Agent line strain | a live agent line is 80% or more used, and within one term at least two agent loans were opened, the latest larger than the one before | 75% |
+
+The lowest cap wins. Caps are rounded down to 0.01 of the display unit.
+
+**What it can't do, by construction:**
+- **It never raises a limit.** It proposes a cap only if it is strictly below the
+  borrower's current limit (a sweep test checks every tier).
+- **It clears only its own caps.** It clears a cap only if the last `set_cap` for that ME
+  ID was sent by this underwriter, and only after a full loan term with no rule firing.
+  It never clears a cap the admin set, or one whose setter it can't confirm.
+- **It leaves frozen ME IDs alone.** An unpaid default already holds a frozen limit at 0.
+
+The contract enforces its own ceiling on top: SetCap can't lift a limit above the ladder.
+
+**The reason** (`underwriter/reason.mjs`). It goes on chain with SetCap, 280 characters at
+most (the contract keeps 280). It is written in one of two ways:
+1. **A model, if configured** (agents/RESEARCH.md). It gets only plain facts such as
+   "agent line used: 0.045 of 0.05 MEC (90%)". It never gets the ME ID or an address.
+2. **A template** built from the same facts.
+
+The validator rejects any answer that:
+- contains a number, or a number word, not found in those facts;
+- runs past 280 characters, or onto a second line;
+- contains an address.
+
+A rejected answer gets one retry, then the template is used. The template passes the
+validator by construction (tested).
+
+Model settings (all optional):
+- `RILLO_MODEL_PROVIDER`: `gemini`, `groq` or `openrouter`;
+- `RILLO_MODEL`: the model id;
+- `RILLO_MODEL_API_KEY`: a secret, registered with the redactor;
+- `RILLO_MODEL_BASE_URL`: any other OpenAI-compatible endpoint;
+- `--no-model`: forces the template.
+
+## The keeper (not AI)
+
+On your computer:
+
+```bash
+node keeper/run.mjs --check --contract me1...    # read-only, live testnet; no key
+node keeper/run.mjs --dry-run --contract me1...  # with the key: plans and simulates, sends nothing
+node keeper/run.mjs --contract me1...            # one pass
+node keeper/run.mjs --contract me1... --loop 30  # a pass every 30 s, until stopped
+node keeper/run.mjs --contract me1... --loan 7   # act on loan 7 only
+```
+
+**Rules** (`keeper/plan.mjs`). They use the contract's exact conditions, tested at their
+boundaries:
+- **AutoRepay** an active loan once `now + autorepay_window >= due`, if its owner's vault
+  holds money. A vault's money goes to its ME ID's loans in due-date order.
+- **MarkDefault** an active loan once `now > due + grace`, but only if the vault is empty.
+  A loan past grace whose vault holds money is auto-repaid instead: the borrower's own
+  money settles it, late.
+
+**Never the same transaction twice; safe to run concurrently** (`keeper/journal.mjs`):
+- **Re-read before acting.** Each loan is read again just before acting; if it changed,
+  the action is skipped.
+- **Simulated first.** The contract refuses a repeat, so a repeat stops before broadcast.
+- **The journal.** Every send is recorded by action key and tx hash. A done key is never
+  re-sent. A pending key is looked up on chain before anything else happens.
+- **Concurrency.** A lock file keeps one keeper per machine (a crashed run's lock expires
+  after 10 minutes). In GitHub Actions, the workflow's `concurrency` group allows one run
+  at a time. Two keepers on different machines with different keys can't both succeed on
+  chain: the second fails the contract's own checks (`test/run.test.mjs` runs exactly
+  that).
+- **Fees.** Every fee is at least 10,000 umec, the chain's floor (`lib/chain.mjs`
+  `feeFor`, tested).
+
+## The MCP server
+
+It gives an AI agent its line as four tools.
+
+| Tool | Does |
+|---|---|
+| `rillo_line_status` | Shows the cap, what's outstanding, what's available now, the expiry, and whether the owner's ME ID is still verified (or frozen) |
+| `rillo_borrow` | `amount` in display units (`"0.05"`), optional `preview` |
+| `rillo_repay` | `loan_id`, `amount`, optional `preview`; repays from the agent's own balance, and only loans this agent took |
+| `rillo_loans` | Lists this agent's loans on the line: borrowed, owed, due, status |
+
+Safety, in the order a write meets it:
+1. **Its own key only.** It signs with the agent's key, never the owner's (checked at
+   startup).
+2. **Refused before the chain.** It refuses anything over what the line can lend right
+   now: the smallest of the line's room, the owner's available credit (the 1% fee
+   included), the pool's idle cash, and an optional per-session spend cap
+   (`RILLO_SESSION_CAP`, e.g. `"0.1"`). It also refuses whenever something blocks the
+   line: revoked, expired, owner frozen or no longer verified, too many active loans,
+   paused, or pool closed.
+3. **Simulated first.** Every write is simulated; one the contract would refuse is never
+   sent.
+4. **Plain results.** Every result says what happened in plain words: the amount, the
+   fee, the loan id, the due time, what's left, and the explorer link.
+
+It speaks MCP over stdio. stdout carries protocol messages only, and logs go to stderr,
+redacted.
+
+The read-only check, on your computer:
+
+```bash
+node mcp/server.mjs --check --contract me1... --agent me1...
+```
+
+### Use it from Claude Code
+
+On your computer, in the repository root, add this to `.mcp.json` (project scope):
+
+```json
+{
+  "mcpServers": {
+    "rillo": {
+      "command": "node",
+      "args": ["agents/mcp/server.mjs"],
+      "env": {
+        "RILLO_CONTRACT": "${RILLO_CONTRACT}",
+        "RILLO_AGENT_MNEMONIC": "${RILLO_AGENT_MNEMONIC}",
+        "RILLO_SESSION_CAP": "0.1"
+      }
+    }
+  }
+}
+```
+
+Then start Claude Code from a shell that has both variables set. Claude Code expands
+`${VAR}` in a stdio server's `env` (code.claude.com/docs/en/mcp), so the file holds no
+secret and can be committed.
+
+`claude mcp add` also works (`claude mcp add --transport stdio --env KEY=value rillo --
+node agents/mcp/server.mjs`), but `--env` stores the value as written. Don't pass the
+phrase that way.
+
+### Use it from Claude Desktop
+
+Edit `claude_desktop_config.json`:
+- macOS: `~/Library/Application Support/Claude/`
+- Windows: `%APPDATA%\Claude\`
+
+Then restart Desktop:
+
+```json
+{
+  "mcpServers": {
+    "rillo": {
+      "command": "node",
+      "args": ["/absolute/path/to/Rillo/agents/mcp/server.mjs"],
+      "env": {
+        "RILLO_CONTRACT": "me1...",
+        "RILLO_AGENT_MNEMONIC": "the agent's testnet phrase",
+        "RILLO_SESSION_CAP": "0.1"
+      }
+    }
+  }
+}
+```
+
+Desktop's documentation shows no `${VAR}` expansion, so the phrase sits in that file as
+plain text. Use only a dedicated testnet agent key with a small line, keep the file
+private to your user account, and keep the session cap set.
+
+## Hosting
+
+- **The recorded demo** runs the agents from `demo/run.mjs` at the right moments
+  (DEMO.md), so it needs no hosting.
+- **The real product's** schedule is `.github/workflows/agents.yml`: one keeper pass and
+  one underwriter pass an hour. It is off until the repository variable
+  `RILLO_AGENTS_ENABLED` is `true`. Costs and limits are in RESEARCH.md §2.
+
+## What isn't verified yet
+
+- **No live run yet.** None of the agents has sent a live transaction: the demo copy of
+  the contract isn't deployed. `--check` against the live testnet LCD covers:
+  - the chain id and block time;
+  - transaction search by contract event, which works there;
+  - the ME ID route.
+
+  Everything else is covered by the simulated run against the mock LCD.
+- **Exact chain error text.** The live CosmJS client's simulation errors are parsed for
+  the contract's own words (`cleanChainError`). The format is taken from wasmd's message
+  layout and tested on a sample; a live refusal may read slightly differently.
+- **Free model tiers:** see RESEARCH.md §1. Each one's card requirement must be checked at
+  signup.

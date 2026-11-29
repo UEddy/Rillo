@@ -453,6 +453,16 @@ separate admin key that can pause (pause blocks new loans only) and migrate.
   testnet LCD in the browser; the contract address is the one setting in `app/src/config.ts`
   (empty = labelled sample data). Hosting is Eddy's call: GitHub Pages needs a public repo on
   the free plan (`.github/workflows/app.yml` deploys only then).
+- `agents/`: the underwriting agent (hard rules decide; a model only words the reason, and a
+  validator rejects any number not in its input), the keeper (not AI: AutoRepay and
+  MarkDefault, journalled, simulated first) and the MCP server (stdio; `rillo_line_status`,
+  `rillo_borrow`, `rillo_repay`, `rillo_loans`; agent key only; refuses over-limit before the
+  chain). One key per agent, testnet only; secrets from a hidden prompt or a role variable,
+  redacted from every log. `npm test` runs a full simulated run against a mock LCD built on the
+  app's typed mock; `--check` reads the live testnet LCD. RESEARCH.md: free model tiers,
+  GitHub Actions, MCP SDK v2 (`@modelcontextprotocol/server` 2.4.0). `demo/run.mjs` runs the
+  agents for steps 7, 8, 10 and 13. `.github/workflows/agents.yml` is off until the repo
+  variable `RILLO_AGENTS_ENABLED` is true.
 - `contracts/rillo-credit`: the contract. `meid.rs` (ME queries), `pool.rs`
   (senior/first-loss accounting), `score.rs` (score and limits), `contract.rs`,
   `tests.rs` (lifecycle tests against a mock ME Hub).

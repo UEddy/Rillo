@@ -7,6 +7,7 @@ import { STEPS } from "../contract/run";
 
 /** The steps that change the borrower's standing carry the weight; the rest are one line. */
 const KEY: Record<string, "up" | "down"> = {
+  underwriter_lower: "down",
   repay_on_time: "up",
   repay_late: "down",
   mark_default: "down",
@@ -96,6 +97,11 @@ function Timeline({ entries }: { entries: RunEntry[] }) {
                 <span class={`small ${!e.ok ? "bad" : "muted"}`} style={{ display: "block", marginTop: 2 }}>
                   {e.detail}
                 </span>
+                {e.reason && (
+                  <span class="small reason" style={{ display: "block", marginTop: 6 }}>
+                    Its reason, on chain: <q>{e.reason}</q>
+                  </span>
+                )}
                 {key && e.step && (
                   <span class="small" style={{ display: "block", marginTop: 6 }}>
                     {e.step.why}

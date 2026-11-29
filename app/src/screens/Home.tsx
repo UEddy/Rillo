@@ -191,6 +191,41 @@ function Shift({ run, tall }: { run?: RunEntry[]; tall: boolean }) {
   );
 }
 
+/**
+ * The agents, shown working: the underwriting agent's latest reason, word for word
+ * from the chain, and the few lines that give Claude Code an agent's line through
+ * Rillo's MCP server (agents/README.md). The key stays in the shell: Claude Code
+ * expands ${VAR} in .mcp.json's env (code.claude.com/docs/en/mcp), so the file never holds it.
+ */
+function AgentProof({ run }: { run?: RunEntry[] }) {
+  const reason = run?.filter((e) => e.reason).pop();
+  const env = "${RILLO_AGENT_MNEMONIC}";
+  const contract = "${RILLO_CONTRACT}";
+  return (
+    <>
+      {reason && (
+        <div class="onchain">
+          <p class="label">Rillo's underwriting agent, on chain</p>
+          <blockquote>{reason.reason}</blockquote>
+          <a class="link" href={href({ name: "run" })}>
+            From the testnet run
+          </a>
+        </div>
+      )}
+      <div class="onchain">
+        <p class="label">Use your line from Claude Code: add this to .mcp.json. Both values come from your shell.</p>
+        <pre class="snippet" tabIndex={0} aria-label="Claude Code configuration for the Rillo MCP server">
+          <code>{`"rillo": {
+  "command": "node",
+  "args": ["agents/mcp/server.mjs"],
+  "env": { "RILLO_CONTRACT": "${contract}",
+           "RILLO_AGENT_MNEMONIC": "${env}" } }`}</code>
+        </pre>
+      </div>
+    </>
+  );
+}
+
 export function Home() {
   const run = useAsync(() => api().run(), []);
   const runData = run.state === "ok" ? run.data : run.state === "error" ? [] : undefined;
@@ -240,6 +275,7 @@ export function Home() {
               <div class="split-copy">
                 <h2 id="h-agents">Your AI agent gets a credit line, capped by you.</h2>
                 <p class="lead">The agent gets the money. The debt stays on your ME ID, and you can close the line at any time.</p>
+                <AgentProof run={runData} />
               </div>
               <div class="split-visual">
                 <AgentLine />

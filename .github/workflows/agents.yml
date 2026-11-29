@@ -1,0 +1,58 @@
+# Rillo's agents on a schedule: the keeper, then the underwriter, one pass each.
+#
+# Off until Eddy turns it on. Every job is skipped unless the repository variable
+# RILLO_AGENTS_ENABLED is "true", so nothing runs and no minutes are used before that.
+# Needs (Settings > Secrets and variables > Actions):
+#   variables: RILLO_AGENTS_ENABLED=true, RILLO_CONTRACT=me1...
+#   secrets:   RILLO_KEEPER_MNEMONIC, RILLO_UNDERWRITER_MNEMONIC (testnet keys, one per agent)
+#   optional:  RILLO_MODEL_API_KEY (secret), RILLO_MODEL_PROVIDER and RILLO_MODEL (variables)
+#
+# Cost (agents/RESEARCH.md): free on a public repository. On a private repository on
+# the Free plan, runs draw on the included compute; hourly is about 720 short runs a month.
+# GitHub's shortest schedule is every 5 minutes and scheduled runs can be delayed, so
+# the recorded demo (2-minute auto-repay window) runs its agents from demo/run.mjs instead.
+
+name: agents
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "17 * * * *"
+
+# one run at a time; a new one waits rather than overlapping (agents/keeper/journal.mjs)
+concurrency:
+  group: rillo-agents
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  pass:
+    if: vars.RILLO_AGENTS_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: agents
+    env:
+      RILLO_CONTRACT: ${{ vars.RILLO_CONTRACT }}
+      RILLO_STATE_DIR: ${{ runner.temp }}/rillo-state
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+      - run: npm ci --no-audit --no-fund
+      - run: npm test
+      - name: Keeper (not AI)
+        run: node keeper/run.mjs
+        env:
+          RILLO_KEEPER_MNEMONIC: ${{ secrets.RILLO_KEEPER_MNEMONIC }}
+      - name: Underwriter (rules decide; a model only words the reason)
+        run: node underwriter/run.mjs
+        env:
+          RILLO_UNDERWRITER_MNEMONIC: ${{ secrets.RILLO_UNDERWRITER_MNEMONIC }}
+          RILLO_MODEL_API_KEY: ${{ secrets.RILLO_MODEL_API_KEY }}
+          RILLO_MODEL_PROVIDER: ${{ vars.RILLO_MODEL_PROVIDER }}
+          RILLO_MODEL: ${{ vars.RILLO_MODEL }}

@@ -28,6 +28,12 @@ export async function underwrite({ lcd, contract, me, sender, model, mode, log, 
   if (me && cfg.underwriter !== me) {
     throw new Error(`this key is ${me}, but the contract's underwriter is ${cfg.underwriter}. Refusing to run: SetCap from any other key is refused on chain anyway.`);
   }
+  if (me && cfg.underwriter === cfg.admin) {
+    throw new Error(
+      `the contract's underwriter is also its admin (${cfg.admin}). Refusing to run: the underwriting agent needs its own key, without admin powers. ` +
+        "Set `underwriter` in the instantiate config before deploying, or have the admin send UpdateConfig { underwriter } with the agent's address.",
+    );
+  }
   const { t: now } = await lcd.now();
   // Loans is the only way to list who has borrowed (the contract has no query over all records)
   const dids = [...new Set((await rillo.allLoans()).map((l) => l.did))];

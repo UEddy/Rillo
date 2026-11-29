@@ -301,7 +301,7 @@ function printBudget(addrs, need, balances) {
     const have = balances[a] ?? 0n;
     const ok = have >= need[a];
     if (!ok) short = true;
-    line(`  ${a.padEnd(9)} ${addrs[a]}  have ${String(have).padStart(12)}  need ${String(need[a]).padStart(11)} (${mec(need[a])})  ${ok ? "ok" : "SHORT " + (need[a] - have)}`);
+    line(`  ${a.padEnd(11)} ${addrs[a]}  have ${String(have).padStart(12)}  need ${String(need[a]).padStart(11)} (${mec(need[a])})  ${ok ? "ok" : "SHORT " + (need[a] - have)}`);
   }
   const total = Object.values(need).reduce((x, y) => x + y, 0n);
   line(`  total needed ${total} umec = ${mec(total)}; one faucet claim is 2 MEC (${FAUCET}, one claim per address per day)`);
