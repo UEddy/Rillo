@@ -443,8 +443,10 @@ separate admin key that can pause (pause blocks new loans only) and migrate.
   settings, hidden key prompt, fee floor), `instantiate.demo.json` and
   `instantiate.testnet.json`.
 - `demo/run.mjs`: the testnet lifecycle runner; run records go to `demo/runs/`.
-- `app/`: the public web app (Vite, Preact, TypeScript; BRAND.md for the brand, DESIGN.md for the
-  research, README.md for checks). Screens have real URLs (`?v=pool`, `?v=score&a=me1…`). The landing
+- `app/`: the public web app (Vite, Preact, TypeScript; BRAND.md for the brand, Eddy's four design
+  principles and the four motifs, DESIGN.md for the research, README.md for checks). Every
+  illustration is built from `src/components/motifs.tsx` (step, person, ring, light). The landing
+  page tells a story: Before (dark), the Shift (the ME ID arrives), After (light). Screens have real URLs (`?v=pool`, `?v=score&a=me1…`). The landing
   page states the product's real terms from `app/src/contract/terms.ts` (USDT 5/20/50/150, 1%, 14-day
   term, 7 days' grace, 7-day hold and cooldown, from the contract's defaults); the demo's shortened
   terms appear only on the run page and in the FAQ. It reads the

@@ -3,6 +3,7 @@ import type { Config, PoolResponse } from "../contract/types";
 import { mecNumber, pct } from "../lib/format";
 import { href } from "../lib/hooks";
 import { Skeleton } from "./ui";
+import { LossSteps } from "./LossSteps";
 
 /** The contract's apply_loss (pool.rs): first-loss absorbs first, senior only once it is empty. */
 export function absorb(firstLoss: bigint, senior: bigint, loss: bigint) {
@@ -60,25 +61,12 @@ export function DefaultMoment({ pool, cfg, error, slider = false }: { pool: Pool
     const loss = (max * BigInt(Math.round(p * 1000))) / 1000n;
     const r = absorb(first, senior, loss);
     const frac = (part: bigint, whole: bigint) => (whole > 0n ? Number((part * 10000n) / whole) / 10000 : 0);
-    const share = (x: bigint) => Math.max(0.3, frac(x, total));
     body = (
-      <div
-        class="vat"
-        role="img"
-        aria-label={`Senior layer ${mecNumber(senior)} MEC above first-loss layer ${mecNumber(first)} MEC. A default is taken from first-loss first.`}
-        style={{ "--sr": `${share(senior)}fr`, "--fr": `${share(first)}fr` } as never}
-      >
-        <div class="layer senior" style={{ "--sloss": frac(r.seniorPays, senior) } as never}>
-          <span class="drain" aria-hidden="true" />
-          <span>Senior</span>
-          <span class="num">{mecNumber(senior)} MEC</span>
-        </div>
-        <div class="layer first" style={{ "--loss": frac(r.firstLossPays, first) } as never}>
-          <span class="drain" aria-hidden="true" />
-          <span>First-loss</span>
-          <span class="num">{mecNumber(first)} MEC</span>
-        </div>
-      </div>
+      <LossSteps
+        fl={frac(r.firstLossPays, first)}
+        sl={frac(r.seniorPays, senior)}
+        label={`The pool as two steps: senior ${mecNumber(senior)} MEC above, first-loss ${mecNumber(first)} MEC below. A default of ${mecNumber(loss, 2)} MEC: first-loss pays ${mecNumber(r.firstLossPays, 2)}, senior pays ${mecNumber(r.seniorPays, 2)}.`}
+      />
     );
     line = (
       <>

@@ -120,6 +120,8 @@ export function Staircase({ limits, tier, frozen = false, locks, build = false, 
       {!frozen && (
         <g class="person-at" style={{ transform: `translate(${hx}px, ${hy - 12}px)` }}>
           <circle class="person" cx="0" cy="0" r="9" />
+          {/* the ME ID: the ring that stays with the person */}
+          <circle class="m-ring" cx="0" cy="0" r="14.5" />
         </g>
       )}
     </svg>

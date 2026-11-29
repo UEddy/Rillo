@@ -5,6 +5,11 @@
 > [BRAND.md](BRAND.md). This file keeps the research that still holds: the comparables study,
 > the users, the screens and the principles. Its palette and type sections describe the old
 > version.
+>
+> **Not a source of inspiration (Eddy, round 4).** Section 1 studies other credit and wallet
+> products for what a first-time user needs: numbers, risk and the first path. Under Eddy's
+> standing principles (BRAND.md, "Principles") they are not a creative reference. Rillo's look
+> and motion come from outside the industry, and it isn't benchmarked against these sites.
 
 The public product page that judges and users try first. It reads the live contract on ME
 Hub testnet from the visitor's browser, with no signup, and lets ME ID holders act with a
