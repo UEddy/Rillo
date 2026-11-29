@@ -24,6 +24,11 @@ export const FAUCET = "https://www.mec.me/en-US/faucet";
 export const WALLET_STORE =
   "https://chromewebstore.google.com/detail/meta-earth-wallet/baokghoddjopfpobfonciijjedpfbnfc";
 
+/** ME Network's site, for the footer credit (resolves to /en-US, checked 2026-11-29). */
+export const ME_SITE = "https://www.mec.me/en-US";
+/** Rillo's source. Eddy's own repository (not an ME URL); private until he makes it public. */
+export const REPO = "https://github.com/UEddy/Rillo";
+
 export const DENOM = "umec";
 export const DECIMALS = 8;
 export const SYMBOL = "MEC";

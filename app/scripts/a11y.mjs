@@ -5,8 +5,8 @@ const require = createRequire(import.meta.url);
 const { chromium } = require("playwright");
 const axe = readFileSync(require.resolve("axe-core/axe.min.js"), "utf8");
 const base = process.argv[2] ?? "http://localhost:4173/";
-const ROUTES = ["#/", "#/score", "#/score/me1pyf505zafcp6qyg9tdn5xyxyhqgsjxzpft6nlz", "#/score/me1gnzcuyxv8cpnarcdkyl5s723lm6gjaxe8vkq6f",
-  "#/score/me1v5mmlkcwth6fwmrdcm6fggtm788u7r302568c8", "#/pool", "#/run", "#/borrow", "#/lend", "#/start"];
+const ROUTES = ["", "?v=score", "?v=score&a=me1pyf505zafcp6qyg9tdn5xyxyhqgsjxzpft6nlz", "?v=score&a=me1gnzcuyxv8cpnarcdkyl5s723lm6gjaxe8vkq6f",
+  "?v=score&a=me1v5mmlkcwth6fwmrdcm6fggtm788u7r302568c8", "?v=pool", "?v=run", "?v=borrow", "?v=lend", "?v=start", "?v=faq"];
 const b = await chromium.launch();
 let total = 0;
 for (const scheme of ["light", "dark"]) {

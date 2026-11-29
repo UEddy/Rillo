@@ -1,93 +1,72 @@
 import { useEffect, useRef, useState } from "preact/hooks";
-import type { ComponentType } from "preact";
+import type { ComponentChildren } from "preact";
+import BorrowBody from "./screens/Borrow";
+import LendBody from "./screens/Lend";
 import { api } from "./contract/api";
 import { useRoute, href, useAsync, useNow, type Route } from "./lib/hooks";
 import { relative } from "./lib/format";
-import { Mark, IScore, IPool, IRun, IBorrow, ILend } from "./components/icons";
+import { ME_SITE, REPO } from "./config";
+import { Lockup } from "./components/brand";
+import { Addr } from "./components/ui";
 import { Home } from "./screens/Home";
 import { Score } from "./screens/Score";
 import { Pool } from "./screens/Pool";
 import { Run } from "./screens/Run";
 import { Start } from "./screens/Start";
-import { Loading, MockTag } from "./components/ui";
+import { Faq } from "./screens/Faq";
 
-// Wallet screens load on demand, so first paint carries no signing code.
-function lazyScreen(load: () => Promise<{ default: ComponentType }>, title: string, lede: string) {
-  let Comp: ComponentType | null = null;
-  return function Lazy() {
-    const head = (
-      <section class="section">
-        <h1>
-          {title}
-          {api().mock && <MockTag />}
-        </h1>
-        <p class="lede">{lede}</p>
-      </section>
-    );
-    const [, force] = useState(0);
-    const [err, setErr] = useState<string>("");
-    useEffect(() => {
-      if (!Comp)
-        load().then(
-          (m) => {
-            Comp = m.default;
-            force((x) => x + 1);
-          },
-          () => setErr("This part of Rillo didn't load. Check your connection and reload the page."),
-        );
-    }, []);
-    return (
-      <>
-        {head}
-        {err ? (
-          <p class="bad section">{err}</p>
-        ) : Comp ? (
-          <Comp />
-        ) : (
-          <section class="section">
-            <Loading what="the wallet screen" />
-          </section>
-        )}
-      </>
-    );
-  };
+// Borrow and Lend ship in the main bundle (about 10 KB gzip): loading them on
+// demand cost a whole round trip before the account showed. The transaction
+// encoding they use (wallet/tx.ts, 17 KB) still loads only when it's needed.
+function Screen({ title, lede, children }: { title: string; lede: string; children: ComponentChildren }) {
+  return (
+    <div class="page">
+      <div class="wrap">
+        <h1>{title}</h1>
+        <p class="lead" style={{ marginTop: 12 }}>
+          {lede}
+        </p>
+        <div style={{ marginTop: 40 }}>{children}</div>
+      </div>
+    </div>
+  );
 }
-const Borrow = lazyScreen(() => import("./screens/Borrow"), "Borrow", "Borrow against your ME ID, repay, and manage what your AI agents can borrow for you.");
-const Lend = lazyScreen(
-  () => import("./screens/Lend"),
-  "Lend",
-  "Put MEC into the senior or the first-loss layer and earn from every loan's fee. No ME ID needed to lend.",
-);
 
-const NAV: { r: Route; label: string; Icon: (p: { title?: string }) => preact.JSX.Element }[] = [
-  { r: { name: "score" }, label: "Score", Icon: IScore },
-  { r: { name: "pool" }, label: "Pool", Icon: IPool },
-  { r: { name: "run" }, label: "Run", Icon: IRun },
-  { r: { name: "borrow" }, label: "Borrow", Icon: IBorrow },
-  { r: { name: "lend" }, label: "Lend", Icon: ILend },
+const NAV: { r: Route; label: string }[] = [
+  { r: { name: "pool" }, label: "Pool" },
+  { r: { name: "run" }, label: "Run" },
+  { r: { name: "borrow" }, label: "Borrow" },
+  { r: { name: "lend" }, label: "Lend" },
+  { r: { name: "faq" }, label: "FAQ" },
 ];
 
-const SAMPLE_MADE = new Date();
+const TITLES: Record<Route["name"], string> = {
+  home: "Rillo: credit for verified people on ME Network",
+  score: "Credit score · Rillo",
+  pool: "Pool · Rillo",
+  run: "Recorded run · Rillo",
+  borrow: "Borrow · Rillo",
+  lend: "Lend · Rillo",
+  start: "Get a testnet ME ID · Rillo",
+  faq: "Questions · Rillo",
+};
 
-/** Where the numbers come from, in the same place in both modes. */
+/** Where the numbers come from: sample data, or the live chain with its latest block. */
 function Status() {
   const a = api();
   const b = useAsync(() => (a.mock ? Promise.resolve(null) : a.block()), []);
   const now = useNow(15000);
   if (a.mock)
     return (
-      <p class="status">
-        <b class="sample">SAMPLE DATA</b>
-        <br />
-        made {SAMPLE_MADE.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}, not from the chain
-      </p>
+      <span class="status sample" title="The contract isn't deployed yet. Nothing here is on chain and nothing can be signed.">
+        Sample data
+      </span>
     );
   return (
-    <p class="status">
-      <b class="live">LIVE · TESTNET</b>
-      <br />
-      {b.state === "ok" && b.data ? `block ${b.data.height.toLocaleString("en-US")} · ${relative(b.data.timeMs, now)}` : b.state === "loading" ? "connecting…" : "node not answering"}
-    </p>
+    <span class="status live">
+      <span class="dot" aria-hidden="true" />
+      {b.state === "ok" && b.data ? `Testnet · block ${b.data.height.toLocaleString("en-US")} · ${relative(b.data.timeMs, now)}` : b.state === "loading" ? "Testnet" : "Testnet node not answering"}
+    </span>
   );
 }
 
@@ -95,74 +74,148 @@ export function App() {
   const route = useRoute();
   const a = api();
   const mainRef = useRef<HTMLElement>(null);
+  const lineRef = useRef<HTMLSpanElement>(null);
+  const [menu, setMenu] = useState(false);
 
-  // On navigation (not on first load), move focus to the new page's heading for
-  // keyboard and screen-reader users. First load keeps the browser's natural
-  // order, so the first Tab reaches "Skip to content".
-  const firstRoute = useRef(true);
+  // On navigation (not first load): focus the new heading, run the yellow line once.
+  const first = useRef(true);
   useEffect(() => {
-    if (firstRoute.current) {
-      firstRoute.current = false;
-    } else {
-      const h = mainRef.current?.querySelector("h1");
-      if (h) {
-        h.setAttribute("tabindex", "-1");
-        (h as HTMLElement).focus({ preventScroll: true });
-      }
+    document.title = TITLES[route.name];
+    setMenu(false);
+    if (first.current) {
+      first.current = false;
+      return;
     }
-    const titles: Record<string, string> = {
-      home: "Rillo · credit that belongs to you",
-      score: "Credit score · Rillo",
-      pool: "The pool · Rillo",
-      run: "The recorded run · Rillo",
-      borrow: "Borrow · Rillo",
-      lend: "Lend · Rillo",
-      start: "Get a testnet ME ID · Rillo",
-    };
-    document.title = titles[route.name];
+    const h = mainRef.current?.querySelector("h1");
+    if (h) {
+      h.setAttribute("tabindex", "-1");
+      (h as HTMLElement).focus({ preventScroll: true });
+    }
+    const l = lineRef.current;
+    if (l) {
+      l.classList.remove("go");
+      void l.offsetWidth;
+      l.classList.add("go");
+    }
   }, [route]);
 
-  const active = (r: Route) => r.name === route.name;
+  useEffect(() => {
+    if (!menu) return;
+    const esc = (e: KeyboardEvent) => e.key === "Escape" && setMenu(false);
+    window.addEventListener("keydown", esc);
+    return () => window.removeEventListener("keydown", esc);
+  }, [menu]);
+
+  const cur = (r: Route) => (r.name === route.name ? "page" : undefined);
   return (
     <>
-      <a class="skip" href="#main" onClick={(e) => (e.preventDefault(), mainRef.current?.focus())}>
-        Skip to content
-      </a>
-      {a.mock && (
-        <aside class="mockbar" aria-label="About this data">
-          <b>Sample data.</b> The contract isn't deployed yet, so nothing here is on chain and nothing can be signed.
-        </aside>
-      )}
-      <div class="topwrap">
-        <header class="top">
-          <a class="brand" href={href({ name: "home" })} aria-label="Rillo, home">
-            <Mark />
-            Rillo
+      <header class="nav">
+        <div class="wrap">
+          <a class="skip" href="#main" onClick={(e) => (e.preventDefault(), mainRef.current?.focus())}>
+            Skip to content
           </a>
-          <nav class="nav" aria-label="Main">
-            {NAV.map(({ r, label, Icon }) => (
-              <a href={href(r)} aria-current={active(r) ? "page" : undefined}>
-                <Icon />
-                <span>{label}</span>
+          <a class="brand" href={href({ name: "home" })} aria-label="Rillo home">
+            <Lockup title="Rillo" />
+          </a>
+          <nav class="navlinks" aria-label="Main">
+            {NAV.map(({ r, label }) => (
+              <a class="navlink" href={href(r)} aria-current={cur(r)}>
+                {label}
               </a>
             ))}
           </nav>
           <Status />
-        </header>
-      </div>
+          <a class="btn primary" href={href({ name: "score" })}>
+            Check a score
+          </a>
+          <button class="menubtn" aria-expanded={menu} aria-controls="sheet" aria-label={menu ? "Close menu" : "Open menu"} onClick={() => setMenu(!menu)}>
+            <svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+              {menu ? <path d="M5 5l10 10M15 5L5 15" /> : <path d="M3 6h14M3 14h14" />}
+            </svg>
+          </button>
+        </div>
+        <span class="routeline" ref={lineRef} aria-hidden="true" />
+      </header>
+      {menu && (
+        <nav id="sheet" class="sheet" aria-label="Menu" onClick={() => setMenu(false)}>
+          {[{ r: { name: "home" } as Route, label: "Home" }, ...NAV].map(({ r, label }) => (
+            <a href={href(r)} aria-current={cur(r)}>
+              {label}
+            </a>
+          ))}
+          <a class="btn primary" href={href({ name: "score" })}>
+            Check a score
+          </a>
+        </nav>
+      )}
       <main id="main" ref={mainRef} tabIndex={-1}>
         {route.name === "home" && <Home />}
         {route.name === "score" && <Score address={route.address} />}
         {route.name === "pool" && <Pool />}
         {route.name === "run" && <Run />}
-        {route.name === "borrow" && <Borrow />}
-        {route.name === "lend" && <Lend />}
+        {route.name === "borrow" && (
+          <Screen title="Borrow" lede="Against your ME ID. 1% per loan.">
+            <BorrowBody />
+          </Screen>
+        )}
+        {route.name === "lend" && (
+          <Screen title="Lend" lede="Earn from every loan's fee. No ME ID needed.">
+            <LendBody />
+          </Screen>
+        )}
         {route.name === "start" && <Start />}
+        {route.name === "faq" && <Faq />}
       </main>
-      <footer class="small muted" style={{ maxWidth: "var(--measure)", margin: "0 auto", padding: "0 var(--gutter) 120px" }}>
-        <p>
-          Rillo is unaudited and runs on ME Hub testnet. Test MEC has no value. Rillo never asks for your recovery phrase.
-        </p>
+      <footer class={`closing ${route.name === "home" ? "full" : ""}`}>
+        <div class="wrap">
+          {route.name === "home" && (
+            <div class="close">
+              <h2>Any ME address. Its score in one step.</h2>
+              <a class="btn primary" href={href({ name: "score" })}>
+                Check a score
+              </a>
+            </div>
+          )}
+          <div class="foot">
+          <div class="dir">
+            <div>
+              <a class="brand" href={href({ name: "home" })} aria-label="Rillo home">
+                <Lockup title="Rillo" />
+              </a>
+              <p class="small muted" style={{ marginTop: 12, maxWidth: "26em" }}>
+                Credit for verified people and their AI agents, on ME Network.
+              </p>
+            </div>
+            <div>
+              <p class="label" id="f-rillo">Rillo</p>
+              <ul class="navlist" aria-labelledby="f-rillo">
+                {NAV.map(({ r, label }) => (
+                  <li>
+                    <a href={href(r)}>{label}</a>
+                  </li>
+                ))}
+              </ul>
+            </div>
+            <div>
+              <p class="label" id="f-contract">Contract</p>
+              {!a.mock && a.contract ? <Addr value={a.contract} /> : <p class="small muted">Not deployed yet</p>}
+              <ul style={{ marginTop: 8 }} aria-labelledby="f-contract">
+                <li>
+                  <a href={REPO} target="_blank" rel="noopener">
+                    Source on GitHub
+                  </a>
+                </li>
+                <li>
+                  <a href={ME_SITE} target="_blank" rel="noopener">
+                    Built on ME Network
+                  </a>
+                </li>
+              </ul>
+            </div>
+          </div>
+          <p class="legal">Unaudited. Testnet only: test MEC has no value. Rillo never asks for your recovery phrase.</p>
+          </div>
+        </div>
       </footer>
     </>
   );

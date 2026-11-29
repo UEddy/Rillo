@@ -443,7 +443,8 @@ separate admin key that can pause (pause blocks new loans only) and migrate.
   settings, hidden key prompt, fee floor), `instantiate.demo.json` and
   `instantiate.testnet.json`.
 - `demo/run.mjs`: the testnet lifecycle runner; run records go to `demo/runs/`.
-- `app/`: the public web app (Vite, Preact, TypeScript; DESIGN.md, README.md). It reads the
+- `app/`: the public web app (Vite, Preact, TypeScript; BRAND.md for the brand, DESIGN.md for the
+  research, README.md for checks). Screens have real URLs (`?v=pool`, `?v=score&a=me1…`). It reads the
   testnet LCD in the browser; the contract address is the one setting in `app/src/config.ts`
   (empty = labelled sample data). Hosting is Eddy's call: GitHub Pages needs a public repo on
   the free plan (`.github/workflows/app.yml` deploys only then).

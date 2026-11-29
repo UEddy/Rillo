@@ -22,10 +22,10 @@ interface Account {
 
 async function loadAccount(address: string): Promise<Account> {
   const a = api();
-  const [me, cfg, balance] = await Promise.all([a.meId(address), a.config(), a.balance(address)]);
+  // credit_by_address resolves the ME ID itself, so it joins the first round
+  const [me, cfg, balance, credit] = await Promise.all([a.meId(address), a.config(), a.balance(address), a.creditByAddress(address).catch(() => undefined)]);
   if (!me) return { me, cfg, loans: [], vault: "0", lines: [], balance };
-  const [credit, loans, vault, lines] = await Promise.all([
-    a.creditByAddress(address).catch(() => undefined),
+  const [loans, vault, lines] = await Promise.all([
     a.loansByDid(me.did),
     a.vault(me.did).catch(() => "0"),
     a.agentLinesByDid(me.did).catch(() => []),
@@ -40,7 +40,7 @@ export default function Borrow() {
   const w = useWallet("borrower");
   const address = w.signer?.address ?? w.sampleAddress;
   // the heading is drawn by app.tsx so it paints before this chunk loads
-  return <section class="section">{address ? <Signed w={w} address={address} /> : <Connect w={w} needsMeId />}</section>;
+  return <section>{address ? <Signed w={w} address={address} /> : <Connect w={w} needsMeId />}</section>;
 }
 
 function Signed({ w, address }: { w: WalletState; address: string }) {
@@ -66,17 +66,15 @@ function Signed({ w, address }: { w: WalletState; address: string }) {
     <>
       <WhoBar w={w} extra={<span class="muted">{mecNumber(d.balance)} MEC in this address</span>} />
       {!d.me ? (
-        <Notice tone="warn" title="This address has no ME ID.">
+        <Notice tone="warn" title="No ME ID on this address.">
           <p>
-            Rillo lends only to verified people. <a href={href({ name: "start" })}>Get a free testnet ME ID</a> for this address, then come
-            back. Lending doesn't need one: <a href={href({ name: "lend" })}>go to Lend</a>.
+            <a href={href({ name: "start" })}>Get a free testnet ME ID</a>, then come back. Lending needs none: <a href={href({ name: "lend" })}>Lend</a>
           </p>
         </Notice>
       ) : d.me.level < d.cfg.min_kyc_level ? (
         <Notice tone="warn" title="This ME ID can't borrow yet.">
           <p>
-            It's at level {d.me.level}; borrowing needs level {d.cfg.min_kyc_level} (Advanced Verification). Apply for it on{" "}
-            <a href={href({ name: "start" })}>ME's faucet page</a>, in the Testnet ME ID tab.
+            Level {d.me.level}; borrowing needs {d.cfg.min_kyc_level}, Advanced. <a href={href({ name: "start" })}>Apply on ME's faucet page</a>
           </p>
         </Notice>
       ) : !d.me.active ? (
@@ -87,50 +85,43 @@ function Signed({ w, address }: { w: WalletState; address: string }) {
 
       {d.me && d.credit && (
         <>
-          <ul class="rows" style={{ marginTop: 12 }}>
-            <li>
-              <span class="k">Tier and limit</span>
-              <span class="v">
-                Tier {d.credit.record.tier} · {mecNumber(d.credit.limit)} MEC
-                <small>
-                  <a href={href({ name: "score", address })}>See the ladder</a>
-                </small>
-              </span>
-            </li>
-            <li>
-              <span class="k">You can borrow</span>
-              <span class={`v ${d.credit.frozen ? "bad" : ""}`}>{d.credit.frozen ? "Frozen" : `${mecNumber(d.credit.available)} MEC`}</span>
-            </li>
-            <li>
-              <span class="k">Owed now</span>
-              <span class={`v ${active.length && tsToMs(active[0].due_at) < Date.now() ? "bad" : ""}`}>
-                {mecNumber(d.credit.record.outstanding)} MEC
-                {active.length > 0 && (
-                  <small>
-                    {tsToMs(active[0].due_at) < Date.now() ? "Was due" : "Due"} {when(tsToMs(active[0].due_at))}, {relative(tsToMs(active[0].due_at))}
-                  </small>
-                )}
-              </span>
-            </li>
-          </ul>
+          <div class="figs" style={{ "--n": 3, marginTop: 24 } as never}>
+            <div>
+              <span class="label">Limit, tier {d.credit.record.tier}</span>
+              <b>{mecNumber(d.credit.limit)}</b>
+            </div>
+            <div>
+              <span class="label">You can borrow</span>
+              <b class={d.credit.frozen ? "bad" : ""}>{d.credit.frozen ? "Frozen" : mecNumber(d.credit.available)}</b>
+            </div>
+            <div>
+              <span class="label">Owed</span>
+              <b class={active.length && tsToMs(active[0].due_at) < Date.now() ? "bad" : ""}>{mecNumber(d.credit.record.outstanding)}</b>
+              {active.length > 0 && (
+                <span class="small muted">
+                  {tsToMs(active[0].due_at) < Date.now() ? "was due" : "due"} {relative(tsToMs(active[0].due_at))}
+                </span>
+              )}
+            </div>
+          </div>
 
-          <div role="tablist" class="tabs" aria-label="What to do" style={{ marginTop: 16 }} onKeyDown={onTabKey}>
+          <div role="tablist" class="tabs" aria-label="What to do" style={{ marginTop: 40 }} onKeyDown={onTabKey}>
             {TABS.map((t) => (
               <button role="tab" aria-selected={t === tab} tabIndex={t === tab ? 0 : -1} aria-controls={`panel-${t}`} id={`tab-${t}`} onClick={() => setTab(t)}>
                 {t}
               </button>
             ))}
           </div>
-          <div role="tabpanel" id={`panel-${tab}`} aria-labelledby={`tab-${tab}`} style={{ paddingTop: 16 }}>
+          <div role="tabpanel" id={`panel-${tab}`} aria-labelledby={`tab-${tab}`} style={{ paddingTop: 24, maxWidth: 640 }}>
             {tab === "Borrow" && <BorrowPanel w={w} d={d} onDone={reload} />}
             {tab === "Repay" && <RepayPanel w={w} d={d} onDone={reload} />}
             {tab === "More" && (
               <>
-                <h3 class="label">Your vault</h3>
+                <h3>Repayment vault</h3>
                 <VaultPanel w={w} d={d} onDone={reload} />
-                <h3 class="label" style={{ marginTop: 32 }}>Agent lines</h3>
+                <h3 style={{ marginTop: 48 }}>Agent lines</h3>
                 <AgentsPanel w={w} d={d} onDone={reload} />
-                <h3 class="label" style={{ marginTop: 32 }}>Prove a commitment</h3>
+                <h3 style={{ marginTop: 48 }}>Commitment bonus</h3>
                 <CommitPanel w={w} d={d} address={address} onDone={reload} />
               </>
             )}
@@ -184,28 +175,47 @@ function BorrowPanel({ w, d, onDone }: { w: WalletState; d: Account; onDone: () 
     if (u === null || u <= 0n) return { invalid: "Enter an amount, like 0.1." };
     return { msg: { borrow: { amount: u.toString() } }, funds: [], memo: memo("borrow") };
   };
-  const words = (principal: bigint, f: bigint, dueMs: number) => (
-    <>
-      <P>
-        You get <strong>{mecNumber(principal)} MEC</strong> now.
-      </P>
-      <P>
-        You owe <strong>{mecNumber(principal + f)} MEC</strong> (a {cfg.fee_bps / 100}% fee of {mecNumber(f)} MEC) by{" "}
-        <strong>{when(dueMs)}</strong>, {relative(dueMs)}.
-      </P>
-      <P>
-        {d.credit!.record.tier >= cfg.limit_ladder.length - 1
-          ? "You're on the top tier, so this loan can't move you up."
-          : principal * 10_000n >= BigInt(d.credit!.limit) * BigInt(cfg.min_utilization_bps)
-            ? `Big enough to count toward moving up, if you repay on time and keep it at least ${duration(cfg.min_promotion_age_secs)}.`
-            : `Too small to move you up: a promotion needs a loan of at least ${mecNumber((BigInt(d.credit!.limit) * BigInt(cfg.min_utilization_bps)) / 10_000n)} MEC (${cfg.min_utilization_bps / 100}% of your limit). Repaying it on time still raises your score.`}
-      </P>
-      <P>
-        After that you have {duration(cfg.grace_secs)} of grace. Paying in the grace period counts as late and costs a tier. After it, the loan
-        can be marked defaulted, which freezes this ME ID.
-      </P>
-    </>
-  );
+  const words = (principal: bigint, f: bigint, dueMs: number) => {
+    const top = d.credit!.record.tier >= cfg.limit_ladder.length - 1;
+    const minQualify = (BigInt(d.credit!.limit) * BigInt(cfg.min_utilization_bps)) / 10_000n;
+    const counts = !top && principal * 10_000n >= BigInt(d.credit!.limit) * BigInt(cfg.min_utilization_bps);
+    return (
+      <>
+        <ul class="rows receipt">
+          <li>
+            <span class="k">You get now</span>
+            <span class="v">{mecNumber(principal)} MEC</span>
+          </li>
+          <li>
+            <span class="k">You owe</span>
+            <span class="v">
+              {mecNumber(principal + f)} MEC
+              <small>
+                by {when(dueMs)}, {relative(dueMs)} · fee {mecNumber(f)}
+              </small>
+            </span>
+          </li>
+          <li>
+            <span class="k">Your tier</span>
+            <span class="v">
+              <span class={`chip ${counts ? "on" : ""}`}>{top ? "Top tier" : counts ? "Counts toward moving up" : "Won't move you up"}</span>
+              <small>
+                {top
+                  ? "On-time repayment still raises the score"
+                  : counts
+                    ? `Keep it ${duration(cfg.min_promotion_age_secs)}, repay on time`
+                    : `Needs ${mecNumber(minQualify)} MEC or more`}
+              </small>
+            </span>
+          </li>
+        </ul>
+        <p class="small" style={{ marginTop: 12 }}>
+          Late within {duration(cfg.grace_secs)} of the due time costs a tier. After that the loan can be marked defaulted, which freezes this ME
+          ID.
+        </p>
+      </>
+    );
+  };
   return (
     <>
       <AmountField
@@ -332,8 +342,8 @@ function VaultPanel({ w, d, onDone }: { w: WalletState; d: Account; onDone: () =
   return (
     <>
       <p>
-        The vault holds MEC set aside for your repayments. A keeper can use it to repay your loans on time, in the{" "}
-        {duration(d.cfg.autorepay_window_secs)} before each is due. It can only go to your loans or back to you.
+        MEC set aside so a keeper repays your loans on time, in the last {duration(d.cfg.autorepay_window_secs)} before each is due. It can only
+        go to your loans or back to you.
       </p>
       <ul class="rows">
         <li>
@@ -341,12 +351,11 @@ function VaultPanel({ w, d, onDone }: { w: WalletState; d: Account; onDone: () =
           <span class="v">{mecNumber(bal)} MEC</span>
         </li>
       </ul>
-      <div class="chips" role="radiogroup" aria-label="Add or take out" style={{ marginTop: 8 }}>
+      <div class="segmented" role="group" aria-label="Add or take out" style={{ margin: "16px 0" }}>
         {(["fund", "withdraw"] as const).map((m) => (
-          <label style={{ display: "inline-flex", gap: 8, alignItems: "center", minHeight: 44 }}>
-            <input type="radio" name="vmode" checked={mode === m} onChange={() => setMode(m)} />
-            {m === "fund" ? "Add to the vault" : "Take out"}
-          </label>
+          <button type="button" aria-pressed={mode === m} onClick={() => setMode(m)}>
+            {m === "fund" ? "Add" : "Take out"}
+          </button>
         ))}
       </div>
       <AmountField id="vault-amt" label="How much" value={v} set={setV} max={mode === "withdraw" ? bal : undefined} />
@@ -387,8 +396,7 @@ function AgentsPanel({ w, d, onDone }: { w: WalletState; d: Account; onDone: () 
   return (
     <>
       <p>
-        Let an AI agent borrow for you, up to a cap. The money goes to the agent; the debt is yours, on your ME ID and your limit. You can lower
-        the cap or close the line any time.
+        An AI agent borrows for you, up to a cap. It gets the money; you owe it, on your limit. Close it any time.
       </p>
       {live.length > 0 && (
         <ul class="rows" aria-label="Your agent lines">
@@ -496,16 +504,16 @@ function CommitPanel({ w, d, address, onDone }: { w: WalletState; d: Account; ad
   return (
     <>
       <p>
-        Prove you have MEC locked in an ME fixed deposit of at least {mecNumber(min)} MEC that hasn't ended. It adds 30 to your score once and,
-        from tier 0, unlocks tier 1. Nothing moves: the contract only reads the deposit.
+        Show an ME fixed deposit of {mecNumber(min)} MEC or more, still locked: +30 score once, and tier 0 becomes tier 1. The contract only
+        reads it.
       </p>
       {deps.state === "loading" && <Loading what="your fixed deposits" />}
       {deps.state === "error" && <ReadError error={deps.error} retry={deps.reload} what="your fixed deposits" />}
       {deps.state === "ok" &&
         (deps.data.length === 0 ? (
           <p class="muted">
-            {api().mock ? "Sample data has no fixed deposits." : "This address has no active fixed deposit."} You can make one in the Meta Earth
-            Wallet, under staking, as a fixed-term deposit.
+            {api().mock ? "Sample data has no fixed deposits." : "No locked fixed deposit on this address."} Make one in the Meta Earth Wallet,
+            under staking.
           </p>
         ) : (
           <>

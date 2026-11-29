@@ -7,7 +7,7 @@ import { ICopy, IExternal } from "./icons";
 
 export function Notice(p: { tone?: "good" | "warn" | "bad"; title?: string; children: ComponentChildren; live?: boolean }) {
   return (
-    <div class={`notice ${p.tone ?? ""}`} role={p.live ? "status" : undefined} aria-live={p.live ? "polite" : undefined}>
+    <div class={`notice ${p.tone ? `is-${p.tone}` : ""}`} role={p.live ? "status" : undefined} aria-live={p.live ? "polite" : undefined}>
       {p.title && <strong>{p.title}</strong>}
       {p.children}
     </div>
@@ -23,7 +23,7 @@ export function ReadError({ error, retry, what }: { error: Error; retry?: () => 
       <p>{f.what}</p>
       {ours ? (
         <p>
-          <a class="hit" href="?mock=1#/">
+          <a class="link" href="?mock=1">
             Look around with sample data instead
           </a>
         </p>
