@@ -77,14 +77,24 @@ const loan = (p: Partial<Loan> & Pick<Loan, "id" | "did" | "principal" | "status
   ...p,
 });
 
+// One timeline for every sample: the recorded run starts at RUN0 (loans #1 to #4),
+// then the frozen sample borrows (#5, #6), then the run's borrower earns tier 1
+// back (#7) and has #8 open now. Seconds below are offsets from RUN0.
+const RUN0 = T0 - 3 * 3_600_000;
+const at = (s: number) => ns(RUN0 + s * 1000);
+const MEC = (m: number) => String(Math.round(m * 1e8));
 export const mockLoans: Record<string, Loan[]> = {
   [DID.borrower]: [
-    loan({ id: 7, did: DID.borrower, principal: "25000000", status: "active", opened_at: ns(T0 - 38_000), due_at: ns(T0 + 562_000), limit_at_open: "50000000" }),
-    loan({ id: 3, did: DID.borrower, principal: "10000000", status: "repaid", repaid: "10100000", opened_at: ns(T0 - 400_000), due_at: ns(T0 + 200_000), closed_at: ns(T0 - 320_000), limit_at_open: "20000000" }),
+    loan({ id: 8, did: DID.borrower, principal: MEC(0.25), status: "active", opened_at: ns(T0 - 38_000), due_at: ns(T0 + 562_000), limit_at_open: MEC(0.5) }),
+    loan({ id: 7, did: DID.borrower, principal: MEC(0.1), status: "repaid", repaid: MEC(0.101), opened_at: ns(T0 - 400_000), due_at: ns(T0 + 200_000), closed_at: ns(T0 - 20_000), limit_at_open: MEC(0.2) }),
+    loan({ id: 4, did: DID.borrower, principal: MEC(0.05), status: "recovered", repaid: MEC(0.0505), opened_at: at(588), due_at: at(1188), closed_at: at(1506), limit_at_open: MEC(0.5) }),
+    loan({ id: 3, did: DID.borrower, recipient: MOCK.agent, agent: MOCK.agent, principal: MEC(0.05), status: "repaid", repaid: MEC(0.0505), opened_at: at(96), due_at: at(696), closed_at: at(582), limit_at_open: MEC(0.5) }),
+    loan({ id: 2, did: DID.borrower, principal: MEC(0.05), status: "repaid", repaid: MEC(0.0505), opened_at: at(84), due_at: at(684), closed_at: at(690), limit_at_open: MEC(0.5) }),
+    loan({ id: 1, did: DID.borrower, principal: MEC(0.1), status: "repaid", repaid: MEC(0.101), opened_at: at(12), due_at: at(612), closed_at: at(78), limit_at_open: MEC(0.2) }),
   ],
   [DID.frozen]: [
-    loan({ id: 5, did: DID.frozen, owner: MOCK.frozen, recipient: MOCK.frozen, principal: "5000000", status: "defaulted", opened_at: ns(T0 - 1_500_000), due_at: ns(T0 - 900_000), limit_at_open: "20000000" }),
-    loan({ id: 2, did: DID.frozen, owner: MOCK.frozen, recipient: MOCK.frozen, principal: "10000000", status: "repaid", repaid: "10100000", opened_at: ns(T0 - 2_400_000), due_at: ns(T0 - 1_800_000), closed_at: ns(T0 - 2_300_000), limit_at_open: "20000000" }),
+    loan({ id: 6, did: DID.frozen, owner: MOCK.frozen, recipient: MOCK.frozen, principal: MEC(0.05), status: "defaulted", opened_at: at(1800), due_at: at(2400), limit_at_open: MEC(0.5) }),
+    loan({ id: 5, did: DID.frozen, owner: MOCK.frozen, recipient: MOCK.frozen, principal: MEC(0.1), status: "repaid", repaid: MEC(0.101), opened_at: at(1600), due_at: at(2200), closed_at: at(1700), limit_at_open: MEC(0.2) }),
   ],
   [DID.newcomer]: [],
 };
@@ -122,16 +132,19 @@ export const mockCredit: Record<string, CreditResponse> = {
   [MOCK.borrower]: {
     did: DID.borrower,
     record: record(DID.borrower, {
-      loans_taken: 2,
+      loans_taken: 6,
       active_loans: 1,
-      repaid_on_time: 1,
-      total_borrowed: "35000000",
-      total_repaid: "10100000",
-      outstanding: "25250000",
+      repaid_on_time: 3,
+      repaid_late: 1,
+      defaults: 1,
+      total_borrowed: MEC(0.6),
+      total_repaid: MEC(0.3535),
+      outstanding: MEC(0.2525),
       tier: 1,
+      first_seen: at(12),
       last_promoted_at: ns(T0 - 20_000),
     }),
-    score: score(1, 0, 0, 0),
+    score: score(3, 1, 1, 0),
     limit: "50000000",
     available: "24750000",
     next_tier_limit: "100000000",
@@ -145,17 +158,18 @@ export const mockCredit: Record<string, CreditResponse> = {
       repaid_on_time: 1,
       defaults: 1,
       unresolved_defaults: 1,
-      total_borrowed: "15000000",
-      total_repaid: "10100000",
-      outstanding: "5050000",
+      total_borrowed: MEC(0.15),
+      total_repaid: MEC(0.101),
+      outstanding: MEC(0.0505),
       tier: 0,
-      last_promoted_at: ns(T0 - 2_300_000),
+      first_seen: at(1600),
+      last_promoted_at: at(1700),
     }),
     score: score(1, 0, 1, 1),
     limit: "0",
     available: "0",
     next_tier_limit: null,
-    next_promotion_after: ns(T0 - 2_240_000),
+    next_promotion_after: at(1760),
     frozen: true,
   },
   [MOCK.newcomer]: {
@@ -171,8 +185,8 @@ export const mockCredit: Record<string, CreditResponse> = {
 };
 
 export const mockLastPromotion: Record<string, { promotion: string; timeMs: number; loanId: number }> = {
-  [DID.borrower]: { promotion: "promoted", timeMs: T0 - 20_000, loanId: 3 },
-  [DID.frozen]: { promotion: "promoted", timeMs: T0 - 2_300_000, loanId: 2 },
+  [DID.borrower]: { promotion: "promoted", timeMs: T0 - 20_000, loanId: 7 },
+  [DID.frozen]: { promotion: "promoted", timeMs: RUN0 + 1_700_000, loanId: 5 },
 };
 
 export const mockLender: Record<string, LenderResponse> = {
@@ -240,7 +254,7 @@ export const mockRun: RunEntry[] = STEPS.filter((s) => s.id !== "refused_second_
   memo: `rillo demo: ${step.id}`,
   hash: "MOCK" + String(i + 1).padStart(2, "0"),
   signer: step.actor === "borrower" ? MOCK.borrower : step.actor === "agent" ? MOCK.agent : step.actor === "lender" ? MOCK.lender : MOCK.keeper,
-  timeMs: T0 - 1_600_000 + OFFSET_S[step.id] * 1000,
+  timeMs: RUN0 + OFFSET_S[step.id] * 1000,
   height: 5_600_000 + Math.round(OFFSET_S[step.id] / 5),
   ok: !step.refused,
   detail: DETAIL[step.id],

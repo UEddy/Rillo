@@ -9,12 +9,21 @@ import { Score } from "./screens/Score";
 import { Pool } from "./screens/Pool";
 import { Run } from "./screens/Run";
 import { Start } from "./screens/Start";
-import { Loading } from "./components/ui";
+import { Loading, MockTag } from "./components/ui";
 
 // Wallet screens load on demand, so first paint carries no signing code.
-function lazyScreen(load: () => Promise<{ default: ComponentType }>) {
+function lazyScreen(load: () => Promise<{ default: ComponentType }>, title: string, lede: string) {
   let Comp: ComponentType | null = null;
   return function Lazy() {
+    const head = (
+      <section class="section">
+        <h1>
+          {title}
+          {api().mock && <MockTag />}
+        </h1>
+        <p class="lede">{lede}</p>
+      </section>
+    );
     const [, force] = useState(0);
     const [err, setErr] = useState<string>("");
     useEffect(() => {
@@ -27,12 +36,28 @@ function lazyScreen(load: () => Promise<{ default: ComponentType }>) {
           () => setErr("This part of Rillo didn't load. Check your connection and reload the page."),
         );
     }, []);
-    if (err) return <p class="bad section">{err}</p>;
-    return Comp ? <Comp /> : <section class="section"><Loading what="the wallet screen" /></section>;
+    return (
+      <>
+        {head}
+        {err ? (
+          <p class="bad section">{err}</p>
+        ) : Comp ? (
+          <Comp />
+        ) : (
+          <section class="section">
+            <Loading what="the wallet screen" />
+          </section>
+        )}
+      </>
+    );
   };
 }
-const Borrow = lazyScreen(() => import("./screens/Borrow"));
-const Lend = lazyScreen(() => import("./screens/Lend"));
+const Borrow = lazyScreen(() => import("./screens/Borrow"), "Borrow", "Borrow against your ME ID, repay, and manage what your AI agents can borrow for you.");
+const Lend = lazyScreen(
+  () => import("./screens/Lend"),
+  "Lend",
+  "Put MEC into the senior or the first-loss layer and earn from every loan's fee. No ME ID needed to lend.",
+);
 
 const NAV: { r: Route; label: string; Icon: (p: { title?: string }) => preact.JSX.Element }[] = [
   { r: { name: "score" }, label: "Score", Icon: IScore },
