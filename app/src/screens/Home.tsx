@@ -81,6 +81,7 @@ export function Tries({ run }: { run?: RunEntry[] }) {
 }
 
 const usdt = (n: number) => `${n.toLocaleString("en-US")} ${TERMS.asset}`;
+const compact = () => typeof window !== "undefined" && window.matchMedia("(max-width: 639px)").matches;
 const reduced = () => typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 /**
@@ -109,6 +110,7 @@ function Before({ tall }: { tall: boolean }) {
               unit={TERMS.asset}
               mode="before"
               tall={tall}
+              compact={!tall && compact()}
               label="Four unlit steps in the dark. A grey wallet with no ME ID stands on the first; the wallets thrown away before it fall off the edge."
             />
           </div>
@@ -130,6 +132,17 @@ function Before({ tall }: { tall: boolean }) {
 function Shift({ run, tall }: { run?: RunEntry[]; tall: boolean }) {
   const ref = useRef<HTMLElement>(null);
   const [play] = useState(() => typeof window !== "undefined" && !reduced());
+  // the header stays grey through the Before; its yellow comes on with the shift
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const io = new IntersectionObserver((es) => es.some((e) => e.isIntersecting) && document.documentElement.classList.add("lit"), { threshold: 0.7 });
+    io.observe(el.querySelector(".blocks")!);
+    return () => {
+      io.disconnect();
+      document.documentElement.classList.remove("lit");
+    };
+  }, []);
   useEffect(() => {
     const svg = ref.current?.querySelector(".blocks");
     if (!svg || !play) return;
@@ -140,7 +153,7 @@ function Shift({ run, tall }: { run?: RunEntry[]; tall: boolean }) {
           io.disconnect();
         }
       },
-      { threshold: 0.45 },
+      { threshold: 0.7 },
     );
     io.observe(svg);
     return () => io.disconnect();
@@ -168,6 +181,7 @@ function Shift({ run, tall }: { run?: RunEntry[]; tall: boolean }) {
               mode="shift"
               play={play}
               tall={tall}
+              compact={!tall && compact()}
               label={`The credit ladder, lit: ${TERMS.limits.map(usdt).join(", ")}. You, with your ME ID, stand on tier 0.`}
             />
           </div>
@@ -182,12 +196,13 @@ export function Home() {
   const runData = run.state === "ok" ? run.data : run.state === "error" ? [] : undefined;
   // a wide screen gives the ladder a taller drawing, so it fills the scene
   const [tall] = useState(() => typeof window !== "undefined" && window.matchMedia("(min-width: 1024px)").matches);
-  // The After sections render once the first screen has settled (or on the first
-  // scroll), so their render never lands in the middle of the entrance.
+  // The After sections render after the Before's last wallet has fallen (3.6 s) or on
+  // the first scroll, whichever comes first, so their render never lands mid-motion:
+  // on a scroll it falls in the shift's opening beat of silence.
   const [rest, setRest] = useState(false);
   useEffect(() => {
     const show = () => setRest(true);
-    const t = setTimeout(show, 1200);
+    const t = setTimeout(show, 3600);
     window.addEventListener("scroll", show, { once: true, passive: true });
     return () => {
       clearTimeout(t);
@@ -200,53 +215,27 @@ export function Home() {
       <Shift run={runData} tall={tall} />
       {rest ? (
         <>
-          <section class="band climb" aria-labelledby="h-grow">
+          <section class="band climb after" aria-labelledby="h-grow">
             <div class="wrap">
               <div class="split">
                 <div class="split-copy">
                   <h2 id="h-grow">Your credit limit climbs with every loan repaid on time.</h2>
-                  <ol class="conds">
-                    <li>
-                      <b class="num">{TERMS.minUsePct}%</b>
-                      <span>Borrow at least half your limit.</span>
-                    </li>
-                    <li>
-                      <b class="num">{TERMS.holdDays} days</b>
-                      <span>Hold the loan a week, then repay it on time.</span>
-                    </li>
-                    <li>
-                      <b class="num">{TERMS.cooldownDays} days</b>
-                      <span>At most one step up a week.</span>
-                    </li>
-                  </ol>
-                  <p class="small">A late payment drops a tier. A default sends you back to tier 0.</p>
+                  <p class="lead">
+                    Borrow at least half your limit, hold the loan a week and repay it on time, and you move up a step. One step a week at
+                    most; each on-time repayment adds 25 to your score.
+                  </p>
+                  <p class="lead">
+                    Each loan costs {TERMS.feePct}% and runs {TERMS.termDays} days, with {TERMS.graceDays} days' grace: about {APR_PCT}% a year if
+                    you keep rolling it. A late payment drops a tier; a default sends you back to tier 0.
+                  </p>
                 </div>
                 <div class="split-visual">
                   <ScorePath />
                 </div>
               </div>
-              <dl class="termrow" aria-label="The price of Rillo credit">
-                <div>
-                  <dt>Fee per loan</dt>
-                  <dd class="num">{TERMS.feePct}%</dd>
-                </div>
-                <div>
-                  <dt>Term</dt>
-                  <dd class="num">{TERMS.termDays} days</dd>
-                </div>
-                <div>
-                  <dt>Grace</dt>
-                  <dd class="num">{TERMS.graceDays} days</dd>
-                </div>
-                <div>
-                  <dt>A year, if rolled</dt>
-                  <dd class="num">about {APR_PCT}%</dd>
-                </div>
-              </dl>
             </div>
           </section>
-
-          <section class="band agents" aria-labelledby="h-agents">
+          <section class="band agents after" aria-labelledby="h-agents">
             <div class="wrap split">
               <div class="split-copy">
                 <h2 id="h-agents">Your AI agent gets a credit line, capped by you.</h2>

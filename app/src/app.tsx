@@ -7,6 +7,7 @@ import { useRoute, href, useAsync, useNow, type Route } from "./lib/hooks";
 import { relative } from "./lib/format";
 import { ME_SITE, REPO } from "./config";
 import { Lockup } from "./components/brand";
+import { Emblem } from "./components/motifs";
 import { Addr } from "./components/ui";
 import { Home, Lookup, Tries } from "./screens/Home";
 import { Score } from "./screens/Score";
@@ -167,10 +168,11 @@ export function App() {
         {route.name === "start" && <Start />}
         {route.name === "faq" && <Faq />}
       </main>
-      <footer class={`closing ${route.name === "home" ? "full" : ""}`}>
+      <footer class={`closing ${route.name === "home" ? "full after" : ""}`}>
         <div class="wrap">
           {route.name === "home" && (
             <div class="close">
+              <div class="close-copy">
               <h2>Any ME address. Its Rillo score in one step.</h2>
               <Lookup id="lookup-end" />
               <Tries run={endRun.state === "ok" ? endRun.data : []} />
@@ -179,6 +181,10 @@ export function App() {
                   Follow one borrower's recorded run on testnet
                 </a>
               </p>
+              </div>
+              <div class="close-visual">
+                <Emblem />
+              </div>
             </div>
           )}
           <div class="foot">

@@ -19,6 +19,8 @@ export interface BlocksProps {
   play?: boolean;
   /** a taller drawing, for a frame with more height than width to fill */
   tall?: boolean;
+  /** a phone: the number alone with the unit under it, so every label stays 12 px or more */
+  compact?: boolean;
   label: string;
 }
 
@@ -28,7 +30,7 @@ const GAP = 30;
 const X0 = 46;
 const blockX = (i: number) => X0 + i * (BW + GAP);
 
-export function Blocks({ limits, unit, mode, play = false, tall = false, label }: BlocksProps) {
+export function Blocks({ limits, unit, mode, play = false, tall = false, compact = false, label }: BlocksProps) {
   const H = tall ? 630 : 540;
   const BASE = H - 54;
   const HEIGHTS = tall ? [150, 260, 370, 470] : [124, 204, 284, 364];
@@ -54,32 +56,36 @@ export function Blocks({ limits, unit, mode, play = false, tall = false, label }
             <Step x={x} base={BASE} w={BW} h={HEIGHTS[i]} tone={before ? "dim" : ""} />
             {/* the lit faces fade in over the plain ones when the person lands */}
             {lit && <Step x={x} base={BASE} w={BW} h={HEIGHTS[i]} tone="lit" cls="lit-over" />}
-            {!before && (
-              <>
-                <text class="lim lim-full" x={x + BW / 2} y={y + 44}>
-                  {fmt(lim)}
-                </text>
-                <text class="lim lim-short" x={x + BW / 2} y={y + 46}>
-                  {lim.toLocaleString("en-US")}
-                </text>
-                <text class={`tierl ${lit ? "t-you" : ""}`} x={x + BW / 2} y={y + 72}>
-                  {lit ? "you" : `tier ${i}`}
-                </text>
-                <text class="tierl unit-short" x={x + BW / 2} y={y + 76}>
-                  {unit}
-                </text>
-              </>
-            )}
+            {!before &&
+              (compact ? (
+                <>
+                  <text class="lim lim-short" x={x + BW / 2} y={y + 46}>
+                    {lim.toLocaleString("en-US")}
+                  </text>
+                  <text class="tierl unit-short" x={x + BW / 2} y={y + 76}>
+                    {unit}
+                  </text>
+                </>
+              ) : (
+                <>
+                  <text class="lim" x={x + BW / 2} y={y + 44}>
+                    {fmt(lim)}
+                  </text>
+                  <text class="tierl" x={x + BW / 2} y={y + 72}>
+                    {lit ? "you" : `tier ${i}`}
+                  </text>
+                </>
+              ))}
           </g>
         );
       })}
 
       {before ? (
         <g class="wallets">
-          {/* wallets thrown away after a default: hollow, no ring, falling off the edge */}
-          <circle class="w-gone" cx={p0.x - 92} cy={BASE - HEIGHTS[0] + 40} r="17" />
-          <circle class="w-gone" cx={p0.x - 120} cy={BASE - HEIGHTS[0] + 104} r="17" />
-          <circle class="w-gone" cx={p0.x - 70} cy={BASE + 6} r="17" />
+          {/* wallets thrown away after a default: grey, no ring, falling off the edge into the dark */}
+          <circle class="w-gone far" cx={p0.x - 92} cy={BASE + 22} r="13" />
+          <circle class="w-gone mid" cx={p0.x - 76} cy={BASE - HEIGHTS[0] + 80} r="15" />
+          <circle class="w-gone last" cx={p0.x - 58} cy={BASE - HEIGHTS[0] + 20} r="17" />
           {/* the next one, standing where the last one stood */}
           <Person x={p0.x} y={p0.y} ring={false} cls="wallet" />
         </g>

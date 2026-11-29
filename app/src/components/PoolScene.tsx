@@ -19,9 +19,10 @@ export function PoolScene() {
     const read = () => {
       raf = 0;
       const r = el.getBoundingClientRect();
-      // 0 as the scene's top reaches 70% of the screen, 1 as its middle reaches the top third
-      const start = window.innerHeight * 0.7;
-      const end = window.innerHeight * 0.33 - r.height / 2;
+      // 0 as the scene's top reaches 90% of the screen, 1 as it reaches 15%: the whole
+      // fall plays while the heading and the drawing are both on screen
+      const start = window.innerHeight * 0.9;
+      const end = window.innerHeight * 0.15;
       const k = (start - r.top) / (start - end);
       const v = Math.min(1, Math.max(0, k));
       el.style.setProperty("--flow", v.toFixed(3));
@@ -42,7 +43,7 @@ export function PoolScene() {
   }, []);
   const filled = Math.round(Math.min(1, Math.max(0, (p - 0.35) / 0.55)) * 100);
   return (
-    <section class="band pool-scene" ref={ref} aria-labelledby="h-pool" style={{ "--flow": "1" } as never}>
+    <section class="band pool-scene after" ref={ref} aria-labelledby="h-pool" style={{ "--flow": "1" } as never}>
       <div class="wrap scene-grid">
         <div class="scene-copy">
           <h2 id="h-pool">Behind every credit line, first-loss takes the fall.</h2>
@@ -61,7 +62,7 @@ export function PoolScene() {
               </>
             )}
           </p>
-          <p class="small muted">New loans stop when first-loss falls below {TERMS.minFirstLossPct}% of the pool.</p>
+          <p class="small">New loans stop when first-loss falls below {TERMS.minFirstLossPct}% of the pool.</p>
         </div>
         <div class="scene-visual">
           <LossSteps label="The pool as two steps: senior above, first-loss below. An unpaid loan drops onto first-loss, which absorbs it; the loss stops at the step up to senior, and senior is untouched." />

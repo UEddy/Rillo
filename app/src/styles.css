@@ -1537,22 +1537,25 @@ details summary {
 }
 /* before the shift: the steps barely there */
 .on-dark .m-step.dim .s-front {
-  fill: #18191d;
+  fill: #222429;
 }
 .on-dark .m-step.dim .s-top {
-  fill: #23252a;
+  fill: #33363c;
 }
 .on-dark .m-step.dim .s-side {
-  fill: #101114;
+  fill: #17181b;
 }
 .on-dark .wallet .p-disc {
   fill: #4a4e55;
 }
 .on-dark .w-gone {
-  fill: none;
-  stroke: #4a4e55;
-  stroke-width: 2.5;
-  stroke-dasharray: 5 7;
+  fill: #3a3d43;
+}
+.on-dark .w-gone.mid {
+  fill: #2c2e33;
+}
+.on-dark .w-gone.far {
+  fill: #1f2125;
 }
 
 /* =====================================================================
@@ -1560,7 +1563,7 @@ details summary {
    AFTER (light). Dark is the before; light is the after.
    ===================================================================== */
 .nav.tone {
-  background: #0b0c0e;
+  background: #08090b;
   border-bottom-color: rgba(236, 237, 239, 0.1);
   color: #ecedef;
 }
@@ -1591,7 +1594,7 @@ details summary {
   overflow: hidden;
 }
 .hero-scene {
-  background: #0b0c0e;
+  background: #08090b;
   min-height: 100svh;
   padding: calc(var(--nav) + 40px) 0 32px;
 }
@@ -1642,21 +1645,14 @@ details summary {
 .shift-scene {
   --edge: clamp(40px, 7vw, 120px);
   background:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1440 120' preserveAspectRatio='none'%3E%3Cpath d='M0 0H1440V24H1080V48H720V72H360V96H0Z' fill='%2308090b'/%3E%3C/svg%3E")
+      top / 100% var(--edge) no-repeat,
     url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1440 120' preserveAspectRatio='none'%3E%3Cpath d='M0 120V96H360V72H720V48H1080V24H1440V120Z' fill='%23f5f6f8'/%3E%3C/svg%3E")
       bottom / 100% var(--edge) no-repeat,
-    radial-gradient(70% 60% at 62% 62%, rgba(255, 194, 26, 0.09), transparent 70%),
-    #111215;
+    radial-gradient(70% 60% at 50% 62%, rgba(255, 194, 26, 0.12), transparent 70%),
+    #18191d;
   min-height: 100svh;
-  padding: 104px 0 calc(var(--edge) + 56px);
-}
-@media (prefers-color-scheme: dark) {
-  .shift-scene {
-    background:
-      url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1440 120' preserveAspectRatio='none'%3E%3Cpath d='M0 120V96H360V72H720V48H1080V24H1440V120Z' fill='%23131417'/%3E%3C/svg%3E")
-        bottom / 100% var(--edge) no-repeat,
-      radial-gradient(70% 60% at 62% 62%, rgba(255, 194, 26, 0.09), transparent 70%),
-      #0b0c0e;
-  }
+  padding: calc(var(--edge) + 64px) 0 calc(var(--edge) + 24px);
 }
 .climb {
   overflow: hidden;
@@ -1736,7 +1732,7 @@ details summary {
     font-size: 17px;
   }
   .shift-scene {
-    padding-top: 64px;
+    padding-top: calc(var(--edge) + 32px);
   }
   .hero-act .fact {
     font-size: 16px;
@@ -1770,24 +1766,12 @@ details summary {
 .blocks .is-lit .tierl {
   font-weight: 700;
 }
-.blocks .lim-short,
-.blocks .unit-short {
-  display: none;
+/* a phone draws the ladder at about 0.43 scale: Blocks renders only the number and the unit (compact) */
+.blocks .lim-short {
+  font-size: 42px;
 }
-/* a phone draws the ladder at about 0.43 scale: the number alone, the unit under it, 12 px and up */
-@media (max-width: 639px) {
-  .blocks .lim-full,
-  .blocks .tierl:not(.unit-short) {
-    display: none;
-  }
-  .blocks .lim-short {
-    display: inline;
-    font-size: 42px;
-  }
-  .blocks .unit-short {
-    display: inline;
-    font-size: 30px;
-  }
+.blocks .unit-short {
+  font-size: 30px;
 }
 
 /* THE SHIFT, played once when the ladder comes on screen: a beat of silence, the
@@ -1818,8 +1802,8 @@ details summary {
     animation-delay: calc(1450ms + var(--i) * 120ms);
   }
   /* BEFORE: the last wallet thrown away is still falling */
-  .enter .wallets .w-gone:last-of-type {
-    animation: fall 1600ms var(--ease-enter) 400ms both;
+  .enter .wallets .w-gone.last {
+    animation: fall 2600ms cubic-bezier(0.5, 0, 0.75, 0.6) 700ms both;
   }
 }
 @keyframes arrive {
@@ -1839,7 +1823,7 @@ details summary {
 }
 @keyframes ring-in {
   from {
-    transform: scale(2.4);
+    transform: scale(1.7);
     opacity: 0;
   }
 }
@@ -1850,7 +1834,8 @@ details summary {
 }
 @keyframes fall {
   from {
-    transform: translate(40px, -90px);
+    transform: translate(84px, -40px);
+    fill: #4a4e55;
   }
 }
 
@@ -1902,65 +1887,6 @@ details summary {
 .split-copy .lead {
   margin-top: 16px;
 }
-.conds {
-  margin-top: 32px;
-}
-.conds li {
-  display: grid;
-  grid-template-columns: 120px minmax(0, 1fr);
-  gap: 16px;
-  align-items: baseline;
-  padding: 18px 0;
-  border-top: 1px solid var(--rule);
-}
-.conds li:last-child {
-  border-bottom: 1px solid var(--rule);
-}
-.conds b {
-  white-space: nowrap;
-  font-size: 32px;
-  font-weight: 600;
-  letter-spacing: -0.02em;
-}
-.conds span {
-  font-size: 16px;
-}
-@media (max-width: 639px) {
-  .conds b {
-    font-size: 22px;
-  }
-}
-.split-copy > .small {
-  margin-top: 24px;
-  font-size: 14px;
-}
-.termrow {
-  margin-top: 48px;
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-}
-.termrow > div {
-  padding: 20px 24px 0 0;
-}
-.termrow dt {
-  font-size: var(--t-label);
-  font-weight: 500;
-  color: var(--slate);
-}
-.termrow dd {
-  margin: 6px 0 0;
-  font-size: clamp(30px, 2.4vw + 14px, 52px);
-  font-weight: 600;
-  letter-spacing: -0.035em;
-  line-height: 1.05;
-}
-@media (max-width: 639px) {
-  .termrow {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    row-gap: 24px;
-  }
-}
-
 /* the climb: the score as the person's path across the steps */
 .climb .c-lim {
   font: 700 34px var(--font);
@@ -1982,6 +1908,13 @@ details summary {
   fill: var(--slate);
   text-anchor: middle;
 }
+.climb .c-rule {
+  font: 700 18px var(--font);
+  fill: var(--ink);
+}
+.climb .c-rule:not([text-anchor]) {
+  text-anchor: middle;
+}
 .climb .hop path {
   fill: none;
   stroke: var(--ink);
@@ -2000,6 +1933,7 @@ details summary {
   }
   .climb .c-unit,
   .climb .c-score,
+  .climb .c-rule,
   .climb .hop text {
     font-size: 27px;
   }
@@ -2045,19 +1979,19 @@ details summary {
   fill: var(--slate);
   text-anchor: middle;
 }
-@media (max-width: 639px) {
-  .agentline {
-    min-height: 480px;
-  }
-  .agentline .a-in,
-  .agentline .a-name.start {
+.agentline .a-name.start {
   text-anchor: start;
 }
-.agentline .a-note {
-    font-size: 26px;
+@media (max-width: 639px) {
+  .agentline {
+    min-height: 420px;
+  }
+  .agentline .a-in,
+  .agentline .a-note {
+    font-size: 30px;
   }
   .agentline .a-name {
-    font-size: 32px;
+    font-size: 34px;
   }
 }
 
@@ -2065,11 +1999,6 @@ details summary {
 .pool-scene {
   --flow: 1;
   background: #eceef1;
-}
-@media (prefers-color-scheme: dark) {
-  .pool-scene {
-    background: #191b1f;
-  }
 }
 .scene-copy .lead {
   margin-top: 20px;
@@ -2168,4 +2097,124 @@ details summary {
 }
 .t-below .lim {
   fill: var(--st-text);
+}
+
+/* AFTER is light, in both themes: the story goes from dark to light, so the
+   after sections keep the light ground even when the reader prefers dark. */
+.after {
+  --ink: #111317;
+  --paper: #f5f6f8;
+  --surface: #ffffff;
+  --slate: #484e56;
+  --signal: #962412;
+  --rule: rgba(17, 19, 23, 0.12);
+  --rule-2: rgba(17, 19, 23, 0.28);
+  --tint: rgba(17, 19, 23, 0.06);
+  --y-text: #7a5600;
+  --y-edge: #111317;
+  --st-front: #111317;
+  --st-top: #2c3037;
+  --st-side: #000000;
+  --st-text: #f5f6f8;
+  --loss: #5a6068;
+  color: var(--ink);
+  background: var(--paper);
+  color-scheme: light;
+}
+.band.agents.after {
+  background: var(--surface);
+}
+.band.pool-scene.after {
+  background: #eceef1;
+  /* the falling loan starts above the drawing: it never shows outside its own section */
+  overflow: clip;
+}
+.split-copy .lead + .lead {
+  margin-top: 16px;
+}
+
+/* the close ends on the emblem: a person with a record, standing on credit */
+.closing.full .close {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: 24px;
+  align-items: start;
+}
+.close-copy {
+  grid-column: 1 / span 5;
+}
+.close-visual {
+  grid-column: 6 / span 7;
+}
+.emblem {
+  max-width: 400px;
+  margin-left: auto;
+}
+@media (max-width: 1023px) {
+  .closing.full .close {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .close-copy,
+  .close-visual {
+    grid-column: 1 / -1;
+  }
+  .emblem {
+    max-width: 300px;
+    margin: 0 auto;
+  }
+}
+
+/* through the Before the header holds no yellow; it comes on with the shift */
+html:not(.lit) .nav.tone .btn.primary {
+  background: transparent;
+  color: #ecedef;
+  border-color: rgba(236, 237, 239, 0.45);
+}
+html:not(.lit) .nav.tone .brand .dot {
+  fill: #6b7078;
+}
+.nav.tone .btn.primary,
+.nav.tone .brand .dot {
+  transition:
+    background-color 600ms var(--ease),
+    color 600ms var(--ease),
+    border-color 600ms var(--ease),
+    fill 600ms var(--ease);
+}
+
+/* phones: the score check stays in the header, one tap from anywhere */
+@media (max-width: 1023px) {
+  .nav .btn.primary {
+    display: inline-flex;
+  }
+}
+@media (max-width: 639px) {
+  .nav .wrap {
+    gap: 8px;
+  }
+  .nav .btn.primary {
+    min-height: var(--tap);
+    padding: 0 12px;
+    font-size: 14px;
+  }
+  .status.sample {
+    padding: 4px 8px;
+    font-size: 12px;
+  }
+}
+/* a narrow phone: the header shows the symbol alone (the wordmark stays in the footer), so the
+   score check fits beside the sample chip and the menu */
+@media (max-width: 419px) {
+  .nav .brand svg {
+    width: 24px;
+    height: 24px;
+  }
+}
+@media (max-width: 359px) {
+  .nav .wrap {
+    gap: 6px;
+  }
+  .nav .btn.primary {
+    padding: 0 8px;
+  }
 }
