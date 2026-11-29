@@ -8,7 +8,7 @@ import { relative } from "./lib/format";
 import { ME_SITE, REPO } from "./config";
 import { Lockup } from "./components/brand";
 import { Addr } from "./components/ui";
-import { Home } from "./screens/Home";
+import { Home, Lookup, Tries } from "./screens/Home";
 import { Score } from "./screens/Score";
 import { Pool } from "./screens/Pool";
 import { Run } from "./screens/Run";
@@ -107,9 +107,10 @@ export function App() {
   }, [menu]);
 
   const cur = (r: Route) => (r.name === route.name ? "page" : undefined);
+  const endRun = useAsync(() => (route.name === "home" ? a.run() : Promise.resolve([])), [route.name]);
   return (
     <>
-      <header class="nav">
+      <header class={`nav ${route.name === "home" ? "tone" : ""}`}>
         <div class="wrap">
           <a class="skip" href="#main" onClick={(e) => (e.preventDefault(), mainRef.current?.focus())}>
             Skip to content
@@ -170,10 +171,9 @@ export function App() {
         <div class="wrap">
           {route.name === "home" && (
             <div class="close">
-              <h2>Any ME address. Its score in one step.</h2>
-              <a class="btn primary" href={href({ name: "score" })}>
-                Check a score
-              </a>
+              <h2>Any ME address. Its Rillo score in one step.</h2>
+              <Lookup id="lookup-end" />
+              <Tries run={endRun.state === "ok" ? endRun.data : []} />
             </div>
           )}
           <div class="foot">

@@ -118,11 +118,35 @@ from `@fontsource-variable/manrope` 5.3.0).
 | Body | 16 / 16 | 400 | 0 |
 | Label | 13 / 13 | 500 | 0, sentence case |
 
+## The landing scene
+
+The landing page opens dark, with yellow used as light. Everything after it is light, and the
+app screens stay light. The scene's centre is the credit ladder as an object
+(`src/components/Blocks.tsx`):
+- four extruded tiers, each with a front, top and side face, in neutral graphite;
+- the tier you stand on lit yellow from above, with its glow spilling onto the floor;
+- the person as a lit yellow sphere.
+
+It's SVG with gradients only (no filters, no WebGL), so it stays cheap on a mid-range phone.
+
+The landing page states the product's real terms (`src/contract/terms.ts`, taken from the
+contract's defaults): USDT limits of 5, 20, 50 and 150, a 1% fee, a 14-day term and 7 days'
+grace. The demo's shortened terms appear only on the run page and in the FAQ.
+
 ## Motion
 
 Yellow moves; nothing else does.
-- **On landing:** the staircase builds tread by tread, the person disc settles on its tread, and
-  the score counts up to its value. About 1.1 s, once.
-- **When something changes:** a tread fills yellow from its base when a tier is reached, and a
-  loan's mark slides from open to repaid.
-- **Under reduced motion:** every state is shown at rest, already finished.
+- **The opening sequence, about 1.5 s, once:**
+  - the tiers rise;
+  - the person lands on tier 0 and climbs to tier 1;
+  - tier 1 lights up and its label changes to "you";
+  - the +15 USDT unlock appears.
+- **Pointer or tap:** pointing at a tier moves the person there and shows that tier's limit.
+- **Leaving the scene:** as the page scrolls on, the dark scene lifts away (it scales a little
+  and its lower corners round) to hand over to the light page.
+- **The scroll scene:** in the pool section, scrolling drives an unpaid loan into first-loss and
+  stops it at the line where senior begins. The loss fills in ink; yellow only marks
+  "Stops here".
+- **App screens:** a tread fills yellow from its base when a tier is reached, and a loan's mark
+  slides from open to repaid.
+- **Under reduced motion:** every state is shown finished, at rest.

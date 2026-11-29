@@ -68,12 +68,6 @@ export function Staircase({ limits, tier, frozen = false, locks, build = false, 
   const hy = base - (first + rise * here);
   return (
     <svg class={`stairs ${build ? "build" : ""}`} viewBox={`0 -26 ${W} ${H + 26}`} role="img" aria-label={label}>
-      <defs>
-        <pattern id="frozen-hatch" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
-          <rect width="7" height="7" fill="var(--paper)" />
-          <rect width="2" height="7" fill="var(--signal)" opacity=".5" />
-        </pattern>
-      </defs>
       <line x1="0" x2={W} y1={base + 0.5} y2={base + 0.5} class="base" />
       {limits.map((lim, i) => {
         const h = first + rise * i;
