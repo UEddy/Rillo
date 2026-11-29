@@ -98,6 +98,8 @@ function describe(id: string | null, t: lcd.TxResponse): string {
       return `Cap ${m("cap")}`;
     case "rillo/revoke_agent_line":
       return "Line closed";
+    case "rillo/set_cap":
+      return a("cap") === "none" ? "Cap cleared" : `Cap ${m("cap")}`;
     default:
       return id ? (stepById.get(id)?.title ?? "") : (a("action") ?? "");
   }
@@ -156,6 +158,7 @@ function liveApi(contract: string): Api {
             height: Number(t.height),
             ok: t.code === 0,
             detail: describe(id, t),
+            ...(lcd.wasmAttr(t.events, "action") === "rillo/set_cap" ? { reason: lcd.wasmAttr(t.events, "reason") } : {}),
           };
         });
     },

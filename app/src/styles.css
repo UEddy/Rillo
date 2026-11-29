@@ -2218,3 +2218,31 @@ html:not(.lit) .nav.tone .brand .dot {
     padding: 0 8px;
   }
 }
+
+/* the agents, shown working: an on-chain reason and the Claude Code snippet */
+.onchain {
+  margin-top: 28px;
+}
+.onchain blockquote {
+  margin: 8px 0 6px;
+  font-size: var(--t-lead);
+  font-weight: 500;
+  line-height: 1.4;
+}
+.onchain .snippet {
+  margin-top: 8px;
+  padding: 0;
+  font: 13px/1.55 var(--mono);
+  overflow-x: auto;
+  max-width: 100%;
+  white-space: pre;
+}
+.reason q {
+  font-weight: 600;
+  color: var(--ink);
+}
+@media (max-width: 639px) {
+  .pool-scene .loss-steps {
+    min-height: 440px;
+  }
+}

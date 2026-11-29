@@ -14,6 +14,7 @@ export const MOCK = {
   lender: "me1v5mmlkcwth6fwmrdcm6fggtm788u7r302568c8",
   agent: "me1wxnx9g8xdfq249jk60ugjrd7qjm5fmx8klnzml",
   keeper: "me12gpmekq59wtmkjgxl9xs7tr0ydtd2zcqu2k40t",
+  underwriter: "me1h46k0aa5j90ttfd9rpdhfz0v50m76889hzyc8p",
 };
 
 const T0 = Date.now();
@@ -22,7 +23,7 @@ const ns = (ms: number) => (BigInt(Math.floor(ms)) * 1_000_000n).toString();
 export const mockConfig: Config = {
   admin: MOCK.keeper,
   denom: "umec",
-  underwriter: MOCK.keeper,
+  underwriter: MOCK.underwriter,
   treasury: MOCK.keeper,
   min_kyc_level: 2,
   loan_term_secs: 600,
@@ -223,6 +224,9 @@ export const mockBalances: Record<string, bigint> = {
   [MOCK.lender]: 150_000_000n,
 };
 
+// What agents/underwriter writes for this step (its template; checked by agents/test/reason.test.mjs's validator)
+export const MOCK_REASON = "Cap lowered to 0.25 MEC from 0.5 MEC: 3 loans opened in 10 minutes.";
+
 const DETAIL: Record<string, string> = {
   deposit_senior: "0.05 MEC into senior",
   deposit_first_loss: "0.05 MEC into first-loss",
@@ -231,6 +235,7 @@ const DETAIL: Record<string, string> = {
   borrow_late: "Loan #2: 0.05 MEC",
   open_agent_line: "Cap 0.05 MEC",
   agent_borrow: "Loan #3: 0.05 MEC to the agent, owed by the borrower",
+  underwriter_lower: "Cap 0.25 MEC",
   fund_vault: "0.0505 MEC into the vault",
   auto_repay: "Loan #3 repaid from the vault, on time",
   borrow_default: "Loan #4: 0.05 MEC",
@@ -243,7 +248,7 @@ const DETAIL: Record<string, string> = {
 };
 const OFFSET_S: Record<string, number> = {
   deposit_senior: 0, deposit_first_loss: 6, borrow_on_time: 12, repay_on_time: 78, borrow_late: 84, open_agent_line: 90,
-  agent_borrow: 96, fund_vault: 102, auto_repay: 582, borrow_default: 588, repay_late: 690, mark_default: 1494,
+  agent_borrow: 96, underwriter_lower: 102, fund_vault: 108, auto_repay: 582, borrow_default: 588, repay_late: 690, mark_default: 1494,
   refused_frozen: 1500, refused_second_wallet: 1500, recover: 1506, revoke_agent_line: 1512,
 };
 
@@ -253,10 +258,11 @@ export const mockRun: RunEntry[] = STEPS.filter((s) => s.id !== "refused_second_
   step,
   memo: `rillo demo: ${step.id}`,
   hash: "MOCK" + String(i + 1).padStart(2, "0"),
-  signer: step.actor === "borrower" ? MOCK.borrower : step.actor === "agent" ? MOCK.agent : step.actor === "lender" ? MOCK.lender : MOCK.keeper,
+  signer: step.actor === "borrower" ? MOCK.borrower : step.actor === "agent" ? MOCK.agent : step.actor === "lender" ? MOCK.lender : step.actor === "underwriter" ? MOCK.underwriter : MOCK.keeper,
   timeMs: RUN0 + OFFSET_S[step.id] * 1000,
   height: 5_600_000 + Math.round(OFFSET_S[step.id] / 5),
   ok: !step.refused,
   detail: DETAIL[step.id],
+  ...(step.id === "underwriter_lower" ? { reason: MOCK_REASON } : {}),
   mock: true,
 }));

@@ -56,6 +56,8 @@ export interface RunEntry {
   ok: boolean;
   /** The contract's attributes that matter for this step, already in plain words. */
   detail: string;
+  /** The underwriting agent's reason, word for word from the chain (set_cap steps only). */
+  reason?: string;
   /** Mock entries have no real transaction behind them. */
   mock?: boolean;
 }

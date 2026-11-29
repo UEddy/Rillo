@@ -116,3 +116,11 @@ test("modelFromEnv reads, removes and registers the key", () => {
   assert.equal(modelFromEnv({}), null);
   assert.throws(() => modelFromEnv({ RILLO_MODEL_API_KEY: "key-123456789", RILLO_MODEL_PROVIDER: "groq" }), /RILLO_MODEL/);
 });
+
+test("the app's sample reason is exactly what the template writes for the demo's underwriting step", async () => {
+  const { MOCK_REASON } = await import("../../app/src/contract/mock.ts");
+  // the demo: tier 1 (limit 0.5 MEC), 3 loans opened within the 600 s term -> cap at half the ladder limit
+  const d = { action: "lower", current: "50000000", ladder: "50000000", cap: "25000000", triggers: [{ rule: "loan_burst", opened: 3, windowSecs: 600 }] };
+  assert.equal(templateReason(d, cfg), MOCK_REASON);
+  assert.equal(validateReason(MOCK_REASON, factsFor(d, cfg)), null);
+});

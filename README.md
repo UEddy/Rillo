@@ -91,6 +91,9 @@ can be shown on testnet in about 25 minutes. The product's terms are the real se
   configs. See [DEPLOY.md](DEPLOY.md).
 - `demo/run.mjs`: runs the full lifecycle against the demo copy and prints every tx with
   an explorer link. See [DEMO.md](DEMO.md).
+- `agents/`: the underwriting agent, the keeper and the MCP server that gives an AI agent
+  its Rillo line as tools. Only the underwriter uses a model, and only to word its
+  on-chain reason; rules decide. See [agents/README.md](agents/README.md).
 
 ## Build and test
 
@@ -103,6 +106,12 @@ docker run --rm -v "$(pwd)":/code \
 
 ME Hub runs wasmd v0.43 and wasmvm v1.4.1, so the contract stays on cosmwasm-std 1.5 and
 builds with optimizer 0.16.1 (Rust 1.81). CI checks the wasm with `cosmwasm-check 1.4.1`.
+
+The agents (Node 22) test without a network or key:
+
+```sh
+cd agents && npm ci && npm test
+```
 
 ## Status
 
