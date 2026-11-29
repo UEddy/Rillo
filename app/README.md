@@ -70,17 +70,17 @@ Brand, palette, type and motion: [BRAND.md](BRAND.md).
 
 ## Quality checks and measured results
 
-Measured 2026-11-29 on the mock build.
+Measured 2026-11-29 on the mock build, after the round 3 landing page.
 
 | Check | Budget | Result | Script |
 |---|---|---|---|
-| Initial JS (gzip) | ≤ 60 KB | 36.6 KB, including Borrow and Lend | `npm run build` |
+| Initial JS (gzip) | ≤ 60 KB | 39.4 KB, including Borrow and Lend | `npm run build` |
 | Transaction encoding (gzip) | lazy | 16.6 KB, loaded when idle or on Check | |
-| CSS (gzip) | ≤ 12 KB | 5.6 KB | `npm run build` |
+| CSS (gzip) | ≤ 12 KB | 7.8 KB | `npm run build` |
 | Fonts | ≤ 90 KB | 24.8 KB (Manrope, one Latin variable WOFF2, preloaded) | |
-| LCP, throttled phone | ≤ 2.0 s | 1.63 to 1.96 s on every screen. Borrow 1.89 to 2.02 s across runs (it shows the sample account's open loan) | `scripts/perf.mjs` |
+| LCP, throttled phone | ≤ 2.0 s | 1.67 to 1.98 s on every screen (landing 1.78 s) | `scripts/perf.mjs` |
 | Layout shift (CLS) | 0 | 0 on every screen (0.0001 to 0.0008 on some landing runs, as the font file lands) | `scripts/perf.mjs` |
-| Frames, 4× CPU, 360 px | 60 fps | landing sequence and scrolling the default explainer: median and p95 16.7 to 16.8 ms. The only long frames are the page's boot, before anything moves, and once in two runs the render of the lower sections after the sequence ends | `scripts/fps.mjs` |
+| Frames, 4× CPU, 360 px | 60 fps | the landing sequence and scrolling the pool scene: median and p95 16.7 to 16.8 ms. The one long frame is the page booting, before anything moves | `scripts/fps.mjs` |
 | axe-core 4.14 (WCAG 2.2 AA + best practice), light and dark, 360 and 1280 px, every screen | 0 | 0 violations | `scripts/a11y.mjs` |
 | Horizontal overflow at 360 px | none | none | `scripts/shots.mjs` |
 
@@ -88,8 +88,8 @@ The throttled profile is 4× CPU slowdown, DevTools "Fast 3G" (562.5 ms RTT, 1.4
 360×780 at DPR 2. The sample data adds 120 ms to every read, to stand in for the network.
 
 - **Screenshots:** `node scripts/shots.mjs`, plus `--dark`. Every screen at 360 and 1280 px.
-- **Landing video:** `node scripts/video.mjs`, which writes `landing-1280.webm` and
-  `landing-390.webm`.
+- **Landing video:** `node scripts/video.mjs`, which writes `landing-1440.webm`,
+  `landing-390.webm` and `landing-360.webm`.
 - Both write to `shots/`, which isn't committed.
 
 ### Font fallback metrics

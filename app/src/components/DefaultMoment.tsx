@@ -82,9 +82,9 @@ export function DefaultMoment({ pool, cfg, error, slider = false }: { pool: Pool
     );
     line = (
       <>
-        <span>A {mecNumber(loss)} MEC default</span>
-        <span class="num">
-          first-loss pays {mecNumber(r.firstLossPays)} · <span class={r.seniorPays > 0n ? "bad" : ""}>senior pays {mecNumber(r.seniorPays)}</span>
+        <span>
+          If {mecNumber(loss, 2)} MEC isn't repaid: first-loss pays {mecNumber(r.firstLossPays, 2)},{" "}
+          <span class={r.seniorPays > 0n ? "bad" : ""}>senior pays {mecNumber(r.seniorPays, 2)}</span>
         </span>
       </>
     );

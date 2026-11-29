@@ -34,7 +34,7 @@ await p.waitForTimeout(2400);
 const lf = await p.evaluate(() => window.__frames.splice(0));
 const landing = { ...stats(lf), long: lf.map((x, i) => [i, Math.round(lf.slice(0, i).reduce((a, c) => a + c, 0)), Math.round(x)]).filter((x) => x[2] > 34) };
 // scroll through the moment in small steps, as a thumb would
-const top = await p.evaluate(() => document.querySelector(".moment").getBoundingClientRect().top + scrollY - innerHeight);
+const top = await p.evaluate(() => document.querySelector(".pool-scene").getBoundingClientRect().top + scrollY - innerHeight);
 await p.evaluate((y) => scrollTo(0, y), top);
 await p.waitForTimeout(300);
 await p.evaluate(() => window.__frames.splice(0));

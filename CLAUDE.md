@@ -444,7 +444,10 @@ separate admin key that can pause (pause blocks new loans only) and migrate.
   `instantiate.testnet.json`.
 - `demo/run.mjs`: the testnet lifecycle runner; run records go to `demo/runs/`.
 - `app/`: the public web app (Vite, Preact, TypeScript; BRAND.md for the brand, DESIGN.md for the
-  research, README.md for checks). Screens have real URLs (`?v=pool`, `?v=score&a=me1…`). It reads the
+  research, README.md for checks). Screens have real URLs (`?v=pool`, `?v=score&a=me1…`). The landing
+  page states the product's real terms from `app/src/contract/terms.ts` (USDT 5/20/50/150, 1%, 14-day
+  term, 7 days' grace, 7-day hold and cooldown, from the contract's defaults); the demo's shortened
+  terms appear only on the run page and in the FAQ. It reads the
   testnet LCD in the browser; the contract address is the one setting in `app/src/config.ts`
   (empty = labelled sample data). Hosting is Eddy's call: GitHub Pages needs a public repo on
   the free plan (`.github/workflows/app.yml` deploys only then).

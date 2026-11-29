@@ -772,7 +772,7 @@ details summary {
   stroke-dasharray: 4 4;
 }
 .t-frozen .tread {
-  fill: url(#frozen-hatch);
+  fill: color-mix(in srgb, var(--signal) 14%, var(--paper));
   stroke: var(--signal);
 }
 .stairs .lim {
@@ -978,55 +978,6 @@ details summary {
   opacity: 1;
   transform: none;
 }
-/* the agent line diagram */
-.flow {
-  width: 100%;
-  height: auto;
-  min-height: 400px;
-  display: block;
-}
-@media (max-width: 639px) {
-  .flow {
-    min-height: 300px;
-  }
-  .flow .captext,
-  .flow .node {
-    font-size: 24px;
-  }
-}
-.flow .you {
-  fill: var(--amarillo);
-  stroke: var(--y-edge);
-}
-.flow .agent {
-  fill: var(--surface);
-  stroke: var(--ink);
-  stroke-width: 1.5;
-}
-.flow .rail {
-  stroke: var(--ink);
-  stroke-width: 1.5;
-}
-.flow .back {
-  fill: none;
-  stroke: var(--signal);
-  stroke-width: 1.5;
-  stroke-dasharray: 5 5;
-}
-.flow .arrhead {
-  fill: var(--ink);
-}
-.flow .cap {
-  fill: var(--paper);
-  stroke: var(--ink);
-}
-.flow .captext,
-.flow .node {
-  font: 600 14px var(--font);
-  fill: var(--ink);
-  text-anchor: middle;
-}
-
 /* ---------- how the limit grows ---------- */
 .rules > li {
   display: grid;
@@ -1098,8 +1049,9 @@ details summary {
   right: 0;
   bottom: 0;
   height: 100%;
-  background: repeating-linear-gradient(135deg, var(--signal) 0 2px, transparent 2px 9px);
-  opacity: 0.55;
+  /* a calm fill in the brand's ink, not hazard stripes */
+  background: color-mix(in srgb, var(--ink) 16%, transparent);
+  border-top: 2px solid var(--ink);
   transform-origin: bottom;
   transform: scaleY(var(--loss, 0));
 }
@@ -1155,43 +1107,6 @@ details summary {
 .beats li.down::before {
   background: var(--signal);
   border-color: var(--signal);
-}
-/* the score through the run */
-.path {
-  width: 100%;
-  height: auto;
-  display: block;
-  overflow: visible;
-}
-.path .grid-l {
-  stroke: var(--rule);
-}
-.path .axis {
-  font: 500 12px var(--font);
-  fill: var(--slate);
-}
-.path .line {
-  fill: none;
-  stroke: var(--ink);
-  stroke-width: 2;
-  stroke-linejoin: round;
-}
-.path .pt {
-  fill: var(--paper);
-  stroke: var(--ink);
-  stroke-width: 1.5;
-}
-.path .pt.up {
-  fill: var(--amarillo);
-  stroke: var(--y-edge);
-}
-.path .pt.down {
-  fill: var(--signal);
-  stroke: var(--signal);
-}
-.path .val {
-  font: 600 13px var(--font);
-  fill: var(--ink);
 }
 .timeline > li {
   display: grid;
@@ -1398,9 +1313,25 @@ details summary {
   padding: 96px 0 var(--padb);
   display: flex;
 }
-/* on the landing page the close and the footer are one screen */
+/* on the landing page the close leads the footer */
+.closing.full .close {
+  padding-bottom: 56px;
+}
 .closing.full {
   min-height: 100svh;
+  padding-top: 120px;
+}
+.closing.full .close {
+  display: block;
+}
+.closing.full .close h2 {
+  font-size: clamp(36px, 3.4vw + 18px, 72px);
+  line-height: 1.02;
+  letter-spacing: -0.04em;
+  max-width: 12em;
+}
+.closing.full .close .lookup {
+  margin-top: 32px;
 }
 .closing:not(.full) .dir {
   padding-bottom: 8px;
@@ -1559,4 +1490,947 @@ details summary {
     animation: none !important;
     transition: none !important;
   }
+}
+
+/* =====================================================================
+   Landing page: the dark opening scene, then light bands.
+   ===================================================================== */
+
+/* on the landing page the header sits on the scene's dark ground, at every scroll depth */
+.nav.tone {
+  background: #0d0e10;
+  border-bottom-color: rgba(236, 237, 239, 0.1);
+  color: #ecedef;
+}
+.nav.tone .brand,
+.nav.tone .menubtn {
+  color: #ecedef;
+}
+.nav.tone .navlink {
+  color: #a3a8b0;
+}
+.nav.tone .navlink:hover,
+.nav.tone .navlink[aria-current="page"] {
+  color: #ecedef;
+}
+.nav.tone .status.sample {
+  color: #ecedef;
+  background: rgba(236, 237, 239, 0.08);
+  border-color: rgba(236, 237, 239, 0.3);
+}
+.nav.tone .menubtn {
+  border-color: rgba(236, 237, 239, 0.3);
+}
+
+.hero-scene {
+  --lift: 0;
+  position: relative;
+  background:
+    radial-gradient(120% 80% at 75% 70%, rgba(255, 194, 26, 0.1), transparent 60%),
+    linear-gradient(180deg, #0d0e10 0%, #131417 100%);
+  color: #ecedef;
+  padding: calc(var(--nav) + 40px) 0 24px;
+  min-height: 100svh;
+  /* the hand-off to the light page: the scene lifts away as the page scrolls on */
+  transform: scale(calc(1 - var(--lift) * 0.04));
+  transform-origin: 50% 0;
+  border-radius: 0 0 calc(var(--lift) * 40px) calc(var(--lift) * 40px);
+  overflow: hidden;
+}
+.billboard {
+  font-size: clamp(42px, 4.4vw + 22px, 88px);
+  line-height: 0.98;
+  letter-spacing: -0.045em;
+  font-weight: 600;
+  max-width: 13em;
+}
+.hero-scene > .wrap {
+  position: relative;
+  z-index: 1;
+}
+.hero-row {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: 24px;
+  align-items: start;
+}
+.hero-act .fact {
+  font-size: var(--t-lead);
+  color: #c9ccd1;
+  max-width: 28em;
+}
+.hero-act .fact b {
+  color: #ecedef;
+  font-weight: 600;
+}
+.hero-act .lookup {
+  margin-top: 28px;
+}
+.hero-act .label,
+.hero-act .tries .muted {
+  color: #a3a8b0;
+}
+.hero-act input[type="text"] {
+  background: rgba(236, 237, 239, 0.06);
+  border-color: rgba(236, 237, 239, 0.28);
+  color: #ecedef;
+}
+.hero-act input::placeholder {
+  color: #8b9098;
+}
+.hero-act input:focus-visible {
+  border-color: var(--amarillo);
+}
+.hero-act .tries a {
+  color: #ecedef;
+  text-decoration-color: rgba(236, 237, 239, 0.4);
+}
+.hero-act .bad {
+  color: #ff7a61;
+}
+.hero-scene :focus-visible {
+  outline-color: #ecedef;
+}
+.demo-note {
+  margin-top: 16px;
+  font-size: 14px;
+  color: #a3a8b0;
+}
+.hero-act {
+  grid-column: 1 / span 5;
+}
+.hero-object {
+  grid-column: 6 / span 7;
+}
+.hero-act .fact {
+  margin-top: 28px;
+}
+@media (max-width: 1023px) {
+  .hero-row {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 24px;
+    margin-top: 24px;
+  }
+  .hero-scene {
+    padding-top: calc(var(--nav) + 32px);
+  }
+  .hero-act,
+  .hero-object {
+    grid-column: 1 / -1;
+  }
+}
+@media (max-width: 639px) {
+  .hero-scene {
+    padding: calc(var(--nav) + 20px) 0 16px;
+  }
+  .hero-row {
+    margin-top: 16px;
+    gap: 12px;
+  }
+  .hero-act .fact {
+    font-size: 16px;
+  }
+  .hero-act .lookup {
+    margin-top: 14px;
+  }
+  .demo-note {
+    margin-top: 4px;
+  }
+}
+
+/* ---------- the ladder as an object ---------- */
+.blocks {
+  width: 100%;
+  height: auto;
+  display: block;
+  overflow: visible;
+}
+/* neutral graphite, no blue */
+.blocks .f-top {
+  stop-color: #2c2d30;
+}
+.blocks .f-bot {
+  stop-color: #18191b;
+}
+.blocks .topf {
+  fill: #3d3e42;
+}
+.blocks .side {
+  fill: #101112;
+}
+.blocks .l-top {
+  stop-color: #5c4712;
+}
+.blocks .l-bot {
+  stop-color: #241d0c;
+}
+.blocks .topf.lit {
+  fill: #ffc21a;
+}
+.blocks .edge {
+  stroke: rgba(255, 255, 255, 0.14);
+}
+.blocks .lim {
+  font: 700 26px var(--font);
+  fill: #ecedef;
+  text-anchor: middle;
+  letter-spacing: -0.01em;
+}
+.blocks .tierl {
+  font: 500 16px var(--font);
+  fill: #a3a8b0;
+  text-anchor: middle;
+}
+.blocks .is-lit .lim,
+.blocks .is-lit .tierl {
+  fill: #ffc21a;
+}
+.blocks .is-lit .tierl {
+  font-weight: 700;
+}
+.blocks .locks circle {
+  fill: none;
+  stroke: #a3a8b0;
+  stroke-width: 2;
+  stroke-dasharray: 3 3;
+}
+.blocks .fl-in {
+  stop-color: #ffc21a;
+  stop-opacity: 0.12;
+}
+.blocks .fl-out {
+  stop-color: #ffc21a;
+  stop-opacity: 0;
+}
+.blocks .gain rect {
+  fill: #ffc21a;
+}
+.blocks .gain text {
+  font: 700 20px var(--font);
+  fill: #111317;
+  text-anchor: middle;
+}
+.blocks .shadow {
+  fill: rgba(0, 0, 0, 0.45);
+}
+/* light ground */
+.blocks.light .f-top {
+  stop-color: #ffffff;
+}
+.blocks.light .f-bot {
+  stop-color: #e6e8ec;
+}
+.blocks.light .topf {
+  fill: #f0f1f4;
+}
+.blocks.light .side {
+  fill: #cfd3d9;
+}
+.blocks.light .l-top {
+  stop-color: #ffe58f;
+}
+.blocks.light .l-bot {
+  stop-color: #ffcf3f;
+}
+.blocks.light .edge {
+  stroke: rgba(17, 19, 23, 0.2);
+}
+.blocks.light .front,
+.blocks.light .topf:not(.lit),
+.blocks.light .side {
+  stroke: rgba(17, 19, 23, 0.14);
+  stroke-width: 1;
+}
+.blocks.light .lim {
+  fill: #111317;
+}
+.blocks.light .tierl {
+  fill: #484e56;
+}
+.blocks.light .is-lit .lim,
+.blocks.light .is-lit .tierl {
+  fill: #111317;
+}
+.blocks.light .locks circle {
+  stroke: #484e56;
+}
+.blocks.light .fl-in {
+  stop-color: #111317;
+  stop-opacity: 0.08;
+}
+.blocks.light .shadow {
+  fill: rgba(17, 19, 23, 0.25);
+}
+/* phones draw the object at about half scale: larger type keeps labels at 12 px and up */
+.blocks.light {
+  overflow: hidden;
+}
+@media (max-width: 639px) {
+  .blocks .lim {
+    font-size: 28px;
+  }
+  .blocks .tierl {
+    font-size: 27px;
+  }
+  .blocks .gain text {
+    font-size: 26px;
+  }
+  .blocks .locks {
+    display: none;
+  }
+}
+
+/* the opening sequence: tiers rise, the person lands and climbs, the tier lights. About 1.5 s, once. */
+@media (prefers-reduced-motion: no-preference) {
+  .blocks.play .blk {
+    animation: blk-rise 460ms var(--ease-enter) both;
+    animation-delay: calc(80ms + var(--i) * 80ms);
+    transform-box: fill-box;
+    transform-origin: 50% 100%;
+  }
+  .blocks.play .climber {
+    animation: climb 1000ms var(--ease-enter) 440ms backwards;
+  }
+  /* the lit tier says "tier 1" until the person lands; it fades out, then "you" fades in. Never both. */
+  .blocks.play .blk text.t-before {
+    animation:
+      lit 200ms var(--ease) calc(560ms + var(--i) * 80ms) both,
+      hide 120ms var(--ease) 1320ms forwards;
+  }
+  .blocks.play .blk text.t-you {
+    animation: lit 160ms var(--ease) 1440ms both;
+  }
+  .blocks.play .lit {
+    animation: lit 380ms var(--ease) 1120ms both;
+  }
+  /* the lit tier's limit: appears when its block lands, turns yellow when it unlocks */
+  .blocks.play .blk.is-lit text.lim {
+    animation:
+      lit 200ms var(--ease) calc(560ms + var(--i) * 80ms) both,
+      lit-text 380ms var(--ease) 1120ms both;
+  }
+  .blocks.play .glow {
+    animation: lit 520ms var(--ease) 1100ms both;
+  }
+  .blocks.play .gain {
+    animation: gain 420ms var(--ease-enter) 1260ms both;
+    transform-box: fill-box;
+    transform-origin: 50% 100%;
+  }
+}
+@keyframes blk-rise {
+  from {
+    transform: scaleY(0.02);
+  }
+}
+@keyframes climb {
+  0% {
+    transform: translate(var(--x0), calc(var(--y0) - 120px));
+    opacity: 0;
+  }
+  28% {
+    transform: translate(var(--x0), var(--y0));
+    opacity: 1;
+  }
+  48% {
+    transform: translate(var(--x0), var(--y0));
+  }
+  74% {
+    transform: translate(calc((var(--x0) + var(--x1)) / 2), calc(var(--y1) - 70px));
+  }
+  100% {
+    transform: translate(var(--x1), var(--y1));
+  }
+}
+@keyframes lit {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes lit-text {
+  from {
+    fill: #ecedef;
+  }
+}
+@keyframes gain {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+}
+
+/* ---------- bands ---------- */
+/* each landing band is one screen, filled by its one dominant visual */
+.band {
+  padding: 120px 0 72px;
+  min-height: 100svh;
+}
+@media (max-width: 639px) {
+  .band {
+    min-height: 100lvh;
+  }
+}
+@media (max-width: 639px) {
+  .band {
+    padding: 72px 0;
+  }
+}
+.band h2 {
+  font-size: clamp(30px, 2.4vw + 14px, 52px);
+  line-height: 1.06;
+  letter-spacing: -0.03em;
+  max-width: 16em;
+}
+/* every split: text left on the container line, the visual from the split line (column 6) to the right line, tops aligned */
+.split,
+.scene-grid {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: 24px;
+  align-items: start;
+}
+.split-copy,
+.scene-copy {
+  grid-column: 1 / span 5;
+}
+.split-visual,
+.scene-visual {
+  grid-column: 6 / span 7;
+}
+@media (max-width: 1023px) {
+  .split,
+  .scene-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 40px;
+  }
+  .split-copy,
+  .scene-copy,
+  .split-visual,
+  .scene-visual {
+    grid-column: 1 / -1;
+  }
+}
+.conds {
+  margin-top: 32px;
+}
+.conds li {
+  display: grid;
+  grid-template-columns: 120px minmax(0, 1fr);
+  column-gap: 16px;
+  gap: 16px;
+  align-items: baseline;
+  padding: 18px 0;
+  border-top: 1px solid var(--rule);
+}
+.conds li:last-child {
+  border-bottom: 1px solid var(--rule);
+}
+.conds b {
+  white-space: nowrap;
+  font-size: 32px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+.conds span {
+  font-size: 16px;
+}
+@media (max-width: 639px) {
+  .conds b {
+    font-size: 22px;
+  }
+}
+.split-copy > .small {
+  margin-top: 24px;
+  font-size: 14px;
+}
+
+/* the price, in one row across the width */
+.termrow {
+  margin-top: 40px;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.termrow > div {
+  padding: 20px 24px 0 0;
+}
+.termrow dt {
+  font-size: var(--t-label);
+  font-weight: 500;
+  color: var(--slate);
+}
+.termrow dd {
+  margin: 6px 0 0;
+  font-size: clamp(30px, 2.4vw + 14px, 52px);
+  font-weight: 600;
+  letter-spacing: -0.035em;
+  line-height: 1.05;
+}
+@media (max-width: 639px) {
+  .termrow {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    row-gap: 24px;
+  }
+}
+
+/* ---------- the pool scene ---------- */
+.pool-scene {
+  --flow: 1;
+  background: #eceef1;
+}
+@media (prefers-color-scheme: dark) {
+  .pool-scene {
+    background: #191b1f;
+  }
+}
+.scene-copy .lead {
+  margin-top: 20px;
+}
+.scene-state {
+  margin-top: 28px;
+  font-size: 20px;
+  min-height: 3em;
+}
+.scene-copy .small {
+  margin-top: 12px;
+}
+.vessel3 {
+  width: 100%;
+  max-width: 700px;
+  height: auto;
+  display: block;
+}
+.vessel3 .loanbox {
+  fill: var(--surface);
+  stroke: var(--ink);
+  stroke-width: 1.5;
+}
+.vessel3 .t-loan,
+.vessel3 .t-loan2 {
+  font: 600 18px var(--font);
+  fill: var(--ink);
+  text-anchor: middle;
+}
+.vessel3 .flowline {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 6;
+  stroke-linecap: round;
+  stroke-dasharray: 1;
+  stroke-dashoffset: calc(1 - min(1, var(--flow) * 3));
+}
+.vessel3 .arrhead {
+  fill: var(--ink);
+  opacity: clamp(0, calc((var(--flow) - 0.25) * 8), 1);
+}
+.vessel3 .pool {
+  fill: var(--surface);
+  stroke: var(--rule-2);
+  stroke-width: 1;
+}
+.vessel3 .senior {
+  fill: var(--surface);
+}
+/* the empty first-loss layer is neutral: yellow is never the colour of a loss */
+.vessel3 .firstloss {
+  fill: color-mix(in srgb, var(--ink) 8%, var(--surface));
+}
+.vessel3 .t-done {
+  font: 600 15px var(--font);
+  fill: var(--paper);
+  text-anchor: middle;
+  opacity: clamp(0, calc((var(--flow) - 0.88) * 9), 1);
+}
+/* the loss: flat ink, rising from the bottom of first-loss */
+.vessel3 .loss {
+  fill: var(--ink);
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+  transform: scaleY(clamp(0, calc((var(--flow) - 0.3) / 0.6), 1));
+}
+.vessel3 .stopline {
+  stroke: var(--ink);
+  stroke-width: 2;
+}
+.vessel3 .t-layer {
+  font: 700 26px var(--font);
+  fill: var(--ink);
+}
+.vessel3 .t-sub {
+  font: 500 18px var(--font);
+  fill: var(--slate);
+}
+.vessel3 .stoptag rect {
+  fill: var(--amarillo);
+  stroke: var(--y-edge);
+  opacity: clamp(0, calc((var(--flow) - 0.85) * 8), 1);
+}
+.vessel3 .stoptag text {
+  font: 700 17px var(--font);
+  fill: #111317;
+  text-anchor: middle;
+  opacity: clamp(0, calc((var(--flow) - 0.85) * 8), 1);
+}
+@media (max-width: 639px) {
+  .vessel3 .t-layer {
+    font-size: 30px;
+  }
+  .vessel3 .t-sub,
+  .vessel3 .t-loan,
+  .vessel3 .t-loan2,
+  .vessel3 .stoptag text {
+    font-size: 24px;
+  }
+}
+
+/* ---------- the agent line ---------- */
+.flow {
+  width: 100%;
+  height: auto;
+  display: block;
+}
+.flow .rail {
+  stroke: var(--ink);
+  stroke-width: 2;
+}
+.flow .arrhead {
+  fill: var(--ink);
+}
+.flow .g-bg {
+  fill: var(--surface);
+  stroke: var(--ink);
+}
+.flow .g-used {
+  fill: var(--ink);
+}
+.flow .agent {
+  fill: var(--surface);
+  stroke: var(--ink);
+  stroke-width: 2;
+}
+.flow .agent-lines {
+  stroke: var(--ink);
+  stroke-width: 6;
+  stroke-linecap: round;
+}
+.flow .back {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 2;
+  stroke-dasharray: 7 7;
+}
+.flow .node {
+  font: 700 24px var(--font);
+  fill: var(--ink);
+  text-anchor: middle;
+}
+.flow .sub {
+  font: 500 17px var(--font);
+  fill: var(--slate);
+  text-anchor: middle;
+}
+.flow .arclabel {
+  fill: var(--paper);
+}
+.flow .sub.strong {
+  fill: var(--ink);
+  font-weight: 600;
+}
+.split-copy .lead {
+  margin-top: 16px;
+}
+.flow .closebtn rect {
+  fill: none;
+  stroke: var(--ink);
+}
+.flow .closebtn text {
+  font: 600 16px var(--font);
+  fill: var(--ink);
+  text-anchor: middle;
+}
+@media (max-width: 639px) {
+  .agents .flow {
+    min-height: 400px;
+  }
+  .flow .node {
+    font-size: 30px;
+  }
+  .flow .sub,
+  .flow .closebtn text {
+    font-size: 24px;
+  }
+}
+
+/* ---------- the run ---------- */
+.band.runband {
+  background: var(--surface);
+  border-top: 1px solid var(--rule);
+}
+.runchart {
+  margin-top: 40px;
+}
+.path {
+  width: 100%;
+  height: auto;
+  display: block;
+  overflow: visible;
+}
+.path.tall {
+  display: none;
+}
+@media (max-width: 639px) {
+  .path.wide {
+    display: none;
+  }
+  .path.tall {
+    display: block;
+  }
+}
+.path .grid-l {
+  stroke: var(--rule);
+}
+.path .axis {
+  font-family: var(--font);
+  font-weight: 500;
+  fill: var(--slate);
+}
+.path .line {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 2.5;
+  stroke-linejoin: round;
+}
+.path .pt {
+  fill: var(--surface);
+  stroke: var(--ink);
+  stroke-width: 2;
+}
+.path .pt.up {
+  fill: var(--amarillo);
+  stroke: var(--y-edge);
+}
+.path .pt.down {
+  fill: var(--signal);
+  stroke: var(--signal);
+}
+.path .val {
+  font-family: var(--font);
+  font-weight: 700;
+  fill: var(--ink);
+}
+.path .lbl {
+  font-family: var(--font);
+  font-weight: 500;
+  fill: var(--slate);
+}
+
+.pathlist {
+  display: none;
+}
+@media (max-width: 639px) {
+  .pathlist {
+    display: block;
+    margin-top: 16px;
+  }
+  .pathlist li {
+    display: grid;
+    grid-template-columns: 4ch minmax(0, 1fr);
+    gap: 12px;
+    padding: 10px 0;
+    border-top: 1px solid var(--rule);
+  }
+  .pathlist li::before {
+    display: none;
+  }
+  .pathlist li.up b {
+    color: var(--y-text);
+  }
+  .pathlist li.down b {
+    color: var(--signal);
+  }
+}
+
+/* the score screen, shown on the landing page */
+.scorecard {
+  padding: 32px;
+  box-shadow: 0 24px 60px -28px rgba(17, 19, 23, 0.25);
+}
+.sc-top {
+  display: flex;
+  justify-content: space-between;
+}
+.sc-main {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 24px;
+  margin-top: 8px;
+  padding-bottom: 24px;
+  border-bottom: 1px solid var(--rule);
+}
+.sc-score {
+  /* a figure stays at the section heading's size */
+  font-size: clamp(30px, 2.4vw + 14px, 52px);
+  font-weight: 600;
+  letter-spacing: -0.045em;
+  line-height: 1;
+}
+.sc-main .standing {
+  margin-top: 12px;
+}
+.sc-figs {
+  display: grid;
+  grid-template-columns: repeat(2, auto);
+  gap: 24px;
+  text-align: right;
+}
+.sc-figs dt {
+  font-size: var(--t-label);
+  font-weight: 500;
+  color: var(--slate);
+}
+.sc-figs dd {
+  margin: 2px 0 0;
+  font-size: 22px;
+  font-weight: 600;
+}
+.sc-next {
+  margin-top: 24px;
+  font-weight: 600;
+  font-size: 18px;
+}
+.scorecard .locks {
+  margin-top: 12px;
+}
+.sc-adds {
+  margin-top: 20px;
+}
+
+@media (max-width: 639px) {
+  .scorecard {
+    padding: 20px 16px;
+  }
+  .sc-main {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+  .sc-figs {
+    text-align: left;
+  }
+}
+
+/* the facts strip docked under the hero (wide screens) */
+.hero-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 40px;
+  margin-top: 32px;
+  font-size: 14px;
+  color: #c9ccd1;
+}
+.hero-facts li {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+}
+.hero-facts li::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #6b7078;
+}
+.hero-facts a {
+  color: #ecedef;
+}
+@media (max-width: 1023px) {
+  .hero-facts {
+    display: none;
+  }
+}
+/* the hero's limits: whole on a wide screen; on a phone the number, with the unit under it */
+.blocks .lim-short,
+.blocks .unit-short {
+  display: none;
+}
+@media (max-width: 639px) {
+  .blocks.dark .lim-full {
+    display: none;
+  }
+  .blocks.dark .lim-short {
+    display: inline;
+    font-size: 40px;
+  }
+  .blocks.dark .tierl:not(.unit-short) {
+    display: none;
+  }
+  .blocks.dark .unit-short {
+    display: inline;
+  }
+}
+/* the block's words appear once the block has landed */
+@media (prefers-reduced-motion: no-preference) {
+  /* each block's words and marks appear only once that block has landed */
+  .blocks.play .blk text,
+  .blocks.play .blk .locks {
+    animation: lit 200ms var(--ease) both;
+    animation-delay: calc(560ms + var(--i) * 80ms);
+  }
+}
+.closing.full .close .lookup {
+  max-width: 860px;
+}
+
+
+
+/* on a phone the limits section is two screens: its content needs more than one */
+@media (max-width: 639px) {
+  .band.limits {
+    min-height: 200lvh;
+  }
+  .band.limits .conds li {
+    padding: 22px 0;
+  }
+  .band.limits .termrow {
+    margin-top: 64px;
+    row-gap: 32px;
+  }
+}
+
+@keyframes hide {
+  to {
+    opacity: 0;
+  }
+}
+/* without the opening sequence (or under reduced motion) the lit tier simply says "you" */
+.blocks:not(.play) .t-before {
+  display: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .blocks .t-before {
+    display: none;
+  }
+}
+.blocks .climber {
+  transition: transform 220ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+/* one ring: Amarillo on the dark scene */
+.hero-scene .blocks .blk:focus-visible {
+  outline: 3px solid #ffc21a;
+  outline-offset: 4px;
+  box-shadow: none;
+}
+.blocks.pick .blk {
+  cursor: pointer;
+}
+.blocks.picking .gain {
+  opacity: 0;
+}
+.blocks .peek rect {
+  fill: #ecedef;
+}
+.blocks .peek text {
+  font: 700 20px var(--font);
+  fill: #111317;
+  text-anchor: middle;
 }
