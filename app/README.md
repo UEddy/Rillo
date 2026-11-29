@@ -69,8 +69,8 @@ Measured 2026-11-28 on the mock build.
 | Initial JS (gzip) | ≤ 60 KB | 24.3 KB | `npm run build` |
 | CSS (gzip) | ≤ 12 KB | 3.8 KB | `npm run build` |
 | Fonts | ≤ 90 KB | 87 KB (two Latin WOFF2, preloaded) | |
-| Wallet code | lazy | 21.5 KB gzip, loaded only on Borrow and Lend | |
-| First paint and LCP, throttled phone | ≤ 2.0 s | LCP 1.71 to 1.75 s on home, pool, run, start and a tier-1 score; 1.99 to 2.00 s on the frozen score (more rows; the mock adds 120 ms per read). Borrow and Lend LCP 2.4 to 2.5 s (their code loads on demand) | `scripts/perf.mjs` |
+| Wallet code | lazy | 5.1 KB gzip on Borrow and Lend; transaction encoding (16.9 KB) loads when the page is idle or on Check | |
+| First paint and LCP, throttled phone | ≤ 2.0 s | LCP 1.71 to 1.75 s on home, pool, run, start and a tier-1 score; 1.99 to 2.00 s on the frozen score (more rows; the mock adds 120 ms per read). Borrow and Lend 1.68 to 1.73 s (their headings render from the main bundle) | `scripts/perf.mjs` |
 | Layout shift (CLS) | 0 | 0 on every screen | `scripts/perf.mjs` |
 | Long tasks | | under 50 ms total per screen | `scripts/perf.mjs` |
 | axe-core 4.14 (WCAG 2.2 AA + best practice), light and dark, 360 and 1280 px | 0 | 0 violations | `scripts/a11y.mjs` |

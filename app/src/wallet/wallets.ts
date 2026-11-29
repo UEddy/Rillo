@@ -17,7 +17,7 @@
 //    through the testnet LCD.
 
 import { CHAIN_ID, LCD, RPC, DENOM, DECIMALS, SYMBOL, BECH32_PREFIX, GAS_PRICE_UMEC } from "../config";
-import { signAndBroadcastDirect, type Coin } from "./tx";
+import type { Coin } from "./tx";
 import type { SignDoc } from "cosmjs-types/cosmos/tx/v1beta1/tx";
 
 export type WalletKind = "mewallet" | "keplr";
@@ -166,6 +166,7 @@ export async function connectKeplr(): Promise<Signer> {
     name: "Keplr",
     address: key.bech32Address,
     async execute(contract, msg, funds, memo, gasLimit) {
+      const { signAndBroadcastDirect } = await import("./tx");
       return signAndBroadcastDirect(key.bech32Address, key.pubKey, contract, msg, funds, memo, gasLimit, async (doc) => {
         const r = await k.signDirect(CHAIN_ID, key.bech32Address, {
           bodyBytes: doc.bodyBytes,

@@ -6,7 +6,7 @@ import { useAsync, href } from "../lib/hooks";
 import { mecNumber, parseMec, when, relative, duration, isMeAddress, tsToMs } from "../lib/format";
 import { wasmAttr, type TxEvent } from "../lib/lcd";
 import { DENOM, LCD } from "../config";
-import { Notice, Loading, ReadError, Addr, MockTag } from "../components/ui";
+import { Notice, Loading, ReadError, Addr } from "../components/ui";
 import { PROMOTION_WORDS } from "../contract/promotion";
 import type { MeId } from "../lib/lcd";
 
@@ -38,19 +38,9 @@ type Tab = (typeof TABS)[number];
 
 export default function Borrow() {
   const w = useWallet("borrower");
-  const a = api();
   const address = w.signer?.address ?? w.sampleAddress;
-  return (
-    <>
-      <section class="section">
-        <h1>
-          Borrow{a.mock && <MockTag />}
-        </h1>
-        <p class="lede">Borrow against your ME ID, repay, and manage what your AI agents can borrow for you.</p>
-      </section>
-      <section class="section">{address ? <Signed w={w} address={address} /> : <Connect w={w} needsMeId />}</section>
-    </>
-  );
+  // the heading is drawn by app.tsx so it paints before this chunk loads
+  return <section class="section">{address ? <Signed w={w} address={address} /> : <Connect w={w} needsMeId />}</section>;
 }
 
 function Signed({ w, address }: { w: WalletState; address: string }) {

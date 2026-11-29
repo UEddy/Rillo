@@ -6,26 +6,16 @@ import { useAsync, href } from "../lib/hooks";
 import { mecNumber, parseMec, pct } from "../lib/format";
 import { wasmAttr } from "../lib/lcd";
 import { DENOM } from "../config";
-import { Loading, ReadError, MockTag, Notice } from "../components/ui";
+import { Loading, ReadError, Notice } from "../components/ui";
 
 const VIRTUAL_SHARES = 1_000_000n; // pool.rs: the same offsets the contract uses
 const VIRTUAL_ASSETS = 1n;
 
 export default function Lend() {
   const w = useWallet("lender");
-  const a = api();
   const address = w.signer?.address ?? w.sampleAddress;
-  return (
-    <>
-      <section class="section">
-        <h1>
-          Lend{a.mock && <MockTag />}
-        </h1>
-        <p class="lede">Put MEC into the senior or the first-loss layer and earn from every loan's fee. No ME ID needed to lend.</p>
-      </section>
-      <section class="section">{address ? <Position w={w} address={address} /> : <Connect w={w} needsMeId={false} />}</section>
-    </>
-  );
+  // the heading is drawn by app.tsx so it paints before this chunk loads
+  return <section class="section">{address ? <Position w={w} address={address} /> : <Connect w={w} needsMeId={false} />}</section>;
 }
 
 function Position({ w, address }: { w: WalletState; address: string }) {

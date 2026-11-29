@@ -5,7 +5,15 @@ import { useEffect, useState } from "preact/hooks";
 import type { ComponentChildren } from "preact";
 import { api } from "../contract/api";
 import { connectKeplr, connectMeWallet, hasKeplr, hasMeWallet, WalletError, type Signer, type WalletKind } from "./wallets";
-import { simulateExecute, waitForTx, NoAccountError, type Coin, type Simulation } from "./tx";
+import type { Coin, Simulation } from "./tx";
+// Transaction encoding (cosmjs-types) is the largest part of the wallet code.
+// It loads when someone checks an action, or once the page is idle, so the
+// Borrow and Lend screens paint without waiting for it.
+const txModule = () => import("./tx");
+if (typeof window !== "undefined") {
+  const idle = (window as { requestIdleCallback?: (f: () => void) => void }).requestIdleCallback ?? ((f: () => void) => setTimeout(f, 1500));
+  idle(() => void txModule());
+}
 import { ChainError, contractReason, type TxEvent } from "../lib/lcd";
 import { FAUCET, WALLET_STORE } from "../config";
 import { mecNumber } from "../lib/format";
@@ -234,11 +242,16 @@ export function Action(props: {
     }
     setPh({ k: "checking" });
     try {
-      const sim = await simulateExecute(sender, props.contract, b.msg, b.funds);
-      setPh({ k: "ready", sim, built: b });
+      const tx = await txModule();
+      try {
+        const sim = await tx.simulateExecute(sender, props.contract, b.msg, b.funds);
+        setPh({ k: "ready", sim, built: b });
+      } catch (e) {
+        if (e instanceof tx.NoAccountError) setPh({ k: "refused", raw: e.message, reason: "insufficient funds" });
+        else throw e;
+      }
     } catch (e) {
       if (e instanceof ChainError) setPh({ k: "refused", reason: e.reason, raw: e.message });
-      else if (e instanceof NoAccountError) setPh({ k: "refused", raw: e.message, reason: "insufficient funds" });
       else setPh({ k: "failed", message: (e as Error).message });
     }
   };
@@ -256,7 +269,7 @@ export function Action(props: {
       return;
     }
     setPh({ k: "waiting", hash });
-    const t = await waitForTx(hash, 60_000);
+    const t = await (await txModule()).waitForTx(hash, 60_000);
     if (!t) {
       setPh({
         k: "failed",
