@@ -67,6 +67,25 @@ export function Person({ x, y, r = 19, ring = true, agent = false, cls = "" }: {
   );
 }
 
+/**
+ * The emblem: one lit step with the person on it, in its light. The page ends on it:
+ * what the Before couldn't show, a person with a record standing on credit.
+ */
+export function Emblem() {
+  const w = 300;
+  const h = 170;
+  const base = 470;
+  const x = 90;
+  const p = standOn(x, base, w, h);
+  return (
+    <svg viewBox="0 0 520 500" class="emblem motif on-paper" aria-hidden="true">
+      <Light id="emblem-light" cx={p.x} cy={base - h - 70} rx={240} ry={200} />
+      <Step x={x} base={base} w={w} h={h} tone="lit" />
+      <Person x={p.x} y={p.y} r={34} ring />
+    </svg>
+  );
+}
+
 /** Yellow as light: a soft pool of it, centred on (cx, cy). Each drawing gives it a unique id. */
 export function Light({ id, cx, cy, rx, ry, cls = "" }: { id: string; cx: number; cy: number; rx: number; ry: number; cls?: string }) {
   return (

@@ -35,10 +35,10 @@ export function ScorePath() {
         return (
           <g class={`blk ${i === top ? "is-lit" : "passed"}`}>
             <Step x={x} base={BASE} w={BW} h={HEIGHTS[i]} tone={i === top ? "lit" : ""} cls={i < top ? "trail" : ""} />
-            <text class="c-lim" x={x + BW / 2} y={y + 44}>
+            <text class="c-lim" x={x + BW / 2} y={y + 58}>
               {lim}
             </text>
-            <text class="c-unit" x={x + BW / 2} y={y + 74}>
+            <text class="c-unit" x={x + BW / 2} y={y + 88}>
               {TERMS.asset}
             </text>
             {/* the score, on the floor under its step */}
@@ -48,21 +48,13 @@ export function ScorePath() {
           </g>
         );
       })}
-      {/* the hops: one loan each */}
-      {[0, 1, 2].map((i) => {
-        const a = at(i);
-        const b = at(i + 1);
-        const peak = Math.min(a.y, b.y) - 74;
-        const mx = (a.x + b.x) / 2;
-        return (
-          <g class="hop">
-            <path d={`M${a.x} ${a.y - 44} Q ${mx} ${peak - 30} ${b.x} ${b.y - 48}`} />
-            <text x={mx - 6} y={peak - 22}>
-              +25
-            </text>
-          </g>
-        );
-      })}
+      {/* the rules for a step up, once, on the first riser: half the limit used, a week held */}
+      <text class="c-rule" x={bx(0) + BW / 2} y={BASE - HEIGHTS[0] - 34}>
+        use {TERMS.minUsePct}%
+      </text>
+      <text class="c-rule" x={bx(1) + BW / 2} y={BASE - HEIGHTS[1] - 34}>
+        hold {TERMS.holdDays} days
+      </text>
       <Person x={p.x} y={p.y} ring />
     </svg>
   );

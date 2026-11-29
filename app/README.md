@@ -70,17 +70,17 @@ Brand, palette, type and motion: [BRAND.md](BRAND.md).
 
 ## Quality checks and measured results
 
-Measured 2026-11-29 on the mock build, after the round 3 landing page.
+Measured 2026-11-29 on the mock build, after the round 4 landing page (the story and the motifs).
 
 | Check | Budget | Result | Script |
 |---|---|---|---|
-| Initial JS (gzip) | ≤ 60 KB | 39.4 KB, including Borrow and Lend | `npm run build` |
+| Initial JS (gzip) | ≤ 60 KB | 38.6 KB, including Borrow and Lend | `npm run build` |
 | Transaction encoding (gzip) | lazy | 16.6 KB, loaded when idle or on Check | |
-| CSS (gzip) | ≤ 12 KB | 7.8 KB | `npm run build` |
+| CSS (gzip) | ≤ 12 KB | 7.7 KB | `npm run build` |
 | Fonts | ≤ 90 KB | 24.8 KB (Manrope, one Latin variable WOFF2, preloaded) | |
-| LCP, throttled phone | ≤ 2.0 s | 1.67 to 1.98 s on every screen (landing 1.78 s) | `scripts/perf.mjs` |
+| LCP, throttled phone | ≤ 2.0 s | 1.69 to 1.99 s on most screens (landing 1.77 to 1.86 s); the score pages measure 2.02 to 2.07 s, just over | `scripts/perf.mjs` |
 | Layout shift (CLS) | 0 | 0 on every screen (0.0001 to 0.0008 on some landing runs, as the font file lands) | `scripts/perf.mjs` |
-| Frames, 4× CPU, 360 px | 60 fps | the landing sequence and scrolling the pool scene: median and p95 16.7 to 16.8 ms. The one long frame is the page booting, before anything moves | `scripts/fps.mjs` |
+| Frames, 4× CPU, 360 px | 60 fps | the Before on load, the Shift's sequence and scrolling the pool scene: median and p95 16.7 to 16.8 ms. The one long frame is the page booting, before anything moves; the After sections render on the first scroll, in the Shift's opening beat of silence (one 50 to 67 ms frame in some runs) | `scripts/fps.mjs` |
 | axe-core 4.14 (WCAG 2.2 AA + best practice), light and dark, 360 and 1280 px, every screen | 0 | 0 violations | `scripts/a11y.mjs` |
 | Horizontal overflow at 360 px | none | none | `scripts/shots.mjs` |
 
@@ -89,7 +89,8 @@ The throttled profile is 4× CPU slowdown, DevTools "Fast 3G" (562.5 ms RTT, 1.4
 
 - **Screenshots:** `node scripts/shots.mjs`, plus `--dark`. Every screen at 360 and 1280 px.
 - **Landing video:** `node scripts/video.mjs`, which writes `landing-1440.webm`,
-  `landing-390.webm` and `landing-360.webm`.
+  `landing-390.webm` and `landing-360.webm`: the Before held, the Shift played out, then each
+  After section with a pause to read (about 29 s each).
 - Both write to `shots/`, which isn't committed.
 
 ### Font fallback metrics

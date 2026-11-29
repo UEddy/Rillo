@@ -190,19 +190,25 @@ one to the other is the story.
    - One image: the ladder, unlit and unlabelled. A grey wallet with no ring stands on the first
      step, and the wallets thrown away before it fall off the edge.
    - Nothing moves but the last falling wallet. It's the silence before the shift.
+   - The header holds no yellow either: its "Check a score" button is outlined and the logo's
+     dot is grey until the Shift lights.
 2. **The shift.** The ME ID arrives: one person, one record that can't be thrown away.
    - The same ladder, now with light in it.
    - When it comes on screen there's a beat of silence. Then the yellow person drops in, the
      ring closes around them, tier 0 lights, and the limits appear.
    - The score check sits here, and the header's "Check a score" button reaches it in one tap
      from the top.
-   - The section ends in steps: the light page climbs into the dark.
+   - It opens and ends in steps: a stepped edge up from the Before, and at its foot the light
+     page climbing into the dark.
 3. **After.** Light.
    - The limit climbs with on-time repayment.
    - The agent borrows inside its cap.
    - A default lands on first-loss and senior stays whole: scrolling drops the unpaid loan
      onto the bottom step.
-   - Then the closing score lookup.
+   - Then the closing score lookup, ending on the emblem: one lit step with the person and
+     the ring on it.
+   - The After stays light in both themes. The arc from dark to light is the story, so a
+     reader who prefers dark mode still gets it. The app screens follow the theme.
 
 The landing page states the product's real terms (`src/contract/terms.ts`, taken from the
 contract's defaults):
@@ -223,7 +229,7 @@ Yellow moves; nothing else does. Every moment is timed rather than decorated.
   - the ring closes in around them;
   - the step and its light come up;
   - the limits appear left to right.
-- **Pointer or tap on the ladder:** a tier shows how many steps up it is from tier 0.
+- **The header:** its button and the logo's dot turn yellow, over 600 ms, as the Shift lights.
 - **The pool scene:** scrolling drops the unpaid loan onto first-loss, the step fills in slate
   from its tread down, and "Stops here" marks the step up to senior.
 - **App screens:** a tread fills yellow from its base when a tier is reached, and a loan's mark

@@ -20,7 +20,7 @@ export function AgentLine() {
   const capX = a.x - 36;
   return (
     <svg
-      viewBox="0 0 640 520"
+      viewBox="0 40 640 450"
       class="agentline motif on-paper"
       role="img"
       aria-label="You stand on your step, whose height is your limit. Your agent stands on a lower step, whose height is the cap you set inside that limit. A yellow line ties the agent to you and ends at the cap. The debt the agent takes on is recorded on your ME ID."
@@ -38,7 +38,8 @@ export function AgentLine() {
       {/* the tie: yellow, from you to the agent, stopped by the cap */}
       <path class="tie-edge" d={`M${y.x + 34} ${yc} C ${y.x + 170} ${yc}, ${capX - 120} ${ac}, ${capX} ${ac}`} />
       <path class="tie" d={`M${y.x + 34} ${yc} C ${y.x + 170} ${yc}, ${capX - 120} ${ac}, ${capX} ${ac}`} />
-      <rect class="cap" x={capX - 4} y={ac - 20} width="10" height="40" rx="2" />
+      {/* the cap: a short tread the tie can't pass */}
+      <Step x={capX - 2} base={ac + 22} w={16} h={44} cls="cap" />
 
       <Person x={y.x} y={y.y} ring />
       <Person x={a.x} y={a.y} r={12} ring={false} agent />
@@ -48,9 +49,6 @@ export function AgentLine() {
       </text>
       <text class="a-name start" x={a.x + 24} y={ac + 2}>
         Agent
-      </text>
-      <text class="a-note" x={380} y={128}>
-        its debt is on your ME ID
       </text>
     </svg>
   );

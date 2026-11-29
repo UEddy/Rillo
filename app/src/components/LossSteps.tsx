@@ -22,7 +22,7 @@ export function LossSteps({ fl, sl = 0, label }: { fl?: number; sl?: number; lab
   const fTop = BASE - FL.h;
   return (
     <svg
-      viewBox="0 0 640 510"
+      viewBox="0 60 640 450"
       class={`loss-steps motif on-paper ${set ? "set" : ""}`}
       role="img"
       aria-label={label}
@@ -55,8 +55,7 @@ export function LossSteps({ fl, sl = 0, label }: { fl?: number; sl?: number; lab
       </g>
       {/* where the loss stops: the riser up to senior */}
       <g class="ls-stop">
-        <rect x={FL.x - 12} y={fTop - 96} width="6" height="96" rx="3" />
-        <text x={FL.x - 24} y={fTop - 20} text-anchor="end">
+        <text x={FL.x - 28} y={fTop - 22} text-anchor="end">
           Stops here
         </text>
       </g>

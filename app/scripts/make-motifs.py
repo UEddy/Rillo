@@ -92,7 +92,7 @@ gx, gy = stand(ax + 210, b2, 70, 90)
 out.append(light(yx, b2 - 220, 110, 80) + lit(ax, b2, 110, 190) + step(ax + 210, b2, 70, 90))
 out.append(f'<path d="M{yx+24} {yy-20} C {yx+100} {yy-20}, {gx-90} {gy-12}, {gx-24} {gy-12}" fill="none" stroke="{INK}" stroke-width="10" stroke-linecap="round"/>')
 out.append(f'<path d="M{yx+24} {yy-20} C {yx+100} {yy-20}, {gx-90} {gy-12}, {gx-24} {gy-12}" fill="none" stroke="{Y}" stroke-width="5" stroke-linecap="round"/>')
-out.append(f'<rect x="{gx-28}" y="{gy-28}" width="8" height="32" rx="2" fill="{INK}"/>')
+out.append(step(gx - 30, gy + 4, 10, 32))  # the cap: a short step the tie can't pass
 out.append(person(yx, yy, r=14) + person(gx, gy, r=9, ring=False, fill=INK, edge=None))
 out.append(text(ax, 868, "The agent: a smaller figure, no ring,", 15, 500, SLATE))
 out.append(text(ax, 890, "tied to you by a yellow line that ends at its cap.", 15, 500, SLATE))
