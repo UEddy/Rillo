@@ -95,6 +95,15 @@ Target: first prize. Every judging criterion should land at 9+ out of 10.
   (`deploy/instantiate.testnet.json`). The demo copy is described as a shortened copy,
   never as the product's terms.
 
+- **Four separate keys** (deployer/admin, underwriter, keeper, test agent). `deploy.mjs` refuses an
+  empty, malformed or admin-equal underwriter (`deploy/roles.mjs`); DEPLOY.md §2 has the checklist.
+- **The landing page states the underwriter's rule in plain words with no amounts.** The on-chain
+  reason, with the demo's MEC amounts, appears on the run page only.
+- **Claude Code is the documented MCP setup.** Claude Desktop is noted as testnet-only (its config
+  holds the phrase as plain text).
+- **The ME Pass mini-app follows option (c): the same address on both networks** (app/MINIAPP.md §5).
+  It is read-only until ME confirms ME Pass signs on testnet.
+
 - **The loan fee is 1% per loan** (`fee_bps` 100 in every config and the test defaults).
   The submission states it as about 26% a year on the real 14-day term (365/14 × 1%).
 - **Tier promotion has two brakes against bust-out farming**, validated in
@@ -327,6 +336,26 @@ Sources:
      `getUserInfo().address` and the on-chain Did query, not the Authorization API, whose
      decrypted payload carries name, phone and email (Authorization API §7, rule 3).
 
+## Research: ME Pass mini-app, round 2 (2026-11-30)
+
+Full answers with citations are in app/MINIAPP.md. In short:
+- **What ME's portal code shows** (the docs say less):
+  - a version is one `.zip` of at most 5,242,880 B (10 MB for official accounts), stored by ME;
+  - launch type FILE or SERVER;
+  - up to 10 experience-member addresses, defaulting to the developer's own.
+- **What it changes:** GitHub Pages isn't needed for the mini-app.
+- **`getUserInfo` is in the standard set** "available to every mini app" (JSBridge §3). Signing may
+  need ME to enable it (Integration Guide §3.3). There's no message-signing method, so option (b)
+  isn't possible.
+- **Addresses are chain-independent** (`app/params/config.go:20`, prefix constant `me`). An ME Pass
+  address is the same `me1…` on testnet, where it can be given a testnet ME ID on ME's faucet page.
+- **The testnet LCD answers any origin** (`*`, including `null`/`file://`), and Chromium fetches it
+  from a file page.
+- **Unverified until Eddy's phone test:**
+  - ME Pass's own WebView rules (CSP, allow-list, how the zip is served);
+  - which network `getUserInfo`'s address belongs to.
+- **ME Pass's code can't be read:** it's app-store only, and the ME Pass extension is withdrawn.
+
 ## Research: how users sign on testnet (2026-11-27)
 
 The ME Pass mini-app is treated as mainnet-only.
@@ -453,6 +482,10 @@ separate admin key that can pause (pause blocks new loans only) and migrate.
   testnet LCD in the browser; the contract address is the one setting in `app/src/config.ts`
   (empty = labelled sample data). Hosting is Eddy's call: GitHub Pages needs a public repo on
   the free plan (`.github/workflows/app.yml` deploys only then).
+- `app/MINIAPP.md` and `app/src/mepass/`: the ME Pass mini-app build of the same app
+  (`npm run build:mepass` packs `app/release/rillo-mepass-<version>.zip`). It is read-only:
+  `getUserInfo` gives the address and status (nothing else is kept), and the same address's testnet
+  record is read from the LCD. It loads from a file URL too (classic script, inlined font).
 - `agents/`: the underwriting agent (hard rules decide; a model only words the reason, and a
   validator rejects any number not in its input), the keeper (not AI: AutoRepay and
   MarkDefault, journalled, simulated first) and the MCP server (stdio; `rillo_line_status`,

@@ -81,7 +81,7 @@ Never use an ME Pass wallet phrase.
 | borrower | MEC + an **advanced** testnet ME ID (KYC level 2) | `min_kyc_level` 2 |
 | agent | a little MEC for fees | the agent signs its own borrow |
 | keeper | a little MEC for fees | anyone may trigger auto-repay and default |
-| underwriter | a little MEC for fees | must be the contract's `underwriter`: put its address in `deploy/instantiate.demo.json` before deploying (the underwriter refuses to run on the admin's key) |
+| underwriter | a little MEC for fees | must be the contract's `underwriter`: put its address in `deploy/instantiate.demo.json` before deploying. `deploy.mjs` refuses an empty or admin-equal underwriter (DEPLOY.md §2) |
 | second (optional) | the borrower's ME ID | see the limitation below |
 
 The deployer, who is also the admin, is a seventh key. It can be any funded key.

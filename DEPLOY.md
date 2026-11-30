@@ -45,7 +45,31 @@ Reference build (`artifacts/checksums.txt`):
 (434,921 bytes; 145,704 bytes after CosmJS's level-9 gzip). This build has the 1% fee
 default and the promotion age and cooldown rules. It passes `cosmwasm-check 1.4.1`.
 
-## 2. Deployer key
+## 2. Keys: four, all separate
+
+Rillo runs with four keys. Each is its own seed phrase, holds testnet MEC only, and
+is never an ME Pass phrase or a wallet used for anything else.
+
+| Key | Role | In the config | Needs an ME ID | Funds |
+|---|---|---|---|---|
+| Deployer | uploads, instantiates, and is the contract's `admin` (pause, migrate, SetCap override) | `admin`, left empty = the deployer | no | upload + instantiate fees |
+| Underwriter agent | sends `set_cap` (agents/underwriter) | `underwriter`, **required** | no | fees |
+| Keeper agent | sends `auto_repay` and `mark_default` (agents/keeper) | none: anyone may send these | no | fees |
+| Test agent | the AI agent's line, used through the MCP server (agents/mcp) | none: the owner opens its line on chain | no | fees + its repayments |
+
+Checklist, before `deploy.mjs` runs for real:
+- [ ] Four seed phrases made, one per row above, each written down offline.
+- [ ] Each address funded from the faucet (2 MEC per address per day).
+- [ ] The underwriter agent's address is in the config's `"underwriter"`.
+  `deploy.mjs` refuses an empty underwriter, a malformed one, and one equal to the
+  admin (`deploy/roles.mjs`, tested in `deploy/roles.test.mjs`). It checks this in
+  `--check` too, before any key is asked for.
+- [ ] `node deploy.mjs <config> --check` passes.
+- [ ] After instantiate: `node agents/underwriter/run.mjs --check --contract <addr>`
+  and the same for the keeper. The underwriter's dry run then confirms its key
+  equals the contract's `underwriter` and is not the admin.
+
+### The deployer key
 
 Use a plain Cosmos `secp256k1` key (HD path `m/44'/118'/0'/0/0`). The chain
 accepts both `/cosmos.crypto.secp256k1.PubKey` and ethermint `ethsecp256k1`
@@ -53,7 +77,7 @@ accounts. The script signs with the former, so a MetaMask-style
 (coin type 60) mnemonic gives a different address. Fund that `me1...`
 address with testnet MEC before deploying.
 
-The deployer does not need an ME ID. Borrowers do (see step 4).
+No key here needs an ME ID. Borrowers do (see step 4).
 
 ## 3. Upload and instantiate
 
@@ -80,9 +104,9 @@ Every tx pays at least 10,000 umec. me-hub rejects lower fees in CheckTx
 comes out below that. `CODE_ID=<id>` skips the upload. The demo copy and its
 lifecycle runner are described in DEMO.md.
 
-`deploy/instantiate.testnet.json` holds the real settings. Empty `admin`,
-`underwriter` and `treasury` become the deployer. Two values are different
-from the unit tests:
+`deploy/instantiate.testnet.json` holds the real settings. Empty `admin` and
+`treasury` become the deployer; `underwriter` must be filled in (§2). Two values
+are different from the unit tests:
 
 - **`denom` is `umec`.** The testnet has no USDT. Its bank supply holds only
   `umec` and one IBC token (`transfer/channel-1/urax`). Switch to the USDT

@@ -2246,3 +2246,30 @@ html:not(.lit) .nav.tone .brand .dot {
     min-height: 440px;
   }
 }
+
+/* the ME Pass mini-app's home (MINIAPP.md): who ME Pass says you are, then your record */
+.mepass-head {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 24px;
+  align-items: center;
+}
+.mepass-emblem {
+  width: 96px;
+}
+.mepass-emblem svg {
+  width: 100%;
+  height: auto;
+  display: block;
+}
+.mepass-id {
+  display: grid;
+  gap: 16px;
+  margin: 0;
+}
+.mepass-id dd {
+  margin: 4px 0 0;
+}
+.mepass + .page {
+  padding-top: 0;
+}

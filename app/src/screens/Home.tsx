@@ -192,26 +192,29 @@ function Shift({ run, tall }: { run?: RunEntry[]; tall: boolean }) {
 }
 
 /**
- * The agents, shown working: the underwriting agent's latest reason, word for word
- * from the chain, and the few lines that give Claude Code an agent's line through
- * Rillo's MCP server (agents/README.md). The key stays in the shell: Claude Code
+ * The agents, shown working: the underwriting agent's rule in plain words, and the few
+ * lines that give Claude Code an agent's line through Rillo's MCP server
+ * (agents/README.md). The rule's thresholds are the agent's own (agents/underwriter/rules.mjs)
+ * and its window is one loan term, so the real term is quoted; the demo's on-chain reasons,
+ * with their MEC amounts, stay on the run page. The key stays in the shell: Claude Code
  * expands ${VAR} in .mcp.json's env (code.claude.com/docs/en/mcp), so the file never holds it.
  */
-function AgentProof({ run }: { run?: RunEntry[] }) {
-  const reason = run?.filter((e) => e.reason).pop();
+function AgentProof() {
   const env = "${RILLO_AGENT_MNEMONIC}";
   const contract = "${RILLO_CONTRACT}";
   return (
     <>
-      {reason && (
-        <div class="onchain">
-          <p class="label">Rillo's underwriting agent, on chain</p>
-          <blockquote>{reason.reason}</blockquote>
-          <a class="link" href={href({ name: "run" })}>
-            From the testnet run
-          </a>
-        </div>
-      )}
+      <div class="onchain">
+        <p class="label">Rillo's underwriting agent</p>
+        <blockquote>
+          It lowers a cap when a record shows strain: two late repayments in the last five, three loans opened within {TERMS.termDays}{" "}
+          days, or an agent line nearly full and borrowing more each time.
+        </blockquote>
+        <p class="small muted">Fixed rules decide. A language model only words the reason, and every reason goes on chain with the change.</p>
+        <a class="link" href={href({ name: "run" })}>
+          Read its reasons in the recorded run
+        </a>
+      </div>
       <div class="onchain">
         <p class="label">Use your line from Claude Code: add this to .mcp.json. Both values come from your shell.</p>
         <pre class="snippet" tabIndex={0} aria-label="Claude Code configuration for the Rillo MCP server">
@@ -275,7 +278,7 @@ export function Home() {
               <div class="split-copy">
                 <h2 id="h-agents">Your AI agent gets a credit line, capped by you.</h2>
                 <p class="lead">The agent gets the money. The debt stays on your ME ID, and you can close the line at any time.</p>
-                <AgentProof run={runData} />
+                <AgentProof />
               </div>
               <div class="split-visual">
                 <AgentLine />

@@ -1,12 +1,15 @@
 {
   "name": "rillo-app",
   "private": true,
+  "version": "1.0.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
-    "types": "node scripts/gen-types.mjs"
+    "types": "node scripts/gen-types.mjs",
+    "build:mepass": "tsc --noEmit && VITE_RILLO_TARGET=mepass vite build --outDir dist-mepass && node scripts/pack-mepass.mjs",
+    "test:mepass": "node --experimental-strip-types --no-warnings --test scripts/mepass.test.mjs"
   },
   "dependencies": {
     "@fontsource-variable/manrope": "5.3.0",

@@ -175,7 +175,7 @@ The read-only check, on your computer:
 node mcp/server.mjs --check --contract me1... --agent me1...
 ```
 
-### Use it from Claude Code
+### Set it up in Claude Code (the documented setup)
 
 On your computer, in the repository root, add this to `.mcp.json` (project scope):
 
@@ -203,33 +203,13 @@ secret and can be committed.
 node agents/mcp/server.mjs`), but `--env` stores the value as written. Don't pass the
 phrase that way.
 
-### Use it from Claude Desktop
+### Claude Desktop: testnet only
 
-Edit `claude_desktop_config.json`:
-- macOS: `~/Library/Application Support/Claude/`
-- Windows: `%APPDATA%\Claude\`
-
-Then restart Desktop:
-
-```json
-{
-  "mcpServers": {
-    "rillo": {
-      "command": "node",
-      "args": ["/absolute/path/to/Rillo/agents/mcp/server.mjs"],
-      "env": {
-        "RILLO_CONTRACT": "me1...",
-        "RILLO_AGENT_MNEMONIC": "the agent's testnet phrase",
-        "RILLO_SESSION_CAP": "0.1"
-      }
-    }
-  }
-}
-```
-
-Desktop's documentation shows no `${VAR}` expansion, so the phrase sits in that file as
-plain text. Use only a dedicated testnet agent key with a small line, keep the file
-private to your user account, and keep the session cap set.
+Claude Desktop can run the same server (`claude_desktop_config.json`, same
+`mcpServers` block, absolute path to `agents/mcp/server.mjs`; see RESEARCH.md §3). Its
+documentation shows no `${VAR}` expansion, so the agent's seed phrase would sit in that
+file as plain text. Use it only on testnet, with a dedicated test-agent key, a small line
+and `RILLO_SESSION_CAP` set. Claude Code is the setup this project documents and tests.
 
 ## Hosting
 
