@@ -66,7 +66,10 @@ export function useRoute(): Route {
       const a = (e.target as Element).closest?.("a");
       if (!a || a.target || a.hasAttribute("download")) return;
       const url = new URL(a.href, window.location.href);
-      if (url.origin !== window.location.origin || url.pathname !== window.location.pathname || url.hash) return;
+      // protocol + host rather than origin: a page loaded from a file (the ME Pass zip) has
+      // an opaque origin, and its own links must still route in the page
+      const here = window.location;
+      if (url.protocol !== here.protocol || url.host !== here.host || url.pathname !== here.pathname || url.hash) return;
       e.preventDefault();
       if (url.search !== window.location.search) {
         history.pushState(null, "", url.search || window.location.pathname);

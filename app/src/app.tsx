@@ -15,6 +15,7 @@ import { Pool } from "./screens/Pool";
 import { Run } from "./screens/Run";
 import { Start } from "./screens/Start";
 import { Faq } from "./screens/Faq";
+import { MEPASS, MePassHome, MePassStart, ReadOnly, useExternalLinks } from "./mepass/MePass";
 
 // Borrow and Lend ship in the main bundle (about 10 KB gzip): loading them on
 // demand cost a whole round trip before the account showed. The transaction
@@ -33,13 +34,14 @@ function Screen({ title, lede, children }: { title: string; lede: string; childr
   );
 }
 
-const NAV: { r: Route; label: string }[] = [
+const NAV: { r: Route; label: string }[] = ([
   { r: { name: "pool" }, label: "Pool" },
   { r: { name: "run" }, label: "Run" },
   { r: { name: "borrow" }, label: "Borrow" },
   { r: { name: "lend" }, label: "Lend" },
   { r: { name: "faq" }, label: "FAQ" },
-];
+  // the mini-app is read-only: no Borrow or Lend in its menus (MINIAPP.md)
+] as { r: Route; label: string }[]).filter(({ r }) => !MEPASS || (r.name !== "borrow" && r.name !== "lend"));
 
 const TITLES: Record<Route["name"], string> = {
   home: "Rillo: credit for verified people on ME Network",
@@ -77,6 +79,9 @@ export function App() {
   const mainRef = useRef<HTMLElement>(null);
   const lineRef = useRef<HTMLSpanElement>(null);
   const [menu, setMenu] = useState(false);
+  useExternalLinks();
+  // the story landing is the web app's; the mini-app opens on the visitor's own record
+  const story = route.name === "home" && !MEPASS;
 
   // On navigation (not first load): focus the new heading, run the yellow line once.
   const first = useRef(true);
@@ -108,10 +113,10 @@ export function App() {
   }, [menu]);
 
   const cur = (r: Route) => (r.name === route.name ? "page" : undefined);
-  const endRun = useAsync(() => (route.name === "home" ? a.run() : Promise.resolve([])), [route.name]);
+  const endRun = useAsync(() => (story ? a.run() : Promise.resolve([])), [route.name]);
   return (
     <>
-      <header class={`nav ${route.name === "home" ? "tone" : ""}`}>
+      <header class={`nav ${story ? "tone" : ""}`}>
         <div class="wrap">
           <a class="skip" href="#main" onClick={(e) => (e.preventDefault(), mainRef.current?.focus())}>
             Skip to content
@@ -151,26 +156,27 @@ export function App() {
         </nav>
       )}
       <main id="main" ref={mainRef} tabIndex={-1}>
-        {route.name === "home" && <Home />}
+        {route.name === "home" && (MEPASS ? <MePassHome /> : <Home />)}
         {route.name === "score" && <Score address={route.address} />}
         {route.name === "pool" && <Pool />}
         {route.name === "run" && <Run />}
-        {route.name === "borrow" && (
+        {MEPASS && (route.name === "borrow" || route.name === "lend") && <ReadOnly />}
+        {!MEPASS && route.name === "borrow" && (
           <Screen title="Borrow" lede="Against your ME ID. 1% per loan.">
             <BorrowBody />
           </Screen>
         )}
-        {route.name === "lend" && (
+        {!MEPASS && route.name === "lend" && (
           <Screen title="Lend" lede="Earn from every loan's fee. No ME ID needed.">
             <LendBody />
           </Screen>
         )}
-        {route.name === "start" && <Start />}
+        {route.name === "start" && (MEPASS ? <MePassStart /> : <Start />)}
         {route.name === "faq" && <Faq />}
       </main>
-      <footer class={`closing ${route.name === "home" ? "full after" : ""}`}>
+      <footer class={`closing ${story ? "full after" : ""}`}>
         <div class="wrap">
-          {route.name === "home" && (
+          {story && (
             <div class="close">
               <div class="close-copy">
               <h2>Any ME address. Its Rillo score in one step.</h2>
@@ -224,7 +230,7 @@ export function App() {
               </ul>
             </div>
           </div>
-          <p class="legal">Unaudited. Testnet only: test MEC has no value. Rillo never asks for your recovery phrase.</p>
+          <p class="legal">Unaudited. Testnet only: test MEC has no value.{MEPASS ? " Read-only inside ME Pass." : ""} Rillo never asks for your recovery phrase.</p>
           </div>
         </div>
       </footer>

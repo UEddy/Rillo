@@ -27,6 +27,16 @@ npm run preview    # serve dist/ on http://localhost:4173
 Every network URL in `src/config.ts` is confirmed against ME's own sources (CLAUDE.md rule 10),
 and the file says where each was confirmed. `REPO` is Eddy's own repository, not an ME URL.
 
+## The ME Pass mini-app
+
+`npm run build:mepass` builds the same app as an ME Pass mini-app and packs
+`release/rillo-mepass-<version>.zip` for ME's Open Platform (5 MB limit). It's read-only: the
+visitor's own record from the address ME Pass shows, plus the pool and the run. Research, the
+registration steps and what Eddy must do in ME Pass are in [MINIAPP.md](MINIAPP.md).
+
+Tests: `npm run test:mepass` (bridge and packer), then `node scripts/test-mepass-e2e.mjs` (the
+package in Chromium from a file URL, with a fake ME Pass host).
+
 ## Screens and URLs
 
 One static `index.html`. Every screen has a real URL: `./`, `?v=score&a=me1…`, `?v=pool`,

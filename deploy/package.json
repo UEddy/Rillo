@@ -3,6 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "test": "node --test roles.test.mjs",
     "check": "node deploy.mjs instantiate.demo.json --check",
     "deploy:demo": "node deploy.mjs instantiate.demo.json",
     "demo:dry-run": "node ../demo/run.mjs --dry-run"

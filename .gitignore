@@ -4,3 +4,5 @@ schema/
 .env
 *.key
 node_modules/
+dist-mepass/
+release/

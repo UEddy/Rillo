@@ -15,7 +15,9 @@
 //   CODE_ID    skip the upload and instantiate this code id
 //   GAS_PRICE  default: the node's minimum gas price
 //
-// Admin, underwriter and treasury left empty in the config are set to the deployer.
+// Admin and treasury left empty in the config are set to the deployer. The underwriter
+// must be set to the underwriter agent's own address: an empty one, or one equal to the
+// admin, is refused before anything is signed (roles.mjs, DEPLOY.md §2).
 
 import { readFileSync } from "node:fs";
 import { basename, resolve } from "node:path";
@@ -34,6 +36,7 @@ import {
   promptWallet,
   refuseEnvKeys,
 } from "./lib.mjs";
+import { checkRoles } from "./roles.mjs";
 
 const WASM = process.env.WASM ?? new URL("../artifacts/rillo_credit.wasm", import.meta.url).pathname;
 const VERSION = "v0.1";
@@ -63,6 +66,7 @@ function loadConfig() {
   if (missing.length) throw new Error(`${CONFIG_PATH} is missing ${missing.join(", ")}`);
   // The contract's validate_config is the authority (and the shipped files are
   // covered by contracts/rillo-credit/src/tests.rs); this only catches typos early.
+  checkRoles(msg);
   return msg;
 }
 
@@ -96,7 +100,10 @@ async function preflight() {
   return { wasm, price, msg };
 }
 
-const { wasm, price, msg } = await preflight();
+const { wasm, price, msg } = await preflight().catch((e) => {
+  console.error(`refused: ${e.message}`);
+  process.exit(1);
+});
 if (check) process.exit(0);
 
 refuseEnvKeys();
@@ -105,6 +112,13 @@ const client = await SigningCosmWasmClient.connectWithSigner(RPC, wallet, { gasP
 if ((await client.getChainId()) !== CHAIN_ID) throw new Error("RPC is not on " + CHAIN_ID);
 const bal = await client.getBalance(address, price.denom);
 console.log(`deployer  ${address}  balance ${bal.amount}${bal.denom}`);
+try {
+  checkRoles(msg, address);
+} catch (e) {
+  console.error(`refused: ${e.message}`);
+  process.exit(1);
+}
+console.log(`underwriter ${msg.underwriter}`);
 
 let codeId = process.env.CODE_ID ? Number(process.env.CODE_ID) : undefined;
 if (!codeId) {
@@ -115,7 +129,7 @@ if (!codeId) {
   console.log(`          ${txLink(up.transactionHash)}`);
 }
 
-for (const k of ["admin", "underwriter", "treasury"]) if (!msg[k]) msg[k] = address;
+for (const k of ["admin", "treasury"]) if (!msg[k]) msg[k] = address;
 // Simulate + 1.4x, with the chain's 10000umec fee floor (see lib.mjs).
 const instFee = await estimateFee(client, address, [instantiateMsg(address, codeId, msg, LABEL, address)], price);
 const inst = await client.instantiate(address, codeId, msg, LABEL, instFee, { admin: address });
