@@ -19,6 +19,8 @@ mod tests_audit2;
 #[cfg(test)]
 mod tests_lifecycle;
 #[cfg(test)]
+mod tests_multisig;
+#[cfg(test)]
 mod tests_props;
 
 pub use crate::error::ContractError;
