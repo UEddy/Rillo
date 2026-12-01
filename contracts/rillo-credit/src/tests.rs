@@ -42,7 +42,7 @@ pub(crate) struct MeHub {
     pub(crate) rebound: HashMap<String, String>,
 }
 
-fn read_varint(b: &[u8], i: &mut usize) -> u64 {
+pub(crate) fn read_varint(b: &[u8], i: &mut usize) -> u64 {
     let (mut v, mut shift) = (0u64, 0);
     loop {
         let byte = b[*i];
@@ -56,7 +56,7 @@ fn read_varint(b: &[u8], i: &mut usize) -> u64 {
 }
 
 /// Decode `string address = 1; uint64 id = 2;`
-fn decode(b: &[u8]) -> (String, u64) {
+pub(crate) fn decode(b: &[u8]) -> (String, u64) {
     let (mut i, mut addr, mut id) = (0, String::new(), 0);
     while i < b.len() {
         let tag = read_varint(b, &mut i);

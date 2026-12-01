@@ -24,6 +24,7 @@ schemars = "0.8"
 thiserror = "1.0"
 
 [dev-dependencies]
+anyhow = "1"
 cw-multi-test = "0.20.1"
 cw3 = "=1.1.2"
 cw3-fixed-multisig = { version = "=1.1.2", features = ["library"] }
