@@ -85,8 +85,13 @@ can be shown on testnet in about 25 minutes. The product's terms are the real se
   - `pool.rs`: senior and first-loss accounting.
   - `score.rs`: the score and limits.
   - `contract.rs`: messages and rules.
-  - `tests.rs`: lifecycle tests against a mock ME Hub that answers the Stargate queries
-    the way the chain does.
+  - `tests.rs`: the harness: a mock ME Hub that answers the Stargate queries the way the
+    chain does, a simulated bank, and every invariant checked after every message.
+  - `tests_attacks.rs`, `tests_audit.rs`, `tests_audit2.rs`: one test per attack and per
+    finding of two independent hostile audits. `tests_lifecycle.rs`: full lifecycles.
+    `tests_props.rs`: random action sequences (proptest).
+- [SECURITY.md](SECURITY.md): every finding, its proof test, its fix, and the known limits.
+  The contract is unaudited by any third party.
 - `deploy/`: upload and instantiate on testnet (`deploy.mjs <config.json>`), and the two
   configs. See [DEPLOY.md](DEPLOY.md).
 - `demo/run.mjs`: runs the full lifecycle against the demo copy and prints every tx with

@@ -114,22 +114,25 @@ Target: first prize. Every judging criterion should land at 9+ out of 10.
 
 ## How promotion works
 
-An on-time repayment always counts as on time and adds +25 to the score, up to +300. It
-raises the tier by one only if all of these hold (`promotion_check` in `contract.rs`):
-1. The tier is below the top.
-2. The loan used at least `min_utilization_bps` (50%) of the limit at the time.
-3. The loan was outstanding at least `min_promotion_age_secs`.
-4. The last promotion was at least `promotion_cooldown_secs` ago (`last_promoted_at` on
+An on-time repayment always counts as on time. It adds +25 to the score (up to +300) only
+if the loan used at least `min_utilization_bps` (50%) of its limit, so dust loans can't
+farm the score. It raises the tier by one only if all of these hold (`promotion_check` in
+`contract.rs`):
+1. No defaulted loan of that ME ID is unpaid (otherwise `frozen`).
+2. The tier is below the top.
+3. The loan used at least `min_utilization_bps` (50%) of the limit at the time.
+4. The loan was outstanding at least `min_promotion_age_secs`.
+5. The last promotion was at least `promotion_cooldown_secs` ago (`last_promoted_at` on
    the credit record).
 
 More rules:
 - **Attribute:** each repayment reports `promotion` = `promoted`, `too_young`, `cooldown`,
-  `low_utilization`, `top_tier` or `none`. wasmd rejects empty attribute values, so it's
+  `low_utilization`, `top_tier`, `frozen` or `none`. wasmd rejects empty attribute values, so it's
   never empty.
 - **Query:** the `credit` query returns `next_promotion_after`.
 - **Demotion:** a late repayment drops one tier, and a default resets the tier to 0.
 - **Commitment bonus:** it lifts tier 0 to 1 once, and counts as a promotion for the
-  cooldown.
+  cooldown. The fixed deposit must stay locked at least one more loan term.
 - **Real settings:** reaching tier 3 takes at least three 7-day loans.
 - **Tests:** `bust_out_farming_stays_at_tier_zero`,
   `bust_out_farming_cannot_pass_tier_one_within_the_cooldown`,
@@ -137,6 +140,28 @@ More rules:
   `promotion_works_once_both_rules_are_met`,
   `cooldown_blocks_a_second_promotion_inside_its_window`,
   `commitment_bonus_starts_the_cooldown`.
+
+## Security (SECURITY.md, contract 0.2.0)
+
+Two independent hostile audits plus an attack list; every finding has a test that failed
+first. Rules the code now enforces (don't undo them):
+- The Did answer counts only if `info.address` equals the queried address: me-hub keeps an
+  old address's entry after ME re-binds an ME ID (A7).
+- No deposits into a layer with unrecovered losses (`TrancheImpaired`); the admin's
+  per-loan `WriteOff` reopens it, and money repaid on a written-off loan is income split
+  by assets (A1, B1).
+- Deposits are locked one loan term, fixed at deposit (A2, B4). Exits are priced with
+  overdue principal written down (A3). A first-loss exit must cover its minimum of the
+  money lent out; new loans still need first-loss at its minimum share of the pool, and
+  senior deposits that would break that are refused (A4, B2).
+- The fee rounds up (at least 1 unit per loan). MarkDefault spends the vault first, and
+  AutoRepay refuses while a same-ME-ID loan is past grace (A12, B3).
+- Config: durations at most 10 years; `autorepay_window_secs <= loan_term_secs -
+  min_promotion_age_secs`; admin, underwriter and treasury distinct from each other's
+  roles and from the contract. Unknown KYC numbers fail closed.
+- `migrate` refuses foreign state, downgrades and anything older than 0.2.0.
+- Tests: `cargo test` runs about 110 tests, including random action sequences
+  (`PROPTEST_CASES` for more); the harness checks every invariant after every message.
 
 ## Open questions (answer from sources before building on them)
 
@@ -221,10 +246,10 @@ Researched 2026-11-27 against me-hub `1e9eff8` (mainnet's exact commit), me-docs
      refund 40% of their fees to the deployer.
    - Upload: gas ≈ (gzip bytes + 400) × tx_size_cost + 3 × wasm bytes + 75k. This fits
      three testnet `MsgStoreCode`s within 2% (`x/wasm/types/gas_register.go`
-     CompileCost 3, no me-hub override). The current build is 434,921 B raw, and 145,704 B
-     after CosmJS's level-9 gzip. CosmJS uploads with a 1.1× gas margin.
-     - Mainnet: about 2.84M gas, **about 0.00062 MEC**.
-     - Testnet: about 16.0M gas, about 0.0035 MEC.
+     CompileCost 3, no me-hub override). The 0.2.0 build is 466,035 B raw, and 156,589 B
+     after a level-9 gzip. CosmJS uploads with a 1.1× gas margin.
+     - Mainnet: about 3.35M gas, **about 0.00067 MEC**.
+     - Testnet: about 18.9M gas, about 0.0038 MEC.
    - Instantiate and each execute: testnet gas is median 205k and 235k (max 424k and 946k).
      With CosmJS's 1.4× margin most land on the floor, so **about 0.0001 to 0.00027 MEC
      per tx**. The floor is enforced: none of 144 sampled testnet wasm txs paid less, and
@@ -237,13 +262,13 @@ Researched 2026-11-27 against me-hub `1e9eff8` (mainnet's exact commit), me-docs
      **2 USDT** = first-loss 1 USDT + senior 1 USDT, with a 1 USDT loan and a tier-0 limit
      of at least 1.01 USDT (the 1% fee is included).
      - Borrowing needs first-loss > 0 and junior ratio ≥ `min_junior_ratio_bps`
-       (`contract.rs:310-318`).
-     - `apply_loss` takes junior first (`pool.rs:78-89`), so the default shows
+       (`open_loan` in `contract.rs`).
+     - `apply_loss` in `pool.rs` takes junior first, so the default shows
        `first_loss_absorbed=1000000, senior_absorbed=0`.
      - There's no minimum deposit.
      - If the borrower is Eddy's own ME ID, the defaulted 1 USDT stays with him. That ME
        ID is then frozen in this contract until repaid.
-   - **Timing:** a default is only possible after `due + grace` (`contract.rs:558-560`),
+   - **Timing:** a default is only possible after `due + grace` (`exec_mark_default` in `contract.rs`),
      which is 21 days with the testnet config. A mainnet default before Dec 21 needs a
      short `loan_term_secs` / `grace_secs` at instantiate. Eddy decides that trade-off.
    - To replace these estimates with exact numbers, simulate on testnet with a funded key,
@@ -497,5 +522,7 @@ separate admin key that can pause (pause blocks new loans only) and migrate.
   agents for steps 7, 8, 10 and 13. `.github/workflows/agents.yml` is off until the repo
   variable `RILLO_AGENTS_ENABLED` is true.
 - `contracts/rillo-credit`: the contract. `meid.rs` (ME queries), `pool.rs`
-  (senior/first-loss accounting), `score.rs` (score and limits), `contract.rs`,
-  `tests.rs` (lifecycle tests against a mock ME Hub).
+  (senior/first-loss accounting), `score.rs` (score and limits), `contract.rs`. Tests:
+  `tests.rs` (harness: mock ME Hub, simulated bank, invariants), `tests_attacks.rs`,
+  `tests_audit.rs`, `tests_audit2.rs`, `tests_lifecycle.rs`, `tests_props.rs` (proptest).
+  SECURITY.md has every finding, its test and its fix.
