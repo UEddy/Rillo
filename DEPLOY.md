@@ -20,7 +20,7 @@ gas that is at most 0.006 MEC per upload.
 ## 1. Build and check
 
 ```sh
-cargo test --locked          # 34 tests
+cargo test --locked          # 112 tests (SECURITY.md), incl. 2 property tests x 512 sequences
 
 docker run --rm -v "$(pwd)":/code \
   --mount type=volume,source=registry_cache,target=/usr/local/cargo/registry \
@@ -40,10 +40,19 @@ cosmwasm-check --available-capabilities \
   proxy, add `--network host`, mount the proxy CA and set
   `CARGO_HTTP_CAINFO` and `HTTPS_PROXY` on the `docker run`.
 
-Reference build (`artifacts/checksums.txt`):
-`5e62ad2a2dbc8a888e8fe548066fead97ba343720aadb971cd6e7694bbb16504  rillo_credit.wasm`
-(434,921 bytes; 145,704 bytes after CosmJS's level-9 gzip). This build has the 1% fee
-default and the promotion age and cooldown rules. It passes `cosmwasm-check 1.4.1`.
+Reference build, contract 0.2.0 (`artifacts/checksums.txt`, built 2026-12-01 with
+`cosmwasm/optimizer:0.16.1` from commit `fd2f4db`):
+`6071dbdde432ae48ed17f8d475a39ea0c8f64cfa1952d9b016fcfab5887cea6b  rillo_credit.wasm`
+(466,035 bytes; 156,589 bytes after a level-9 gzip). It has every fix in SECURITY.md and
+passes `cosmwasm-check 1.4.1` with the chain's capabilities. The CI job's
+`rillo-credit-wasm` artifact should give the same hash; if it doesn't, use the CI one and
+record it here. The 0.1 build (`5e62ad2a...`, 434,921 bytes) is superseded: don't deploy it.
+
+Config rules the contract enforces at instantiate and on every config change
+(`validate_config`, SECURITY.md):
+- `loan_term_secs` 1 to 10 years; `grace_secs` and `autorepay_window_secs` at most 10 years;
+- `autorepay_window_secs <= loan_term_secs - min_promotion_age_secs`;
+- `underwriter` different from `admin`; none of admin, underwriter, treasury is the contract.
 
 ## 2. Keys: four, all separate
 
