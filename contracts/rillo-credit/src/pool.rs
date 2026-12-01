@@ -4,7 +4,7 @@
 //! == pool.idle + pool.lent. Vault balances and protocol fees are tracked
 //! separately and never count as lender money.
 
-use cosmwasm_std::{Uint128, Uint256};
+use cosmwasm_std::{StdError, StdResult, Uint128, Uint256};
 
 use crate::state::{Config, Pool, Tranche};
 
@@ -12,11 +12,15 @@ use crate::state::{Config, Pool, Tranche};
 pub const VIRTUAL_SHARES: u128 = 1_000_000;
 pub const VIRTUAL_ASSETS: u128 = 1;
 
-pub fn shares_for_deposit(t: &Tranche, amount: Uint128) -> Uint128 {
-    amount.multiply_ratio(
-        t.total_shares + Uint128::new(VIRTUAL_SHARES),
-        t.total_assets + Uint128::new(VIRTUAL_ASSETS),
-    )
+/// Shares for a deposit, rounded down (in the pool's favour). Checked: a deposit too
+/// large for the share math is an error, never a panic.
+pub fn shares_for_deposit(t: &Tranche, amount: Uint128) -> StdResult<Uint128> {
+    amount
+        .checked_multiply_ratio(
+            t.total_shares.checked_add(Uint128::new(VIRTUAL_SHARES))?,
+            t.total_assets.checked_add(Uint128::new(VIRTUAL_ASSETS))?,
+        )
+        .map_err(|e| StdError::generic_err(format!("deposit too large for the share math: {e}")))
 }
 
 pub fn assets_for_shares(t: &Tranche, shares: Uint128) -> Uint128 {
@@ -166,10 +170,10 @@ mod tests {
         // attacker deposits 1 unit, then "donates" is impossible here because
         // assets only change through accounting, but check rounding anyway
         let mut tr = Tranche::default();
-        let sh = shares_for_deposit(&tr, Uint128::new(1));
+        let sh = shares_for_deposit(&tr, Uint128::new(1)).unwrap();
         tr.total_shares += sh;
         tr.total_assets += Uint128::new(1);
-        let victim = shares_for_deposit(&tr, Uint128::new(1_000_000));
+        let victim = shares_for_deposit(&tr, Uint128::new(1_000_000)).unwrap();
         assert!(victim > Uint128::zero());
         tr.total_shares += victim;
         tr.total_assets += Uint128::new(1_000_000);

@@ -1,12 +1,12 @@
 //! Lifecycle tests against a mock ME Hub that answers the whitelisted
 //! Stargate queries the same way the real chain does (proto JSON).
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 
 use cosmwasm_std::testing::{mock_env, mock_info, MockApi, MockQuerier, MockStorage};
 use cosmwasm_std::{
-    coins, from_json, Addr, BankMsg, ContractResult, CosmosMsg, Empty, Env, OwnedDeps, Querier,
-    QuerierResult, QueryRequest, Response, SystemError, SystemResult, Timestamp, Uint128,
+    coins, from_json, Addr, BankMsg, Coin, ContractResult, CosmosMsg, Empty, Env, OwnedDeps, Order,
+    Querier, QuerierResult, QueryRequest, Response, SystemError, SystemResult, Timestamp, Uint128,
 };
 
 use crate::contract::{execute, instantiate, query};
@@ -16,20 +16,30 @@ use crate::msg::{
     AgentLinesResponse, ConfigUpdate, CreditResponse, ExecuteMsg, InstantiateMsg, LenderResponse,
     LoansResponse, PoolResponse, QueryMsg, TrancheKind,
 };
-use crate::state::{Loan, LoanStatus};
+use crate::pool::assets_for_shares;
+use crate::score::{compute, credit_limit};
+use crate::state::{
+    Loan, LoanStatus, CONFIG, JUNIOR, LINES, LOANS, POOL, RECORDS, SENIOR, SHARES, TRANCHE_JUNIOR,
+    TRANCHE_SENIOR, VAULTS,
+};
 
-const USDT: &str = "uusdt";
-const DAY: u64 = 86_400;
+pub(crate) const USDT: &str = "uusdt";
+pub(crate) const DAY: u64 = 86_400;
 
 // ---------------------------------------------------------------- mock ME Hub
 
 #[derive(Default)]
-struct MeHub {
+pub(crate) struct MeHub {
     base: MockQuerier,
     /// address -> (did, status, kyc level name)
-    dids: HashMap<String, (String, String, String)>,
+    pub(crate) dids: HashMap<String, (String, String, String)>,
     /// id -> proto JSON of FixedDeposit
-    deposits: HashMap<u64, String>,
+    pub(crate) deposits: HashMap<u64, String>,
+    /// address -> raw Did query answer, overriding `dids` (malformed-response tests)
+    pub(crate) raw_did: HashMap<String, SystemResult<ContractResult<cosmwasm_std::Binary>>>,
+    /// queried address -> the `info.address` the chain reports (after ME re-binds an
+    /// ME ID, the old address still resolves, but names the new address)
+    pub(crate) rebound: HashMap<String, String>,
 }
 
 fn read_varint(b: &[u8], i: &mut usize) -> u64 {
@@ -72,10 +82,14 @@ impl Querier for MeHub {
         match req {
             QueryRequest::Stargate { path, data } if path == DID_QUERY_PATH => {
                 let (addr, _) = decode(data.as_slice());
+                if let Some(r) = self.raw_did.get(&addr) {
+                    return r.clone();
+                }
+                let shown = self.rebound.get(&addr).cloned().unwrap_or_else(|| addr.clone());
                 match self.dids.get(&addr) {
                     Some((did, status, lvl)) => SystemResult::Ok(ContractResult::Ok(
                         format!(
-                            r#"{{"info":{{"did":"{did}","address":"{addr}","pubkey":"","status":"{status}","regionId":"","kycLevel":"{lvl}","sub_account":""}}}}"#
+                            r#"{{"info":{{"did":"{did}","address":"{shown}","pubkey":"","status":"{status}","regionId":"","kycLevel":"{lvl}","sub_account":""}}}}"#
                         )
                         .into_bytes()
                         .into(),
@@ -97,24 +111,39 @@ impl Querier for MeHub {
     }
 }
 
-type Deps = OwnedDeps<MockStorage, MockApi, MeHub>;
+pub(crate) type Deps = OwnedDeps<MockStorage, MockApi, MeHub>;
 
-struct T {
-    deps: Deps,
-    env: Env,
-    denom: String,
+/// The test chain: the contract, a mock ME Hub, and a simulated bank that follows
+/// every coin in and out, so the accounting can be checked against real money.
+pub(crate) struct T {
+    pub(crate) deps: Deps,
+    pub(crate) env: Env,
+    pub(crate) denom: String,
+    /// The contract's bank balance in the pool denom, as the chain would hold it.
+    pub(crate) balance: u128,
+    /// Coins of other denoms the contract holds (only donations may put any here).
+    pub(crate) other: BTreeMap<String, u128>,
+    /// Sent straight to the contract with a bank transfer, never through execute.
+    pub(crate) donated: u128,
+    /// Per lender: total deposited and total withdrawn, in the pool denom.
+    pub(crate) deposited: BTreeMap<String, u128>,
+    pub(crate) withdrawn: BTreeMap<String, u128>,
+    /// Protocol fees paid out to the treasury so far.
+    pub(crate) claimed: u128,
+    /// Set false to run a step without the invariant check (never in a test's end state).
+    pub(crate) checks: bool,
 }
 
-fn lvl(n: u8) -> String {
+pub(crate) fn lvl(n: u8) -> String {
     ["KYC_LEVEL_NONE", "KYC_LEVEL_ONE", "KYC_LEVEL_TWO", "KYC_LEVEL_THREE", "KYC_LEVEL_FOUR", "KYC_LEVEL_FIVE"][n as usize].into()
 }
 
-fn ladder() -> Vec<Uint128> {
+pub(crate) fn ladder() -> Vec<Uint128> {
     // 5, 20, 50, 150 USDT (6 decimals)
     vec![5_000_000u128, 20_000_000, 50_000_000, 150_000_000].into_iter().map(Uint128::new).collect()
 }
 
-fn init_msg() -> InstantiateMsg {
+pub(crate) fn init_msg() -> InstantiateMsg {
     InstantiateMsg {
         admin: Some("admin".into()),
         denom: USDT.into(),
@@ -140,11 +169,11 @@ fn init_msg() -> InstantiateMsg {
 }
 
 impl T {
-    fn new() -> Self {
+    pub(crate) fn new() -> Self {
         Self::with_config(init_msg())
     }
 
-    fn with_config(msg: InstantiateMsg) -> Self {
+    pub(crate) fn with_config(msg: InstantiateMsg) -> Self {
         let denom = msg.denom.clone();
         let mut deps = OwnedDeps {
             storage: MockStorage::default(),
@@ -155,29 +184,71 @@ impl T {
         let mut env = mock_env();
         env.block.time = Timestamp::from_seconds(1_800_000_000);
         instantiate(deps.as_mut(), env.clone(), mock_info("deployer", &[]), msg).unwrap();
-        let mut t = T { deps, env, denom };
+        let mut t = T {
+            deps,
+            env,
+            denom,
+            balance: 0,
+            other: BTreeMap::new(),
+            donated: 0,
+            deposited: BTreeMap::new(),
+            withdrawn: BTreeMap::new(),
+            claimed: 0,
+            checks: true,
+        };
         t.human("alice", "did:me:alice", 2);
         t.human("bob", "did:me:bob", 3);
         t.human("carol", "did:me:carol", 1);
         t
     }
 
-    fn human(&mut self, addr: &str, did: &str, level: u8) {
+    pub(crate) fn human(&mut self, addr: &str, did: &str, level: u8) {
         self.deps.querier.dids.insert(addr.into(), (did.into(), "DID_STATUS_ACTIVE".into(), lvl(level)));
     }
 
-    fn deactivate(&mut self, addr: &str) {
+    pub(crate) fn deactivate(&mut self, addr: &str) {
         self.deps.querier.dids.get_mut(addr).unwrap().1 = "DID_STATUS_INACTIVE".into();
     }
 
-    fn advance(&mut self, secs: u64) {
+    pub(crate) fn advance(&mut self, secs: u64) {
         self.env.block.time = self.env.block.time.plus_seconds(secs);
     }
 
-    fn exec(&mut self, sender: &str, funds: u128, msg: ExecuteMsg) -> Result<Response, ContractError> {
+    pub(crate) fn exec(&mut self, sender: &str, funds: u128, msg: ExecuteMsg) -> Result<Response, ContractError> {
         let f = if funds > 0 { coins(funds, &self.denom) } else { vec![] };
-        let r = execute(self.deps.as_mut(), self.env.clone(), mock_info(sender, &f), msg);
-        self.check_invariant();
+        self.exec_coins(sender, f, msg)
+    }
+
+    /// Execute with any funds. On success the bank follows: funds in, BankMsg::Send out.
+    /// On failure nothing moves (the chain reverts the whole tx).
+    pub(crate) fn exec_coins(&mut self, sender: &str, funds: Vec<Coin>, msg: ExecuteMsg) -> Result<Response, ContractError> {
+        let r = execute(self.deps.as_mut(), self.env.clone(), mock_info(sender, &funds), msg);
+        if let Ok(resp) = &r {
+            for c in &funds {
+                if c.denom == self.denom {
+                    self.balance += c.amount.u128();
+                } else {
+                    *self.other.entry(c.denom.clone()).or_default() += c.amount.u128();
+                }
+            }
+            assert!(resp.messages.iter().all(|m| matches!(m.msg, CosmosMsg::Bank(BankMsg::Send { .. }))), "only bank sends");
+            for (to, amt) in sent(resp) {
+                assert!(self.balance >= amt, "the contract would send {amt} with only {} on hand", self.balance);
+                self.balance -= amt;
+                let action = resp.attributes.iter().find(|a| a.key == "action").map(|a| a.value.as_str());
+                match action {
+                    Some("rillo/withdraw") => *self.withdrawn.entry(to.clone()).or_default() += amt,
+                    Some("rillo/claim_protocol_fees") => self.claimed += amt,
+                    _ => {}
+                }
+            }
+            if resp.attributes.iter().any(|a| a.key == "action" && a.value == "rillo/deposit") {
+                *self.deposited.entry(sender.to_string()).or_default() += funds.iter().map(|c| c.amount.u128()).sum::<u128>();
+            }
+        }
+        if self.checks {
+            self.check_invariant();
+        }
         if let Ok(resp) = &r {
             // wasmd v0.43 rejects the whole tx on an empty attribute key or
             // value (x/wasm/keeper/events.go:52-60); the mock would not.
@@ -188,53 +259,144 @@ impl T {
         r
     }
 
-    fn q<R: serde::de::DeserializeOwned>(&self, msg: QueryMsg) -> R {
+    /// A plain bank transfer to the contract: no execute, no accounting.
+    pub(crate) fn donate(&mut self, amount: u128) {
+        self.balance += amount;
+        self.donated += amount;
+    }
+
+    pub(crate) fn q<R: serde::de::DeserializeOwned>(&self, msg: QueryMsg) -> R {
         from_json(query(self.deps.as_ref(), self.env.clone(), msg).unwrap()).unwrap()
     }
 
-    fn pool(&self) -> PoolResponse {
+    pub(crate) fn pool(&self) -> PoolResponse {
         self.q(QueryMsg::Pool {})
     }
 
-    fn credit(&self, did: &str) -> CreditResponse {
+    pub(crate) fn credit(&self, did: &str) -> CreditResponse {
         self.q(QueryMsg::Credit { did: did.into() })
     }
 
-    fn loan(&self, id: u64) -> Loan {
+    pub(crate) fn loan(&self, id: u64) -> Loan {
         self.q(QueryMsg::Loan { id })
     }
 
-    /// Lender money is fully accounted for at every step.
-    fn check_invariant(&self) {
-        let p = self.pool();
+    /// Every invariant, checked against storage and the simulated bank after every message.
+    pub(crate) fn check_invariant(&self) {
+        let st = &self.deps.storage;
+        let cfg = CONFIG.load(st).unwrap();
+        let pool = POOL.load(st).unwrap();
+        let senior = SENIOR.load(st).unwrap();
+        let junior = JUNIOR.load(st).unwrap();
+        // I1. Real money: the contract holds exactly what it owes, plus donations.
         assert_eq!(
-            p.senior.total_assets + p.first_loss.total_assets,
-            p.pool.idle + p.pool.lent,
-            "pool invariant broken: {p:?}"
+            self.balance,
+            pool.idle.u128() + pool.vaults.u128() + pool.protocol_fees.u128() + self.donated,
+            "bank balance != idle + vaults + protocol fees + donations: {pool:?}"
         );
+        assert!(self.other.values().all(|v| *v == 0), "the contract accepted a foreign denom: {:?}", self.other);
+        // I2. Lender money: both layers together are exactly idle cash plus principal out.
+        assert_eq!(senior.total_assets + junior.total_assets, pool.idle + pool.lent, "pool invariant broken: {pool:?}");
+        // I3. Shares: each layer's total is the sum of every holder's shares.
+        for (key, t) in [(TRANCHE_SENIOR, &senior), (TRANCHE_JUNIOR, &junior)] {
+            let sum: u128 = SHARES
+                .range(st, None, None, Order::Ascending)
+                .map(|r| r.unwrap())
+                .filter(|((k, _), _)| *k == key)
+                .map(|(_, v)| v.u128())
+                .sum();
+            assert_eq!(sum, t.total_shares.u128(), "tranche {key} shares don't add up");
+        }
+        // I4. Vaults: the pool's vault total is the sum of every ME ID's vault.
+        let vsum: u128 = VAULTS.range(st, None, None, Order::Ascending).map(|r| r.unwrap().1.u128()).sum();
+        assert_eq!(vsum, pool.vaults.u128(), "vault total drifted");
+        // I5-I6. Debt: lent is the principal still out on active loans; each record's
+        // outstanding is exactly what its active and defaulted loans still owe.
+        let loans: Vec<Loan> = LOANS.range(st, None, None, Order::Ascending).map(|r| r.unwrap().1).collect();
+        let lent: u128 = loans.iter().filter(|l| l.status == LoanStatus::Active).map(|l| l.principal_outstanding().u128()).sum();
+        assert_eq!(lent, pool.lent.u128(), "pool.lent != active principal outstanding");
+        let defaulted_principal: u128 =
+            loans.iter().filter(|l| l.status == LoanStatus::Defaulted).map(|l| l.principal_outstanding().u128()).sum();
+        assert!(
+            senior.unrecovered_loss.u128() + junior.unrecovered_loss.u128() <= defaulted_principal,
+            "more loss on the books than defaulted principal still owed"
+        );
+        for r in RECORDS.range(st, None, None, Order::Ascending) {
+            let (did, rec) = r.unwrap();
+            let mine = loans.iter().filter(|l| l.did == did);
+            let owed: u128 = mine
+                .clone()
+                .filter(|l| matches!(l.status, LoanStatus::Active | LoanStatus::Defaulted))
+                .map(|l| l.owed().u128())
+                .sum();
+            assert_eq!(rec.outstanding.u128(), owed, "{did}: outstanding != what its loans owe");
+            assert_eq!(rec.active_loans as usize, mine.clone().filter(|l| l.status == LoanStatus::Active).count(), "{did}: active count");
+            assert_eq!(
+                rec.unresolved_defaults as usize,
+                mine.clone().filter(|l| l.status == LoanStatus::Defaulted).count(),
+                "{did}: unresolved defaults"
+            );
+            // I7. Score range, ladder ceiling, freeze.
+            let sc = compute(&rec).score;
+            assert!((300..=850).contains(&sc), "{did}: score {sc}");
+            let top = cfg.limit_ladder[(rec.tier as usize).min(cfg.limit_ladder.len() - 1)];
+            let lim = credit_limit(&cfg, &rec);
+            assert!(lim <= top, "{did}: limit above its tier");
+            if rec.unresolved_defaults > 0 {
+                assert!(lim.is_zero(), "{did}: frozen yet has a limit");
+                assert_eq!(rec.tier, 0, "{did}: frozen above tier 0");
+            }
+            assert!((rec.tier as usize) < cfg.limit_ladder.len().max(rec.tier as usize + 1));
+        }
+        // I8. Agent lines: outstanding is the principal still owed on that agent's loans.
+        for r in LINES.range(st, None, None, Order::Ascending) {
+            let (agent, line) = r.unwrap();
+            let out: u128 = loans
+                .iter()
+                .filter(|l| l.agent.as_ref() == Some(&agent) && l.did == line.did)
+                .filter(|l| matches!(l.status, LoanStatus::Active | LoanStatus::Defaulted))
+                .map(|l| l.principal_outstanding().u128())
+                .sum();
+            assert_eq!(line.outstanding.u128(), out, "line {agent}: outstanding drifted");
+        }
+        // I9. No value from nowhere: what lenders took out plus what they still hold
+        // never exceeds what they put in plus the fees lenders earned.
+        let fees_paid: u128 = loans.iter().map(|l| l.repaid.saturating_sub(l.principal).u128()).sum();
+        let lender_fees = fees_paid.saturating_sub(pool.protocol_fees.u128() + self.claimed);
+        let out: u128 = self.withdrawn.values().sum();
+        let inn: u128 = self.deposited.values().sum();
+        assert!(
+            out + senior.total_assets.u128() + junior.total_assets.u128() <= inn + lender_fees,
+            "lenders hold or took more than deposits plus fees: out {out} + assets vs in {inn} + fees {lender_fees}"
+        );
+        // I10. Each holder's claim is never worth more than the whole layer.
+        for ((key, _), sh) in SHARES.range(st, None, None, Order::Ascending).map(|r| r.unwrap()) {
+            let t = if key == TRANCHE_SENIOR { &senior } else { &junior };
+            assert!(assets_for_shares(t, sh) <= t.total_assets + Uint128::one());
+        }
     }
 
-    fn fund_pool(&mut self, senior: u128, junior: u128) {
+    pub(crate) fn fund_pool(&mut self, senior: u128, junior: u128) {
         self.exec("lender_s", senior, ExecuteMsg::Deposit { tranche: TrancheKind::Senior }).unwrap();
         self.exec("lender_j", junior, ExecuteMsg::Deposit { tranche: TrancheKind::FirstLoss }).unwrap();
     }
 
-    fn borrow(&mut self, who: &str, amount: u128) -> Result<u64, ContractError> {
+    pub(crate) fn borrow(&mut self, who: &str, amount: u128) -> Result<u64, ContractError> {
         let r = self.exec(who, 0, ExecuteMsg::Borrow { amount: Uint128::new(amount) })?;
         Ok(attr(&r, "loan_id").parse().unwrap())
     }
 
-    fn repay_all(&mut self, payer: &str, id: u64) -> Response {
+    pub(crate) fn repay_all(&mut self, payer: &str, id: u64) -> Response {
         let owed = self.loan(id).owed().u128();
         self.exec(payer, owed, ExecuteMsg::Repay { loan_id: id }).unwrap()
     }
 }
 
-fn attr(r: &Response, key: &str) -> String {
+pub(crate) fn attr(r: &Response, key: &str) -> String {
     r.attributes.iter().find(|a| a.key == key).unwrap_or_else(|| panic!("no attr {key}")).value.clone()
 }
 
-fn sent(r: &Response) -> Vec<(String, u128)> {
+pub(crate) fn sent(r: &Response) -> Vec<(String, u128)> {
     r.messages
         .iter()
         .filter_map(|m| match &m.msg {
@@ -347,7 +509,8 @@ fn full_happy_path_builds_credit() {
     let r = t.exec("anyone", 0, ExecuteMsg::ClaimProtocolFees {}).unwrap();
     assert_eq!(sent(&r), vec![("treasury".to_string(), 4_800)]);
 
-    // lenders exit with their yield
+    // lenders exit with their yield, once their deposit's lock (one loan term) is over
+    t.advance(14 * DAY);
     let lj: LenderResponse = t.q(QueryMsg::Lender { address: "lender_j".into() });
     let r = t.exec("lender_j", 0, ExecuteMsg::Withdraw { tranche: TrancheKind::FirstLoss, shares: lj.first_loss_shares }).unwrap();
     assert!(sent(&r)[0].1 > 100_000_000);
@@ -362,7 +525,9 @@ fn dust_loans_do_not_climb_the_ladder() {
         t.repay_all("alice", id);
     }
     let c = t.credit("did:me:alice");
-    assert_eq!(c.record.repaid_on_time, 3);
+    // 2% of the limit: on time, but too small to count for the score or the tier
+    assert_eq!(c.record.repaid_on_time, 0, "dust loans don't farm the score");
+    assert_eq!(c.score.score, 500);
     assert_eq!(c.record.tier, 0, "tiny loans must not unlock bigger limits");
 }
 
@@ -601,6 +766,7 @@ fn commitment_requires_owning_a_locked_deposit() {
 fn first_loss_cannot_run_while_loans_are_out() {
     let mut t = T::new();
     t.fund_pool(900_000_000, 100_000_000);
+    t.advance(14 * DAY); // past the deposits' lock
     let id = t.borrow("alice", 4_000_000).unwrap();
     let lj: LenderResponse = t.q(QueryMsg::Lender { address: "lender_j".into() });
     assert_eq!(
@@ -618,6 +784,7 @@ fn first_loss_cannot_run_while_loans_are_out() {
 fn withdrawals_are_capped_by_idle_cash() {
     let mut t = T::new();
     t.fund_pool(9_000_000, 1_000_000);
+    t.advance(14 * DAY); // past the deposits' lock
     t.borrow("alice", 4_000_000).unwrap();
     let ls: LenderResponse = t.q(QueryMsg::Lender { address: "lender_s".into() });
     assert!(matches!(
@@ -660,6 +827,7 @@ fn pause_stops_borrowing_but_never_exits() {
     t.exec("admin", 0, ExecuteMsg::SetPaused { paused: true }).unwrap();
     assert_eq!(t.borrow("bob", 1_000_000).unwrap_err(), ContractError::Paused {});
     t.repay_all("alice", id);
+    t.advance(14 * DAY); // past the deposit's lock
     let ls: LenderResponse = t.q(QueryMsg::Lender { address: "lender_s".into() });
     t.exec("lender_s", 0, ExecuteMsg::Withdraw { tranche: TrancheKind::Senior, shares: ls.senior_shares }).unwrap();
 }
@@ -972,14 +1140,16 @@ fn commitment_bonus_starts_the_cooldown() {
 fn fees_are_one_percent() {
     let mut t = T::new();
     t.fund_pool(900_000_000, 100_000_000);
-    for (principal, fee) in [(99u128, 0u128), (100, 1), (1_000_000, 10_000), (2_500_000, 25_000), (4_950_000, 49_500)] {
+    // the fee rounds up, so every loan pays at least one unit
+    for (principal, fee) in [(1u128, 1u128), (99, 1), (100, 1), (101, 2), (1_000_000, 10_000), (2_500_000, 25_000), (4_950_000, 49_500)] {
         let id = t.borrow("alice", principal).unwrap();
         let l = t.loan(id);
         assert_eq!((l.fee.u128(), l.total_due().u128()), (fee, principal + fee), "principal {principal}");
         t.repay_all("alice", id);
     }
-    // 4,950,496 + 49,504 = 5,000,000 fits the 5 USDT limit exactly; one more does not
-    assert!(matches!(t.borrow("alice", 4_950_497).unwrap_err(), ContractError::OverLimit { .. }));
-    let id = t.borrow("alice", 4_950_496).unwrap();
+    // 4,950,495 + 49,505 = 5,000,000 fits the 5 USDT limit exactly; one more does not
+    // (4,950,496 would owe a fee of 49,504.96, rounded up to 49,505)
+    assert!(matches!(t.borrow("alice", 4_950_496).unwrap_err(), ContractError::OverLimit { .. }));
+    let id = t.borrow("alice", 4_950_495).unwrap();
     assert_eq!(t.loan(id).total_due(), Uint128::new(5_000_000));
 }
