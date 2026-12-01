@@ -64,7 +64,7 @@ const A = {
   def: 5_000_000n,
   refused: 1_000_000n, // asked for while frozen; never lent
 };
-const feeOf = (p) => (p * BigInt(DEMO_CONFIG.fee_bps)) / 10_000n;
+const feeOf = (p) => (p * BigInt(DEMO_CONFIG.fee_bps) + 9_999n) / 10_000n; // rounds up, like contract.rs loan_fee
 const VAULT = A.agent + feeOf(A.agent); // exactly what the agent loan will owe
 const MARGIN_S = 6; // seconds past a chain-time boundary before acting (blocks are ~5 s)
 

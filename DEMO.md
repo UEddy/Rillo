@@ -1,7 +1,7 @@
 # Rillo testnet demo run
 
 The live demo runs on ME Hub testnet (`mechain_400-1`) against a **separate demo
-copy** of the contract (`deploy/instantiate.demo.json`, label `rillo-credit-v0.1-demo`).
+copy** of the contract (`deploy/instantiate.demo.json`, label `rillo-credit-v0.2-demo`).
 The demo copy uses 10-minute loans and 60-second promotion rules, so the whole lifecycle
 fits in about 25 minutes. The submission states the real settings
 (`deploy/instantiate.testnet.json`): a 14-day term, a 7-day grace period and a 1% fee per
@@ -217,9 +217,11 @@ default events (`score.rs`, `contract.rs` in `apply_payment`, `promotion_check` 
    - the last promotion was at least `promotion_cooldown_secs` ago (demo 60 s, real 7
      days).
 
-   Earlier repayments still count as on time and still raise the score. The repayment's
-   `promotion` attribute says what happened: `promoted`, `too_young`, `cooldown`,
-   `low_utilization` or `top_tier`. This stops bust-out farming, where someone climbs
+   Earlier repayments still count as on time and still raise the score, if the loan used
+   at least half the limit; a smaller loan repaid on time adds nothing to the score. The
+   repayment's `promotion` attribute says what happened: `promoted`, `too_young`,
+   `cooldown`, `low_utilization`, `top_tier`, or `frozen` (a defaulted loan is still
+   unpaid). This stops bust-out farming, where someone climbs
    all four tiers in minutes and then defaults on the top limit. With the real settings,
    reaching tier 3 takes at least three 7-day loans, about 21 days. The tests
    `bust_out_farming_stays_at_tier_zero` and

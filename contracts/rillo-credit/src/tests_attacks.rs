@@ -3,13 +3,15 @@
 //! The harness (tests.rs) also checks every invariant after every message.
 
 use cosmwasm_std::testing::mock_info;
-use cosmwasm_std::{coin, Binary, ContractResult, ReplyOn, SystemError, SystemResult, Timestamp, Uint128};
+use cosmwasm_std::{
+    coin, Binary, ContractResult, ReplyOn, SystemError, SystemResult, Timestamp, Uint128,
+};
 
 use crate::contract::{execute, migrate};
 use crate::error::ContractError;
 use crate::msg::{ConfigUpdate, ExecuteMsg, InstantiateMsg, LenderResponse, QueryMsg, TrancheKind};
 use crate::state::LoanStatus;
-use crate::tests::{attr, init_msg, lvl, sent, T, DAY, USDT};
+use crate::tests::{attr, init_msg, lvl, sent, DAY, T, USDT};
 
 fn with(f: impl FnOnce(&mut InstantiateMsg)) -> InstantiateMsg {
     let mut m = init_msg();
@@ -24,12 +26,19 @@ fn try_instantiate(m: InstantiateMsg) -> Result<cosmwasm_std::Response, Contract
     crate::contract::instantiate(deps.as_mut(), env, mock_info("deployer", &[]), m)
 }
 
-fn deposit(t: &mut T, who: &str, amount: u128, tranche: TrancheKind) -> Result<cosmwasm_std::Response, ContractError> {
+fn deposit(
+    t: &mut T,
+    who: &str,
+    amount: u128,
+    tranche: TrancheKind,
+) -> Result<cosmwasm_std::Response, ContractError> {
     t.exec(who, amount, ExecuteMsg::Deposit { tranche })
 }
 
 fn lender(t: &T, who: &str) -> LenderResponse {
-    t.q(QueryMsg::Lender { address: who.into() })
+    t.q(QueryMsg::Lender {
+        address: who.into(),
+    })
 }
 
 // ------------------------------------------------------------ shares and donations
@@ -44,7 +53,10 @@ fn donation_cannot_inflate_shares_against_the_next_depositor() {
     let r = deposit(&mut t, "victim", 1_000_000, TrancheKind::Senior).unwrap();
     assert!(attr(&r, "shares").parse::<u128>().unwrap() > 0);
     let v = lender(&t, "victim");
-    assert!(v.senior_value >= Uint128::new(999_999) && v.senior_value <= Uint128::new(1_000_000), "victim keeps its deposit: {v:?}");
+    assert!(
+        v.senior_value >= Uint128::new(999_999) && v.senior_value <= Uint128::new(1_000_000),
+        "victim keeps its deposit: {v:?}"
+    );
     // the attacker's 1 unit buys at most 1 unit back
     let a = lender(&t, "attacker");
     assert!(a.senior_value <= Uint128::new(1));
@@ -57,7 +69,10 @@ fn first_depositor_dust_cannot_zero_out_the_next_deposit() {
     deposit(&mut t, "attacker", 1, TrancheKind::FirstLoss).unwrap();
     for amount in [1u128, 2, 999, 1_000_000] {
         let r = deposit(&mut t, "victim", amount, TrancheKind::FirstLoss).unwrap();
-        assert!(attr(&r, "shares").parse::<u128>().unwrap() >= amount * 999_000, "{amount}");
+        assert!(
+            attr(&r, "shares").parse::<u128>().unwrap() >= amount * 999_000,
+            "{amount}"
+        );
     }
 }
 
@@ -70,7 +85,16 @@ fn deposit_then_withdraw_never_returns_more() {
         let r = deposit(&mut t, "rt", amount, TrancheKind::FirstLoss).unwrap();
         let shares: u128 = attr(&r, "shares").parse().unwrap();
         t.advance(14 * DAY); // the deposit's lock
-        let w = t.exec("rt", 0, ExecuteMsg::Withdraw { tranche: TrancheKind::FirstLoss, shares: Uint128::new(shares) }).unwrap();
+        let w = t
+            .exec(
+                "rt",
+                0,
+                ExecuteMsg::Withdraw {
+                    tranche: TrancheKind::FirstLoss,
+                    shares: Uint128::new(shares),
+                },
+            )
+            .unwrap();
         assert!(sent(&w)[0].1 <= amount, "{amount}");
     }
 }
@@ -83,17 +107,29 @@ fn a_late_depositor_cannot_capture_a_recovery() {
     t.fund_pool(27_000_000, 3_000_000);
     let id = t.borrow("alice", 4_900_000).unwrap();
     t.advance(21 * DAY + 1);
-    t.exec("keeper", 0, ExecuteMsg::MarkDefault { loan_id: id }).unwrap();
+    t.exec("keeper", 0, ExecuteMsg::MarkDefault { loan_id: id })
+        .unwrap();
     let p = t.pool();
-    assert_eq!(p.first_loss.total_assets, Uint128::zero(), "first-loss wiped");
+    assert_eq!(
+        p.first_loss.total_assets,
+        Uint128::zero(),
+        "first-loss wiped"
+    );
     assert!(p.first_loss.unrecovered_loss > Uint128::zero());
     // the sandwich: deposit right before the borrower's repayment lands
     let r = deposit(&mut t, "sandwich", 1_000, TrancheKind::FirstLoss);
-    assert_eq!(r.unwrap_err(), ContractError::TrancheImpaired {}, "deposits into an impaired layer are refused");
+    assert_eq!(
+        r.unwrap_err(),
+        ContractError::TrancheImpaired {},
+        "deposits into an impaired layer are refused"
+    );
     // the recovery goes to the lenders who took the loss
     t.repay_all("alice", id);
     let j = lender(&t, "lender_j");
-    assert!(j.first_loss_value >= Uint128::new(3_000_000), "first-loss lenders are made whole: {j:?}");
+    assert!(
+        j.first_loss_value >= Uint128::new(3_000_000),
+        "first-loss lenders are made whole: {j:?}"
+    );
     // and the layer opens again once nothing is unrecovered
     assert!(deposit(&mut t, "sandwich", 1_000, TrancheKind::FirstLoss).is_ok());
 }
@@ -108,7 +144,11 @@ fn dust_loans_still_pay_a_fee() {
     for amount in [1u128, 50, 99, 101, 199] {
         let id = t.borrow("alice", amount).unwrap();
         let fee = t.loan(id).fee.u128();
-        assert_eq!(fee, (amount * 100).div_ceil(10_000), "fee rounds up for {amount}");
+        assert_eq!(
+            fee,
+            (amount * 100).div_ceil(10_000),
+            "fee rounds up for {amount}"
+        );
         assert!(fee >= 1);
         t.repay_all("alice", id);
     }
@@ -121,9 +161,12 @@ fn repayment_never_rounds_in_the_payers_favour() {
     t.fund_pool(900_000_000, 100_000_000);
     let id = t.borrow("alice", 3_333_333).unwrap();
     let owed = t.loan(id).owed().u128();
-    t.exec("alice", 1, ExecuteMsg::Repay { loan_id: id }).unwrap();
+    t.exec("alice", 1, ExecuteMsg::Repay { loan_id: id })
+        .unwrap();
     assert_eq!(t.loan(id).owed().u128(), owed - 1);
-    let r = t.exec("alice", owed + 5, ExecuteMsg::Repay { loan_id: id }).unwrap();
+    let r = t
+        .exec("alice", owed + 5, ExecuteMsg::Repay { loan_id: id })
+        .unwrap();
     assert_eq!(sent(&r), vec![("alice".to_string(), 6)]);
     assert_eq!(t.loan(id).status, LoanStatus::Repaid);
 }
@@ -134,17 +177,81 @@ fn repayment_never_rounds_in_the_payers_favour() {
 fn zero_amounts_are_refused_everywhere() {
     let mut t = T::new();
     t.fund_pool(900_000_000, 100_000_000);
-    assert_eq!(t.borrow("alice", 0).unwrap_err(), ContractError::ZeroAmount {});
-    let w = t.exec("lender_s", 0, ExecuteMsg::Withdraw { tranche: TrancheKind::Senior, shares: Uint128::zero() });
+    assert_eq!(
+        t.borrow("alice", 0).unwrap_err(),
+        ContractError::ZeroAmount {}
+    );
+    let w = t.exec(
+        "lender_s",
+        0,
+        ExecuteMsg::Withdraw {
+            tranche: TrancheKind::Senior,
+            shares: Uint128::zero(),
+        },
+    );
     assert_eq!(w.unwrap_err(), ContractError::ZeroAmount {});
-    assert_eq!(t.exec("alice", 0, ExecuteMsg::WithdrawVault { amount: Uint128::zero() }).unwrap_err(), ContractError::ZeroAmount {});
-    assert!(matches!(t.exec("x", 0, ExecuteMsg::Deposit { tranche: TrancheKind::Senior }).unwrap_err(), ContractError::Payment(_)));
-    assert!(matches!(t.exec("alice", 0, ExecuteMsg::FundVault {}).unwrap_err(), ContractError::Payment(_)));
+    assert_eq!(
+        t.exec(
+            "alice",
+            0,
+            ExecuteMsg::WithdrawVault {
+                amount: Uint128::zero()
+            }
+        )
+        .unwrap_err(),
+        ContractError::ZeroAmount {}
+    );
+    assert!(matches!(
+        t.exec(
+            "x",
+            0,
+            ExecuteMsg::Deposit {
+                tranche: TrancheKind::Senior
+            }
+        )
+        .unwrap_err(),
+        ContractError::Payment(_)
+    ));
+    assert!(matches!(
+        t.exec("alice", 0, ExecuteMsg::FundVault {}).unwrap_err(),
+        ContractError::Payment(_)
+    ));
     let id = t.borrow("alice", 1_000_000).unwrap();
-    assert!(matches!(t.exec("alice", 0, ExecuteMsg::Repay { loan_id: id }).unwrap_err(), ContractError::Payment(_)));
-    t.exec("alice", 0, ExecuteMsg::OpenAgentLine { agent: "agent".into(), cap: Uint128::new(1_000), expires_at: None }).unwrap();
-    assert_eq!(t.exec("agent", 0, ExecuteMsg::AgentBorrow { amount: Uint128::zero() }).unwrap_err(), ContractError::ZeroAmount {});
-    let z = t.exec("alice", 0, ExecuteMsg::OpenAgentLine { agent: "agent2".into(), cap: Uint128::zero(), expires_at: None });
+    assert!(matches!(
+        t.exec("alice", 0, ExecuteMsg::Repay { loan_id: id })
+            .unwrap_err(),
+        ContractError::Payment(_)
+    ));
+    t.exec(
+        "alice",
+        0,
+        ExecuteMsg::OpenAgentLine {
+            agent: "agent".into(),
+            cap: Uint128::new(1_000),
+            expires_at: None,
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        t.exec(
+            "agent",
+            0,
+            ExecuteMsg::AgentBorrow {
+                amount: Uint128::zero()
+            }
+        )
+        .unwrap_err(),
+        ContractError::ZeroAmount {}
+    );
+    let z = t.exec(
+        "alice",
+        0,
+        ExecuteMsg::OpenAgentLine {
+            agent: "agent2".into(),
+            cap: Uint128::zero(),
+            expires_at: None,
+        },
+    );
     assert_eq!(z.unwrap_err(), ContractError::ZeroAmount {});
 }
 
@@ -152,9 +259,21 @@ fn zero_amounts_are_refused_everywhere() {
 fn wrong_denom_and_multiple_coins_are_refused() {
     let mut t = T::new();
     let two = vec![coin(5, USDT), coin(5, "umec")];
-    for msg in [ExecuteMsg::Deposit { tranche: TrancheKind::Senior }, ExecuteMsg::FundVault {}] {
-        assert!(matches!(t.exec_coins("alice", two.clone(), msg.clone()).unwrap_err(), ContractError::Payment(_)));
-        assert!(matches!(t.exec_coins("alice", vec![coin(5, "umec")], msg).unwrap_err(), ContractError::Payment(_)));
+    for msg in [
+        ExecuteMsg::Deposit {
+            tranche: TrancheKind::Senior,
+        },
+        ExecuteMsg::FundVault {},
+    ] {
+        assert!(matches!(
+            t.exec_coins("alice", two.clone(), msg.clone()).unwrap_err(),
+            ContractError::Payment(_)
+        ));
+        assert!(matches!(
+            t.exec_coins("alice", vec![coin(5, "umec")], msg)
+                .unwrap_err(),
+            ContractError::Payment(_)
+        ));
     }
 }
 
@@ -171,13 +290,18 @@ fn messages_that_take_no_funds_refuse_them() {
         ExecuteMsg::AutoRepay { loan_id: id },
         ExecuteMsg::MarkDefault { loan_id: id },
         ExecuteMsg::ClaimProtocolFees {},
-        ExecuteMsg::Borrow { amount: Uint128::new(1) },
+        ExecuteMsg::Borrow {
+            amount: Uint128::new(1),
+        },
         ExecuteMsg::SetPaused { paused: false },
         ExecuteMsg::AcceptAdmin {},
     ];
     for m in msgs {
         let r = t.exec_coins("admin", vec![coin(7, USDT)], m.clone());
-        assert!(matches!(r, Err(ContractError::Payment(_))), "{m:?} took funds: {r:?}");
+        assert!(
+            matches!(r, Err(ContractError::Payment(_))),
+            "{m:?} took funds: {r:?}"
+        );
     }
 }
 
@@ -207,7 +331,10 @@ fn absurd_durations_are_refused() {
         |m| m.autorepay_window_secs = u64::MAX,
         |m| m.grace_secs = 20 * 365 * DAY,
     ] {
-        assert!(matches!(try_instantiate(with(f)).unwrap_err(), ContractError::InvalidConfig { .. }));
+        assert!(matches!(
+            try_instantiate(with(f)).unwrap_err(),
+            ContractError::InvalidConfig { .. }
+        ));
     }
 }
 
@@ -221,7 +348,10 @@ fn the_auto_repay_window_cannot_pre_empt_promotion() {
         m.min_promotion_age_secs = 7 * DAY;
         m.autorepay_window_secs = 8 * DAY;
     });
-    assert!(matches!(try_instantiate(bad).unwrap_err(), ContractError::InvalidConfig { .. }));
+    assert!(matches!(
+        try_instantiate(bad).unwrap_err(),
+        ContractError::InvalidConfig { .. }
+    ));
     // the shipped settings keep the window well after the promotion age
     let ok = init_msg();
     assert!(ok.loan_term_secs - ok.autorepay_window_secs >= ok.min_promotion_age_secs);
@@ -243,29 +373,67 @@ fn bad_chain_answers_never_grant_credit() {
     t.fund_pool(900_000_000, 100_000_000);
     let cases: Vec<(&str, SystemResult<ContractResult<Binary>>)> = vec![
         ("sys_err", SystemResult::Err(SystemError::Unknown {})),
-        ("ctr_err", SystemResult::Ok(ContractResult::Err("rpc error".into()))),
+        (
+            "ctr_err",
+            SystemResult::Ok(ContractResult::Err("rpc error".into())),
+        ),
         ("empty", json("")),
         ("garbage", json("{not json")),
         ("no_info", json("{}")),
-        ("no_level", json(r#"{"info":{"did":"did:x","status":"DID_STATUS_ACTIVE"}}"#)),
-        ("no_status", json(r#"{"info":{"did":"did:x","kycLevel":"KYC_LEVEL_TWO"}}"#)),
-        ("empty_did", json(r#"{"info":{"did":"","status":"DID_STATUS_ACTIVE","kycLevel":"KYC_LEVEL_TWO"}}"#)),
-        ("unknown_enum", json(r#"{"info":{"did":"did:x","status":"DID_STATUS_ACTIVE","kycLevel":"KYC_LEVEL_TEN"}}"#)),
-        ("unknown_number", json(r#"{"info":{"did":"did:x","status":"DID_STATUS_ACTIVE","kycLevel":"99"}}"#)),
-        ("negative", json(r#"{"info":{"did":"did:x","status":"DID_STATUS_ACTIVE","kycLevel":"-1"}}"#)),
-        ("status_typo", json(r#"{"info":{"did":"did:x","status":"ACTIVE","kycLevel":"KYC_LEVEL_TWO"}}"#)),
-        ("level_number", json(r#"{"info":{"did":"did:x","status":"DID_STATUS_ACTIVE","kycLevel":2}}"#)),
+        (
+            "no_level",
+            json(r#"{"info":{"did":"did:x","status":"DID_STATUS_ACTIVE"}}"#),
+        ),
+        (
+            "no_status",
+            json(r#"{"info":{"did":"did:x","kycLevel":"KYC_LEVEL_TWO"}}"#),
+        ),
+        (
+            "empty_did",
+            json(r#"{"info":{"did":"","status":"DID_STATUS_ACTIVE","kycLevel":"KYC_LEVEL_TWO"}}"#),
+        ),
+        (
+            "unknown_enum",
+            json(
+                r#"{"info":{"did":"did:x","status":"DID_STATUS_ACTIVE","kycLevel":"KYC_LEVEL_TEN"}}"#,
+            ),
+        ),
+        (
+            "unknown_number",
+            json(r#"{"info":{"did":"did:x","status":"DID_STATUS_ACTIVE","kycLevel":"99"}}"#),
+        ),
+        (
+            "negative",
+            json(r#"{"info":{"did":"did:x","status":"DID_STATUS_ACTIVE","kycLevel":"-1"}}"#),
+        ),
+        (
+            "status_typo",
+            json(r#"{"info":{"did":"did:x","status":"ACTIVE","kycLevel":"KYC_LEVEL_TWO"}}"#),
+        ),
+        (
+            "level_number",
+            json(r#"{"info":{"did":"did:x","status":"DID_STATUS_ACTIVE","kycLevel":2}}"#),
+        ),
     ];
     for (addr, r) in cases {
         raw(&mut t, addr, r);
         let e = t.borrow(addr, 1_000_000).unwrap_err();
         assert!(
-            matches!(e, ContractError::NoMeId {} | ContractError::BadChainResponse { .. } | ContractError::MeIdInactive {}),
+            matches!(
+                e,
+                ContractError::NoMeId {}
+                    | ContractError::BadChainResponse { .. }
+                    | ContractError::MeIdInactive {}
+            ),
             "{addr}: {e:?}"
         );
     }
     // the numeric forms jsonpb uses for known values still work
-    raw(&mut t, "numeric", json(r#"{"info":{"did":"did:n","address":"numeric","status":"1","kycLevel":"2"}}"#));
+    raw(
+        &mut t,
+        "numeric",
+        json(r#"{"info":{"did":"did:n","address":"numeric","status":"1","kycLevel":"2"}}"#),
+    );
     assert!(t.borrow("numeric", 1_000_000).is_ok());
 }
 
@@ -274,11 +442,20 @@ fn identity_rules_hold() {
     let mut t = T::new();
     t.fund_pool(900_000_000, 100_000_000);
     assert_eq!(t.borrow("nobody", 1).unwrap_err(), ContractError::NoMeId {});
-    assert_eq!(t.borrow("carol", 1).unwrap_err(), ContractError::KycTooLow { have: 1, need: 2 });
+    assert_eq!(
+        t.borrow("carol", 1).unwrap_err(),
+        ContractError::KycTooLow { have: 1, need: 2 }
+    );
     t.human("dave", "did:me:dave", 0);
-    assert_eq!(t.borrow("dave", 1).unwrap_err(), ContractError::KycTooLow { have: 0, need: 2 });
+    assert_eq!(
+        t.borrow("dave", 1).unwrap_err(),
+        ContractError::KycTooLow { have: 0, need: 2 }
+    );
     t.deactivate("bob");
-    assert_eq!(t.borrow("bob", 1).unwrap_err(), ContractError::MeIdInactive {});
+    assert_eq!(
+        t.borrow("bob", 1).unwrap_err(),
+        ContractError::MeIdInactive {}
+    );
 }
 
 /// One ME ID on two addresses has one limit, not two.
@@ -304,7 +481,8 @@ fn no_promotion_while_frozen() {
     t.advance(8 * DAY);
     let good = t.borrow("alice", 2_900_000).unwrap();
     t.advance(13 * DAY + 1); // bad: past due + grace; good: 13 days old, still on time
-    t.exec("keeper", 0, ExecuteMsg::MarkDefault { loan_id: bad }).unwrap();
+    t.exec("keeper", 0, ExecuteMsg::MarkDefault { loan_id: bad })
+        .unwrap();
     let r = t.repay_all("alice", good);
     assert_eq!(attr(&r, "on_time"), "true");
     assert_ne!(attr(&r, "promotion"), "promoted");
@@ -341,18 +519,61 @@ fn revoked_or_expired_lines_with_debt_stay_owed_and_unusable() {
     let mut t = T::new();
     t.fund_pool(900_000_000, 100_000_000);
     let exp = t.env.block.time.plus_seconds(DAY);
-    t.exec("alice", 0, ExecuteMsg::OpenAgentLine { agent: "agent".into(), cap: Uint128::new(3_000_000), expires_at: Some(exp) }).unwrap();
-    let r = t.exec("agent", 0, ExecuteMsg::AgentBorrow { amount: Uint128::new(2_000_000) }).unwrap();
+    t.exec(
+        "alice",
+        0,
+        ExecuteMsg::OpenAgentLine {
+            agent: "agent".into(),
+            cap: Uint128::new(3_000_000),
+            expires_at: Some(exp),
+        },
+    )
+    .unwrap();
+    let r = t
+        .exec(
+            "agent",
+            0,
+            ExecuteMsg::AgentBorrow {
+                amount: Uint128::new(2_000_000),
+            },
+        )
+        .unwrap();
     let id: u64 = attr(&r, "loan_id").parse().unwrap();
-    t.exec("alice", 0, ExecuteMsg::RevokeAgentLine { agent: "agent".into() }).unwrap();
-    assert_eq!(t.exec("agent", 0, ExecuteMsg::AgentBorrow { amount: Uint128::new(1) }).unwrap_err(), ContractError::LineInactive {});
+    t.exec(
+        "alice",
+        0,
+        ExecuteMsg::RevokeAgentLine {
+            agent: "agent".into(),
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        t.exec(
+            "agent",
+            0,
+            ExecuteMsg::AgentBorrow {
+                amount: Uint128::new(1)
+            }
+        )
+        .unwrap_err(),
+        ContractError::LineInactive {}
+    );
     // the address stays bound to alice's ME ID while debt is out
     t.human("eve", "did:me:eve", 2);
-    let e = t.exec("eve", 0, ExecuteMsg::OpenAgentLine { agent: "agent".into(), cap: Uint128::new(1), expires_at: None });
+    let e = t.exec(
+        "eve",
+        0,
+        ExecuteMsg::OpenAgentLine {
+            agent: "agent".into(),
+            cap: Uint128::new(1),
+            expires_at: None,
+        },
+    );
     assert_eq!(e.unwrap_err(), ContractError::LineExists {});
     // the debt is alice's: it defaults onto her ME ID
     t.advance(22 * DAY);
-    t.exec("keeper", 0, ExecuteMsg::MarkDefault { loan_id: id }).unwrap();
+    t.exec("keeper", 0, ExecuteMsg::MarkDefault { loan_id: id })
+        .unwrap();
     assert!(t.credit("did:me:alice").frozen);
     assert!(!t.credit("did:me:eve").frozen);
 }
@@ -362,12 +583,55 @@ fn revoked_or_expired_lines_with_debt_stay_owed_and_unusable() {
 fn agent_caps_hold_across_back_to_back_borrows() {
     let mut t = T::new();
     t.fund_pool(900_000_000, 100_000_000);
-    t.exec("alice", 0, ExecuteMsg::OpenAgentLine { agent: "agent".into(), cap: Uint128::new(3_000_000), expires_at: None }).unwrap();
-    t.exec("agent", 0, ExecuteMsg::AgentBorrow { amount: Uint128::new(2_000_000) }).unwrap();
-    let e = t.exec("agent", 0, ExecuteMsg::AgentBorrow { amount: Uint128::new(1_000_001) }).unwrap_err();
+    t.exec(
+        "alice",
+        0,
+        ExecuteMsg::OpenAgentLine {
+            agent: "agent".into(),
+            cap: Uint128::new(3_000_000),
+            expires_at: None,
+        },
+    )
+    .unwrap();
+    t.exec(
+        "agent",
+        0,
+        ExecuteMsg::AgentBorrow {
+            amount: Uint128::new(2_000_000),
+        },
+    )
+    .unwrap();
+    let e = t
+        .exec(
+            "agent",
+            0,
+            ExecuteMsg::AgentBorrow {
+                amount: Uint128::new(1_000_001),
+            },
+        )
+        .unwrap_err();
     assert!(matches!(e, ContractError::OverLimit { .. }));
-    t.exec("alice", 0, ExecuteMsg::UpdateAgentLine { agent: "agent".into(), cap: Uint128::new(1_000_000), expires_at: None }).unwrap();
-    assert!(matches!(t.exec("agent", 0, ExecuteMsg::AgentBorrow { amount: Uint128::new(1) }).unwrap_err(), ContractError::OverLimit { .. }));
+    t.exec(
+        "alice",
+        0,
+        ExecuteMsg::UpdateAgentLine {
+            agent: "agent".into(),
+            cap: Uint128::new(1_000_000),
+            expires_at: None,
+        },
+    )
+    .unwrap();
+    assert!(matches!(
+        t.exec(
+            "agent",
+            0,
+            ExecuteMsg::AgentBorrow {
+                amount: Uint128::new(1)
+            }
+        )
+        .unwrap_err(),
+        ContractError::OverLimit { .. }
+    ));
 }
 
 /// F-08. A stranger can bind someone else's agent address to their own line. The
@@ -376,15 +640,66 @@ fn agent_caps_hold_across_back_to_back_borrows() {
 fn an_agent_can_leave_a_line_it_never_asked_for() {
     let mut t = T::new();
     t.fund_pool(900_000_000, 100_000_000);
-    t.exec("bob", 0, ExecuteMsg::OpenAgentLine { agent: "alices_agent".into(), cap: Uint128::new(1), expires_at: None }).unwrap();
-    let e = t.exec("alice", 0, ExecuteMsg::OpenAgentLine { agent: "alices_agent".into(), cap: Uint128::new(1_000_000), expires_at: None });
+    t.exec(
+        "bob",
+        0,
+        ExecuteMsg::OpenAgentLine {
+            agent: "alices_agent".into(),
+            cap: Uint128::new(1),
+            expires_at: None,
+        },
+    )
+    .unwrap();
+    let e = t.exec(
+        "alice",
+        0,
+        ExecuteMsg::OpenAgentLine {
+            agent: "alices_agent".into(),
+            cap: Uint128::new(1_000_000),
+            expires_at: None,
+        },
+    );
     assert_eq!(e.unwrap_err(), ContractError::LineExists {});
-    t.exec("alices_agent", 0, ExecuteMsg::RevokeAgentLine { agent: "alices_agent".into() }).unwrap();
-    t.exec("alice", 0, ExecuteMsg::OpenAgentLine { agent: "alices_agent".into(), cap: Uint128::new(1_000_000), expires_at: None }).unwrap();
+    t.exec(
+        "alices_agent",
+        0,
+        ExecuteMsg::RevokeAgentLine {
+            agent: "alices_agent".into(),
+        },
+    )
+    .unwrap();
+    t.exec(
+        "alice",
+        0,
+        ExecuteMsg::OpenAgentLine {
+            agent: "alices_agent".into(),
+            cap: Uint128::new(1_000_000),
+            expires_at: None,
+        },
+    )
+    .unwrap();
     // a stranger still can't revoke someone else's line
-    assert_eq!(t.exec("mallory", 0, ExecuteMsg::RevokeAgentLine { agent: "alices_agent".into() }).unwrap_err(), ContractError::Unauthorized {});
+    assert_eq!(
+        t.exec(
+            "mallory",
+            0,
+            ExecuteMsg::RevokeAgentLine {
+                agent: "alices_agent".into()
+            }
+        )
+        .unwrap_err(),
+        ContractError::Unauthorized {}
+    );
     // and an agent can't touch its cap or expiry
-    let u = t.exec("alices_agent", 0, ExecuteMsg::UpdateAgentLine { agent: "alices_agent".into(), cap: Uint128::new(9_000_000), expires_at: None });
+    let u = t.exec(
+        "alices_agent",
+        0,
+        ExecuteMsg::UpdateAgentLine {
+            agent: "alices_agent".into(),
+            cap: Uint128::new(9_000_000),
+            expires_at: None,
+        },
+    );
     assert_eq!(u.unwrap_err(), ContractError::Unauthorized {});
 }
 
@@ -394,14 +709,58 @@ fn an_agent_can_leave_a_line_it_never_asked_for() {
 fn a_moved_me_id_keeps_control_of_its_agent_lines() {
     let mut t = T::new();
     t.fund_pool(900_000_000, 100_000_000);
-    t.exec("alice", 0, ExecuteMsg::OpenAgentLine { agent: "agent".into(), cap: Uint128::new(3_000_000), expires_at: None }).unwrap();
+    t.exec(
+        "alice",
+        0,
+        ExecuteMsg::OpenAgentLine {
+            agent: "agent".into(),
+            cap: Uint128::new(3_000_000),
+            expires_at: None,
+        },
+    )
+    .unwrap();
     t.deps.querier.dids.remove("alice");
     t.human("alice_new", "did:me:alice", 2);
-    t.exec("alice_new", 0, ExecuteMsg::UpdateAgentLine { agent: "agent".into(), cap: Uint128::new(1_000_000), expires_at: None }).unwrap();
-    t.exec("alice_new", 0, ExecuteMsg::RevokeAgentLine { agent: "agent".into() }).unwrap();
+    t.exec(
+        "alice_new",
+        0,
+        ExecuteMsg::UpdateAgentLine {
+            agent: "agent".into(),
+            cap: Uint128::new(1_000_000),
+            expires_at: None,
+        },
+    )
+    .unwrap();
+    t.exec(
+        "alice_new",
+        0,
+        ExecuteMsg::RevokeAgentLine {
+            agent: "agent".into(),
+        },
+    )
+    .unwrap();
     // someone holding a different ME ID still can't
-    t.exec("alice_new", 0, ExecuteMsg::OpenAgentLine { agent: "agent2".into(), cap: Uint128::new(1), expires_at: None }).unwrap();
-    assert_eq!(t.exec("bob", 0, ExecuteMsg::RevokeAgentLine { agent: "agent2".into() }).unwrap_err(), ContractError::Unauthorized {});
+    t.exec(
+        "alice_new",
+        0,
+        ExecuteMsg::OpenAgentLine {
+            agent: "agent2".into(),
+            cap: Uint128::new(1),
+            expires_at: None,
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        t.exec(
+            "bob",
+            0,
+            ExecuteMsg::RevokeAgentLine {
+                agent: "agent2".into()
+            }
+        )
+        .unwrap_err(),
+        ContractError::Unauthorized {}
+    );
 }
 
 // ------------------------------------------------------------ timing
@@ -411,22 +770,46 @@ fn auto_repay_and_default_open_exactly_on_their_boundaries() {
     let mut t = T::new();
     t.fund_pool(900_000_000, 100_000_000);
     let id = t.borrow("alice", 1_000_000).unwrap();
-    t.exec("alice", 5_000_000, ExecuteMsg::FundVault {}).unwrap();
+    t.exec("alice", 5_000_000, ExecuteMsg::FundVault {})
+        .unwrap();
     let due = t.loan(id).due_at;
     t.env.block.time = due.minus_seconds(2 * DAY + 1);
-    assert_eq!(t.exec("anyone", 0, ExecuteMsg::AutoRepay { loan_id: id }).unwrap_err(), ContractError::OutsideRepayWindow {});
+    assert_eq!(
+        t.exec("anyone", 0, ExecuteMsg::AutoRepay { loan_id: id })
+            .unwrap_err(),
+        ContractError::OutsideRepayWindow {}
+    );
     t.env.block.time = due.minus_seconds(2 * DAY);
-    t.exec("anyone", 0, ExecuteMsg::AutoRepay { loan_id: id }).unwrap();
+    t.exec("anyone", 0, ExecuteMsg::AutoRepay { loan_id: id })
+        .unwrap();
     assert_eq!(t.loan(id).status, LoanStatus::Repaid);
     // default: refused at due + grace, allowed one second later
     let id = t.borrow("alice", 1_000_000).unwrap();
-    t.exec("alice", 0, ExecuteMsg::WithdrawVault { amount: t.q(QueryMsg::Vault { did: "did:me:alice".into() }) }).unwrap();
+    t.exec(
+        "alice",
+        0,
+        ExecuteMsg::WithdrawVault {
+            amount: t.q(QueryMsg::Vault {
+                did: "did:me:alice".into(),
+            }),
+        },
+    )
+    .unwrap();
     let due = t.loan(id).due_at;
     t.env.block.time = due.plus_seconds(7 * DAY);
-    assert_eq!(t.exec("k", 0, ExecuteMsg::MarkDefault { loan_id: id }).unwrap_err(), ContractError::NotDefaultable {});
+    assert_eq!(
+        t.exec("k", 0, ExecuteMsg::MarkDefault { loan_id: id })
+            .unwrap_err(),
+        ContractError::NotDefaultable {}
+    );
     t.env.block.time = due.plus_seconds(7 * DAY + 1);
-    t.exec("k", 0, ExecuteMsg::MarkDefault { loan_id: id }).unwrap();
-    assert_eq!(t.exec("k", 0, ExecuteMsg::MarkDefault { loan_id: id }).unwrap_err(), ContractError::LoanNotActive {});
+    t.exec("k", 0, ExecuteMsg::MarkDefault { loan_id: id })
+        .unwrap();
+    assert_eq!(
+        t.exec("k", 0, ExecuteMsg::MarkDefault { loan_id: id })
+            .unwrap_err(),
+        ContractError::LoanNotActive {}
+    );
 }
 
 /// The vault pays only its owner's loans and never more than is owed.
@@ -435,13 +818,18 @@ fn a_vault_cannot_be_drained_into_someone_elses_loan() {
     let mut t = T::new();
     t.fund_pool(900_000_000, 100_000_000);
     let bobs = t.borrow("bob", 1_000_000).unwrap();
-    t.exec("alice", 9_000_000, ExecuteMsg::FundVault {}).unwrap();
+    t.exec("alice", 9_000_000, ExecuteMsg::FundVault {})
+        .unwrap();
     t.advance(13 * DAY);
-    t.exec("anyone", 0, ExecuteMsg::AutoRepay { loan_id: bobs }).unwrap_err();
+    t.exec("anyone", 0, ExecuteMsg::AutoRepay { loan_id: bobs })
+        .unwrap_err();
     let mine = t.borrow("alice", 1_000_000).unwrap();
     t.advance(13 * DAY);
-    t.exec("anyone", 0, ExecuteMsg::AutoRepay { loan_id: mine }).unwrap();
-    let left: Uint128 = t.q(QueryMsg::Vault { did: "did:me:alice".into() });
+    t.exec("anyone", 0, ExecuteMsg::AutoRepay { loan_id: mine })
+        .unwrap();
+    let left: Uint128 = t.q(QueryMsg::Vault {
+        did: "did:me:alice".into(),
+    });
     assert_eq!(left, Uint128::new(9_000_000 - 1_010_000));
 }
 
@@ -453,7 +841,10 @@ fn many_small_loans_are_capped_and_each_pays_a_fee() {
     t.fund_pool(900_000_000, 100_000_000);
     t.borrow("alice", 1).unwrap();
     t.borrow("alice", 1).unwrap();
-    assert_eq!(t.borrow("alice", 1).unwrap_err(), ContractError::TooManyLoans { max: 2 });
+    assert_eq!(
+        t.borrow("alice", 1).unwrap_err(),
+        ContractError::TooManyLoans { max: 2 }
+    );
     let fees: u128 = (1..=2).map(|i| t.loan(i).fee.u128()).sum();
     assert_eq!(fees, 2);
 }
@@ -463,20 +854,60 @@ fn many_small_loans_are_capped_and_each_pays_a_fee() {
 /// F-10. The underwriter and admin are separate keys, enforced by the contract.
 #[test]
 fn admin_and_underwriter_must_differ() {
-    assert!(matches!(try_instantiate(with(|m| m.underwriter = "admin".into())).unwrap_err(), ContractError::InvalidConfig { .. }));
+    assert!(matches!(
+        try_instantiate(with(|m| m.underwriter = "admin".into())).unwrap_err(),
+        ContractError::InvalidConfig { .. }
+    ));
     let mut t = T::new();
     let e = t.exec(
         "admin",
         0,
-        ExecuteMsg::UpdateConfig { config: ConfigUpdate { underwriter: Some("admin".into()), ..Default::default() } },
+        ExecuteMsg::UpdateConfig {
+            config: ConfigUpdate {
+                underwriter: Some("admin".into()),
+                ..Default::default()
+            },
+        },
     );
-    assert!(matches!(e.unwrap_err(), ContractError::InvalidConfig { .. }));
+    assert!(matches!(
+        e.unwrap_err(),
+        ContractError::InvalidConfig { .. }
+    ));
     // handing admin to the underwriter is refused, when proposed and when accepted
-    let e = t.exec("admin", 0, ExecuteMsg::ProposeAdmin { admin: "underwriter".into() });
-    assert!(matches!(e.unwrap_err(), ContractError::InvalidConfig { .. }));
-    t.exec("admin", 0, ExecuteMsg::ProposeAdmin { admin: "next".into() }).unwrap();
-    t.exec("admin", 0, ExecuteMsg::UpdateConfig { config: ConfigUpdate { underwriter: Some("next".into()), ..Default::default() } }).unwrap();
-    assert!(matches!(t.exec("next", 0, ExecuteMsg::AcceptAdmin {}).unwrap_err(), ContractError::InvalidConfig { .. }));
+    let e = t.exec(
+        "admin",
+        0,
+        ExecuteMsg::ProposeAdmin {
+            admin: "underwriter".into(),
+        },
+    );
+    assert!(matches!(
+        e.unwrap_err(),
+        ContractError::InvalidConfig { .. }
+    ));
+    t.exec(
+        "admin",
+        0,
+        ExecuteMsg::ProposeAdmin {
+            admin: "next".into(),
+        },
+    )
+    .unwrap();
+    t.exec(
+        "admin",
+        0,
+        ExecuteMsg::UpdateConfig {
+            config: ConfigUpdate {
+                underwriter: Some("next".into()),
+                ..Default::default()
+            },
+        },
+    )
+    .unwrap();
+    assert!(matches!(
+        t.exec("next", 0, ExecuteMsg::AcceptAdmin {}).unwrap_err(),
+        ContractError::InvalidConfig { .. }
+    ));
 }
 
 #[test]
@@ -484,13 +915,32 @@ fn the_underwriter_cannot_act_as_admin() {
     let mut t = T::new();
     for m in [
         ExecuteMsg::SetPaused { paused: true },
-        ExecuteMsg::ProposeAdmin { admin: "underwriter".into() },
-        ExecuteMsg::UpdateConfig { config: ConfigUpdate { fee_bps: Some(5_000), ..Default::default() } },
+        ExecuteMsg::ProposeAdmin {
+            admin: "underwriter".into(),
+        },
+        ExecuteMsg::UpdateConfig {
+            config: ConfigUpdate {
+                fee_bps: Some(5_000),
+                ..Default::default()
+            },
+        },
     ] {
-        assert_eq!(t.exec("underwriter", 0, m).unwrap_err(), ContractError::Unauthorized {});
+        assert_eq!(
+            t.exec("underwriter", 0, m).unwrap_err(),
+            ContractError::Unauthorized {}
+        );
     }
     // and it can only lower: a cap above the ladder changes nothing
-    t.exec("underwriter", 0, ExecuteMsg::SetCap { did: "did:me:alice".into(), cap: Some(Uint128::new(u128::MAX)), reason: "x".into() }).unwrap();
+    t.exec(
+        "underwriter",
+        0,
+        ExecuteMsg::SetCap {
+            did: "did:me:alice".into(),
+            cap: Some(Uint128::new(u128::MAX)),
+            reason: "x".into(),
+        },
+    )
+    .unwrap();
     assert_eq!(t.credit("did:me:alice").limit, Uint128::new(5_000_000));
 }
 
@@ -500,7 +950,15 @@ fn the_underwriter_cannot_act_as_admin() {
 fn set_cap_needs_a_reason() {
     let mut t = T::new();
     for reason in ["", "   "] {
-        let e = t.exec("underwriter", 0, ExecuteMsg::SetCap { did: "did:me:alice".into(), cap: None, reason: reason.into() });
+        let e = t.exec(
+            "underwriter",
+            0,
+            ExecuteMsg::SetCap {
+                did: "did:me:alice".into(),
+                cap: None,
+                reason: reason.into(),
+            },
+        );
         assert_eq!(e.unwrap_err(), ContractError::EmptyReason {});
     }
 }
@@ -508,29 +966,96 @@ fn set_cap_needs_a_reason() {
 #[test]
 fn two_step_admin_cannot_be_hijacked() {
     let mut t = T::new();
-    assert_eq!(t.exec("mallory", 0, ExecuteMsg::AcceptAdmin {}).unwrap_err(), ContractError::Unauthorized {});
-    assert_eq!(t.exec("mallory", 0, ExecuteMsg::ProposeAdmin { admin: "mallory".into() }).unwrap_err(), ContractError::Unauthorized {});
-    t.exec("admin", 0, ExecuteMsg::ProposeAdmin { admin: "new_admin".into() }).unwrap();
-    assert_eq!(t.exec("mallory", 0, ExecuteMsg::AcceptAdmin {}).unwrap_err(), ContractError::Unauthorized {});
+    assert_eq!(
+        t.exec("mallory", 0, ExecuteMsg::AcceptAdmin {})
+            .unwrap_err(),
+        ContractError::Unauthorized {}
+    );
+    assert_eq!(
+        t.exec(
+            "mallory",
+            0,
+            ExecuteMsg::ProposeAdmin {
+                admin: "mallory".into()
+            }
+        )
+        .unwrap_err(),
+        ContractError::Unauthorized {}
+    );
+    t.exec(
+        "admin",
+        0,
+        ExecuteMsg::ProposeAdmin {
+            admin: "new_admin".into(),
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        t.exec("mallory", 0, ExecuteMsg::AcceptAdmin {})
+            .unwrap_err(),
+        ContractError::Unauthorized {}
+    );
     // the pending admin has no power until it accepts
-    assert_eq!(t.exec("new_admin", 0, ExecuteMsg::SetPaused { paused: true }).unwrap_err(), ContractError::Unauthorized {});
+    assert_eq!(
+        t.exec("new_admin", 0, ExecuteMsg::SetPaused { paused: true })
+            .unwrap_err(),
+        ContractError::Unauthorized {}
+    );
     // the admin can re-point the proposal before it is accepted
-    t.exec("admin", 0, ExecuteMsg::ProposeAdmin { admin: "newer_admin".into() }).unwrap();
-    assert_eq!(t.exec("new_admin", 0, ExecuteMsg::AcceptAdmin {}).unwrap_err(), ContractError::Unauthorized {});
-    t.exec("newer_admin", 0, ExecuteMsg::AcceptAdmin {}).unwrap();
-    assert_eq!(t.exec("admin", 0, ExecuteMsg::SetPaused { paused: true }).unwrap_err(), ContractError::Unauthorized {});
+    t.exec(
+        "admin",
+        0,
+        ExecuteMsg::ProposeAdmin {
+            admin: "newer_admin".into(),
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        t.exec("new_admin", 0, ExecuteMsg::AcceptAdmin {})
+            .unwrap_err(),
+        ContractError::Unauthorized {}
+    );
+    t.exec("newer_admin", 0, ExecuteMsg::AcceptAdmin {})
+        .unwrap();
+    assert_eq!(
+        t.exec("admin", 0, ExecuteMsg::SetPaused { paused: true })
+            .unwrap_err(),
+        ContractError::Unauthorized {}
+    );
     // the proposal is spent
-    assert_eq!(t.exec("newer_admin", 0, ExecuteMsg::AcceptAdmin {}).unwrap_err(), ContractError::Unauthorized {});
+    assert_eq!(
+        t.exec("newer_admin", 0, ExecuteMsg::AcceptAdmin {})
+            .unwrap_err(),
+        ContractError::Unauthorized {}
+    );
 }
 
 /// F-12. Fees go to a real treasury, never back into the contract where they'd sit uncounted.
 #[test]
 fn the_treasury_cannot_be_the_contract() {
-    let contract = cosmwasm_std::testing::mock_env().contract.address.to_string();
-    assert!(matches!(try_instantiate(with(|m| m.treasury = contract.clone())).unwrap_err(), ContractError::InvalidConfig { .. }));
+    let contract = cosmwasm_std::testing::mock_env()
+        .contract
+        .address
+        .to_string();
+    assert!(matches!(
+        try_instantiate(with(|m| m.treasury = contract.clone())).unwrap_err(),
+        ContractError::InvalidConfig { .. }
+    ));
     let mut t = T::new();
-    let e = t.exec("admin", 0, ExecuteMsg::UpdateConfig { config: ConfigUpdate { treasury: Some(contract), ..Default::default() } });
-    assert!(matches!(e.unwrap_err(), ContractError::InvalidConfig { .. }));
+    let e = t.exec(
+        "admin",
+        0,
+        ExecuteMsg::UpdateConfig {
+            config: ConfigUpdate {
+                treasury: Some(contract),
+                ..Default::default()
+            },
+        },
+    );
+    assert!(matches!(
+        e.unwrap_err(),
+        ContractError::InvalidConfig { .. }
+    ));
 }
 
 // ------------------------------------------------------------ external calls
@@ -542,13 +1067,24 @@ fn no_submessages_no_replies_no_reentrancy() {
     let mut t = T::new();
     t.fund_pool(900_000_000, 100_000_000);
     let id = t.borrow("alice", 2_000_000).unwrap();
-    let r = t.exec("alice", 5_000_000, ExecuteMsg::Repay { loan_id: id }).unwrap();
+    let r = t
+        .exec("alice", 5_000_000, ExecuteMsg::Repay { loan_id: id })
+        .unwrap();
     for m in &r.messages {
         assert_eq!(m.reply_on, ReplyOn::Never);
         assert_eq!(m.id, 0);
     }
     t.advance(14 * DAY);
-    let w = t.exec("lender_s", 0, ExecuteMsg::Withdraw { tranche: TrancheKind::Senior, shares: Uint128::new(1_000_000) }).unwrap();
+    let w = t
+        .exec(
+            "lender_s",
+            0,
+            ExecuteMsg::Withdraw {
+                tranche: TrancheKind::Senior,
+                shares: Uint128::new(1_000_000),
+            },
+        )
+        .unwrap();
     assert!(w.messages.iter().all(|m| m.reply_on == ReplyOn::Never));
 }
 
@@ -560,11 +1096,21 @@ fn no_submessages_no_replies_no_reentrancy() {
 fn migrate_refuses_foreign_state_and_downgrades() {
     let mut t = T::new();
     let env = t.env.clone();
-    cw2::set_contract_version(t.deps.as_mut().storage, "crates.io:other", "9.9.9").unwrap();
-    assert!(matches!(migrate(t.deps.as_mut(), env.clone(), cosmwasm_std::Empty {}).unwrap_err(), ContractError::InvalidMigration { .. }));
-    cw2::set_contract_version(t.deps.as_mut().storage, "crates.io:rillo-credit", "99.0.0").unwrap();
-    assert!(matches!(migrate(t.deps.as_mut(), env.clone(), cosmwasm_std::Empty {}).unwrap_err(), ContractError::InvalidMigration { .. }));
-    cw2::set_contract_version(t.deps.as_mut().storage, "crates.io:rillo-credit", "0.0.1").unwrap();
+    for (name, version) in [
+        ("crates.io:other", "9.9.9"),
+        ("crates.io:rillo-credit", "99.0.0"),
+        ("crates.io:rillo-credit", "0.1.0"),
+        ("crates.io:rillo-credit", "0.0.1"),
+    ] {
+        cw2::set_contract_version(t.deps.as_mut().storage, name, version).unwrap();
+        let e = migrate(t.deps.as_mut(), env.clone(), cosmwasm_std::Empty {});
+        assert!(
+            matches!(e, Err(ContractError::InvalidMigration { .. })),
+            "{name} {version}: {e:?}"
+        );
+    }
+    // 0.1.x state lacks the overdue index and deposit locks (SECURITY.md B5)
+    cw2::set_contract_version(t.deps.as_mut().storage, "crates.io:rillo-credit", "0.2.0").unwrap();
     migrate(t.deps.as_mut(), env, cosmwasm_std::Empty {}).unwrap();
 }
 
@@ -576,19 +1122,67 @@ fn pause_blocks_only_new_borrowing() {
     t.fund_pool(900_000_000, 100_000_000);
     t.advance(14 * DAY); // past the deposits' lock
     let id = t.borrow("alice", 2_000_000).unwrap();
-    t.exec("alice", 0, ExecuteMsg::OpenAgentLine { agent: "agent".into(), cap: Uint128::new(1_000_000), expires_at: None }).unwrap();
-    t.exec("admin", 0, ExecuteMsg::SetPaused { paused: true }).unwrap();
-    assert_eq!(t.borrow("bob", 1_000_000).unwrap_err(), ContractError::Paused {});
-    assert_eq!(t.exec("agent", 0, ExecuteMsg::AgentBorrow { amount: Uint128::new(1) }).unwrap_err(), ContractError::Paused {});
+    t.exec(
+        "alice",
+        0,
+        ExecuteMsg::OpenAgentLine {
+            agent: "agent".into(),
+            cap: Uint128::new(1_000_000),
+            expires_at: None,
+        },
+    )
+    .unwrap();
+    t.exec("admin", 0, ExecuteMsg::SetPaused { paused: true })
+        .unwrap();
+    assert_eq!(
+        t.borrow("bob", 1_000_000).unwrap_err(),
+        ContractError::Paused {}
+    );
+    assert_eq!(
+        t.exec(
+            "agent",
+            0,
+            ExecuteMsg::AgentBorrow {
+                amount: Uint128::new(1)
+            }
+        )
+        .unwrap_err(),
+        ContractError::Paused {}
+    );
     deposit(&mut t, "lender_j2", 1_000_000, TrancheKind::FirstLoss).unwrap();
-    t.exec("lender_s", 0, ExecuteMsg::Withdraw { tranche: TrancheKind::Senior, shares: Uint128::new(1_000_000) }).unwrap();
-    t.exec("alice", 4_000_000, ExecuteMsg::FundVault {}).unwrap();
-    t.exec("alice", 0, ExecuteMsg::WithdrawVault { amount: Uint128::new(1_000_000) }).unwrap();
+    t.exec(
+        "lender_s",
+        0,
+        ExecuteMsg::Withdraw {
+            tranche: TrancheKind::Senior,
+            shares: Uint128::new(1_000_000),
+        },
+    )
+    .unwrap();
+    t.exec("alice", 4_000_000, ExecuteMsg::FundVault {})
+        .unwrap();
+    t.exec(
+        "alice",
+        0,
+        ExecuteMsg::WithdrawVault {
+            amount: Uint128::new(1_000_000),
+        },
+    )
+    .unwrap();
     t.advance(13 * DAY);
-    t.exec("anyone", 0, ExecuteMsg::AutoRepay { loan_id: id }).unwrap();
+    t.exec("anyone", 0, ExecuteMsg::AutoRepay { loan_id: id })
+        .unwrap();
     assert_eq!(t.loan(id).status, LoanStatus::Repaid);
-    t.exec("anyone", 0, ExecuteMsg::ClaimProtocolFees {}).unwrap();
-    t.exec("alice", 0, ExecuteMsg::RevokeAgentLine { agent: "agent".into() }).unwrap();
+    t.exec("anyone", 0, ExecuteMsg::ClaimProtocolFees {})
+        .unwrap();
+    t.exec(
+        "alice",
+        0,
+        ExecuteMsg::RevokeAgentLine {
+            agent: "agent".into(),
+        },
+    )
+    .unwrap();
 }
 
 // ------------------------------------------------------------ queries
@@ -601,7 +1195,15 @@ fn queries_carry_no_personal_data() {
     t.fund_pool(900_000_000, 100_000_000);
     t.borrow("alice", 1_000_000).unwrap();
     let c = cosmwasm_std::to_json_string(&t.credit("did:me:alice")).unwrap();
-    for needle in ["KYC", "kyc", "regionId", "pubkey", "sub_account", "\"address\"", "\"owner\""] {
+    for needle in [
+        "KYC",
+        "kyc",
+        "regionId",
+        "pubkey",
+        "sub_account",
+        "\"address\"",
+        "\"owner\"",
+    ] {
         assert!(!c.contains(needle), "credit response leaks {needle}: {c}");
     }
     let _ = lvl(2);
@@ -615,7 +1217,11 @@ fn bad_addresses_fail_cleanly() {
         t.deps.as_mut(),
         t.env.clone(),
         mock_info("alice", &[]),
-        ExecuteMsg::OpenAgentLine { agent: "".into(), cap: Uint128::new(1), expires_at: None },
+        ExecuteMsg::OpenAgentLine {
+            agent: "".into(),
+            cap: Uint128::new(1),
+            expires_at: None,
+        },
     );
     assert!(e.is_err());
 }

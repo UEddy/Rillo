@@ -260,7 +260,7 @@ export function Home() {
                   <h2 id="h-grow">Your credit limit climbs with every loan repaid on time.</h2>
                   <p class="lead">
                     Borrow at least half your limit, hold the loan a week and repay it on time, and you move up a step. One step a week at
-                    most; each on-time repayment adds 25 to your score.
+                    most; each on-time repayment of at least half your limit adds 25 to your score.
                   </p>
                   <p class="lead">
                     Each loan costs {TERMS.feePct}% and runs {TERMS.termDays} days, with {TERMS.graceDays} days' grace: about {APR_PCT}% a year if

@@ -11,7 +11,7 @@
 
 import { feeOf, secs } from "../lib/units.mjs";
 
-/** Largest principal x with x + floor(x*feeBps/10000) <= room. */
+/** Largest principal x with x + ceil(x*feeBps/10000) <= room (the contract's fee rounds up). */
 export function maxPrincipal(room, feeBps) {
   const A = BigInt(room);
   if (A <= 0n) return 0n;

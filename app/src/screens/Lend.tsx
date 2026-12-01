@@ -3,7 +3,7 @@ import { api } from "../contract/api";
 import type { Config, LenderResponse, PoolResponse, TrancheKind } from "../contract/types";
 import { useWallet, Connect, WhoBar, Action, type Built, type WalletState } from "../wallet/flow";
 import { useAsync, href } from "../lib/hooks";
-import { mecNumber, parseMec, pct } from "../lib/format";
+import { mecNumber, parseMec, pct, tsToMs, when } from "../lib/format";
 import { wasmAttr } from "../lib/lcd";
 import { DENOM } from "../config";
 import { Loading, ReadError, Notice } from "../components/ui";
@@ -35,6 +35,11 @@ function Position({ w, address }: { w: WalletState; address: string }) {
   const earned = (l: TrancheKind) =>
     l === "senior" ? value(l) + flows.withdrawnSenior - flows.depositedSenior : value(l) + flows.withdrawnFirst - flows.depositedFirst;
   const has = shares("senior") > 0n || shares("first_loss") > 0n;
+  const unlocks = (l: TrancheKind) => {
+    const t = l === "senior" ? lender.senior_unlocks_at : lender.first_loss_unlocks_at;
+    return t ? tsToMs(t) : 0;
+  };
+  const impaired = (l: TrancheKind) => (l === "senior" ? pool.senior : pool.first_loss).unrecovered_loss !== "0";
 
   const build = (): Built | { invalid: string } => {
     const u = parseMec(v);
@@ -89,6 +94,17 @@ function Position({ w, address }: { w: WalletState; address: string }) {
           </button>
         )}
       </div>
+      {mode === "withdraw" && unlocks(layer) > Date.now() && (
+        <p class="small" style={{ marginTop: 6 }}>
+          Locked until {when(unlocks(layer))}: a deposit stays in for one loan term, so nobody can pass through just to collect a fee.
+        </p>
+      )}
+      {mode === "deposit" && impaired(layer) && (
+        <p class="small" style={{ marginTop: 6 }}>
+          This layer took a loss that hasn't been repaid yet, so it takes no new money until it is: the repayment belongs to the lenders who
+          took the loss.
+        </p>
+      )}
       {mode === "withdraw" && (
         <p class="small muted" style={{ marginTop: 6 }}>
           You can take out up to {mecNumber(maxWithdraw(pool, value(layer)))} MEC now: only money that isn't lent out can leave.

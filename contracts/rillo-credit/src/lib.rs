@@ -13,6 +13,8 @@ mod tests_attacks;
 #[cfg(test)]
 mod tests_audit;
 #[cfg(test)]
+mod tests_audit2;
+#[cfg(test)]
 mod tests_lifecycle;
 #[cfg(test)]
 mod tests_props;

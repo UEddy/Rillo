@@ -35,7 +35,10 @@ pub enum ContractError {
     ZeroAmount {},
 
     #[error("requested {requested} exceeds available credit {available}")]
-    OverLimit { requested: Uint128, available: Uint128 },
+    OverLimit {
+        requested: Uint128,
+        available: Uint128,
+    },
 
     #[error("too many active loans for this ME ID (max {max})")]
     TooManyLoans { max: u32 },
@@ -102,6 +105,9 @@ pub enum ContractError {
 
     #[error("this senior deposit would take the first-loss layer below its minimum ratio")]
     WouldThinFirstLoss {},
+
+    #[error("loan {id} of the same ME ID is past its grace period: it gets the vault first")]
+    EarlierLoanFirst { id: u64 },
 
     #[error("a cap change needs a reason")]
     EmptyReason {},

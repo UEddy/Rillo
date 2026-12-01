@@ -3,8 +3,8 @@
 //   node deploy.mjs <config.json> --check   read-only: chain id, VM versions, gas price, wasm, config
 //   node deploy.mjs <config.json>           prompts for the deployer seed phrase (hidden input)
 //
-//   node deploy.mjs instantiate.demo.json      demo copy (10-minute terms), label rillo-credit-v0.1-demo
-//   node deploy.mjs instantiate.testnet.json   real settings (14-day terms), label rillo-credit-v0.1-testnet
+//   node deploy.mjs instantiate.demo.json      demo copy (10-minute terms), label rillo-credit-v0.2-demo
+//   node deploy.mjs instantiate.testnet.json   real settings (14-day terms), label rillo-credit-v0.2-testnet
 //
 // Each config gets its own contract label, so the demo copy and the real
 // settings never share an instance.
@@ -39,7 +39,7 @@ import {
 import { checkRoles } from "./roles.mjs";
 
 const WASM = process.env.WASM ?? new URL("../artifacts/rillo_credit.wasm", import.meta.url).pathname;
-const VERSION = "v0.1";
+const VERSION = "v0.2";
 
 const args = process.argv.slice(2);
 const check = args.includes("--check");

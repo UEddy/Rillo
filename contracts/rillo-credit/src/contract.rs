@@ -12,18 +12,21 @@ use crate::msg::{
     LoansResponse, PoolResponse, QueryMsg, TrancheKind,
 };
 use crate::pool::{
-    apply_fee, apply_loss, apply_recovery, assets_for_shares, junior_ratio_ok, shares_for_deposit,
-    VIRTUAL_ASSETS, VIRTUAL_SHARES,
+    apply_fee, apply_income, apply_loss, apply_recovery, assets_for_shares, junior_covers,
+    junior_ratio_ok, shares_for_deposit, VIRTUAL_ASSETS, VIRTUAL_SHARES,
 };
 use crate::score::{available_credit, compute, credit_limit};
 use crate::state::{
     AgentLine, Config, CreditRecord, Loan, LoanStatus, Pool, Tranche, ACTIVE_BY_DUE, CONFIG,
-    DEPOSITED_AT, JUNIOR, LINES, LINES_BY_DID, LOANS, LOANS_BY_DID, LOAN_SEQ, PENDING_ADMIN, POOL,
-    RECORDS, SENIOR, SHARES, TRANCHE_JUNIOR, TRANCHE_SENIOR, VAULTS,
+    JUNIOR, LINES, LINES_BY_DID, LOANS, LOANS_BY_DID, LOAN_SEQ, PENDING_ADMIN, POOL, RECORDS,
+    SENIOR, SHARES, TRANCHE_JUNIOR, TRANCHE_SENIOR, UNLOCKS_AT, VAULTS,
 };
 
 const CONTRACT_NAME: &str = "crates.io:rillo-credit";
 const CONTRACT_VERSION: &str = env!("CARGO_PKG_VERSION");
+/// The oldest stored version migrate accepts: 0.2.0 added the overdue index and the
+/// deposit locks, which earlier state doesn't have.
+const MIN_MIGRATE_FROM: (u64, u64, u64) = (0, 2, 0);
 const MAX_REASON_LEN: usize = 280;
 const DEFAULT_PAGE: u32 = 30;
 const MAX_PAGE: u32 = 100;
@@ -87,15 +90,35 @@ pub fn instantiate(
 /// The contract adds two checks of its own: the stored state must be Rillo's, and
 /// the new code must not be older than the code that wrote it.
 #[cfg_attr(not(feature = "library"), entry_point)]
-pub fn migrate(deps: DepsMut, _env: Env, _msg: cosmwasm_std::Empty) -> Result<Response, ContractError> {
+pub fn migrate(
+    deps: DepsMut,
+    _env: Env,
+    _msg: cosmwasm_std::Empty,
+) -> Result<Response, ContractError> {
     let stored = cw2::get_contract_version(deps.storage)?;
     if stored.contract != CONTRACT_NAME {
-        return Err(ContractError::InvalidMigration { reason: format!("stored state belongs to {}", stored.contract) });
+        return Err(ContractError::InvalidMigration {
+            reason: format!("stored state belongs to {}", stored.contract),
+        });
     }
-    let (from, to) = (version_parts(&stored.version)?, version_parts(CONTRACT_VERSION)?);
+    let (from, to) = (
+        version_parts(&stored.version)?,
+        version_parts(CONTRACT_VERSION)?,
+    );
+    if from < MIN_MIGRATE_FROM {
+        return Err(ContractError::InvalidMigration {
+            reason: format!(
+                "state from {} lacks the 0.2 indexes; deploy a fresh contract",
+                stored.version
+            ),
+        });
+    }
     if from > to {
         return Err(ContractError::InvalidMigration {
-            reason: format!("cannot downgrade from {} to {}", stored.version, CONTRACT_VERSION),
+            reason: format!(
+                "cannot downgrade from {} to {}",
+                stored.version, CONTRACT_VERSION
+            ),
         });
     }
     cw2::set_contract_version(deps.storage, CONTRACT_NAME, CONTRACT_VERSION)?;
@@ -107,9 +130,15 @@ pub fn migrate(deps: DepsMut, _env: Env, _msg: cosmwasm_std::Empty) -> Result<Re
 
 /// "1.2.3" -> (1, 2, 3); anything else is refused.
 fn version_parts(v: &str) -> Result<(u64, u64, u64), ContractError> {
-    let bad = || ContractError::InvalidMigration { reason: format!("unreadable version {v}") };
+    let bad = || ContractError::InvalidMigration {
+        reason: format!("unreadable version {v}"),
+    };
     let mut it = v.split('.').map(|p| p.parse::<u64>().map_err(|_| bad()));
-    let parts = (it.next().ok_or_else(bad)??, it.next().ok_or_else(bad)??, it.next().ok_or_else(bad)??);
+    let parts = (
+        it.next().ok_or_else(bad)??,
+        it.next().ok_or_else(bad)??,
+        it.next().ok_or_else(bad)??,
+    );
     if it.next().is_some() {
         return Err(bad());
     }
@@ -117,7 +146,9 @@ fn version_parts(v: &str) -> Result<(u64, u64, u64), ContractError> {
 }
 
 fn invalid(reason: &str) -> ContractError {
-    ContractError::InvalidConfig { reason: reason.to_string() }
+    ContractError::InvalidConfig {
+        reason: reason.to_string(),
+    }
 }
 
 /// Upper bound for promotion_cooldown_secs: 365 days.
@@ -129,8 +160,13 @@ pub const MAX_DURATION_SECS: u64 = 10 * 365 * 86_400;
 /// Fees and treasury payouts must never be sent back into the contract, where they
 /// would sit outside the books.
 fn not_the_contract(c: &Config, env: &Env) -> Result<(), ContractError> {
-    if c.treasury == env.contract.address || c.underwriter == env.contract.address || c.admin == env.contract.address {
-        return Err(invalid("admin, underwriter and treasury must not be the contract itself"));
+    if c.treasury == env.contract.address
+        || c.underwriter == env.contract.address
+        || c.admin == env.contract.address
+    {
+        return Err(invalid(
+            "admin, underwriter and treasury must not be the contract itself",
+        ));
     }
     Ok(())
 }
@@ -146,10 +182,14 @@ pub fn validate_config(c: &Config) -> Result<(), ContractError> {
         return Err(invalid("loan_term_secs must be 1 to 315360000 (10 years)"));
     }
     if c.grace_secs > MAX_DURATION_SECS || c.autorepay_window_secs > MAX_DURATION_SECS {
-        return Err(invalid("grace_secs and autorepay_window_secs must be at most 10 years"));
+        return Err(invalid(
+            "grace_secs and autorepay_window_secs must be at most 10 years",
+        ));
     }
     if c.underwriter == c.admin {
-        return Err(invalid("the underwriter must be a separate key from the admin"));
+        return Err(invalid(
+            "the underwriter must be a separate key from the admin",
+        ));
     }
     if c.fee_bps == 0 || c.fee_bps > 5_000 {
         return Err(invalid("fee_bps must be 1 to 5000"));
@@ -170,21 +210,29 @@ pub fn validate_config(c: &Config) -> Result<(), ContractError> {
         return Err(invalid("limit_ladder must have 1 to 32 tiers"));
     }
     if c.limit_ladder[0].is_zero() || c.limit_ladder.windows(2).any(|w| w[0] >= w[1]) {
-        return Err(invalid("limit_ladder must be non-zero and strictly ascending"));
+        return Err(invalid(
+            "limit_ladder must be non-zero and strictly ascending",
+        ));
     }
     // Both promotion brakes must be on: 0 would let a same-block repayment
     // promote again (bust-out farming).
     if c.min_promotion_age_secs == 0 || c.min_promotion_age_secs > c.loan_term_secs {
-        return Err(invalid("min_promotion_age_secs must be 1 to loan_term_secs"));
+        return Err(invalid(
+            "min_promotion_age_secs must be 1 to loan_term_secs",
+        ));
     }
     // Anyone may call AutoRepay inside the window, so the window must open only once
     // a loan is old enough to count toward promotion; otherwise a stranger could
     // repay it early from the owner's vault and deny the step up.
     if c.autorepay_window_secs > c.loan_term_secs - c.min_promotion_age_secs {
-        return Err(invalid("autorepay_window_secs must be at most loan_term_secs - min_promotion_age_secs"));
+        return Err(invalid(
+            "autorepay_window_secs must be at most loan_term_secs - min_promotion_age_secs",
+        ));
     }
     if c.promotion_cooldown_secs == 0 || c.promotion_cooldown_secs > MAX_COOLDOWN_SECS {
-        return Err(invalid("promotion_cooldown_secs must be 1 to 31536000 (365 days)"));
+        return Err(invalid(
+            "promotion_cooldown_secs must be 1 to 31536000 (365 days)",
+        ));
     }
     if c.max_active_loans == 0 || c.max_active_loans > 20 {
         return Err(invalid("max_active_loans must be 1 to 20"));
@@ -214,12 +262,16 @@ pub fn execute(
         ExecuteMsg::VerifyCommitment { fixed_deposit_id } => {
             exec_verify_commitment(deps, env, info, fixed_deposit_id)
         }
-        ExecuteMsg::OpenAgentLine { agent, cap, expires_at } => {
-            exec_open_line(deps, env, info, agent, cap, expires_at)
-        }
-        ExecuteMsg::UpdateAgentLine { agent, cap, expires_at } => {
-            exec_update_line(deps, env, info, agent, cap, expires_at)
-        }
+        ExecuteMsg::OpenAgentLine {
+            agent,
+            cap,
+            expires_at,
+        } => exec_open_line(deps, env, info, agent, cap, expires_at),
+        ExecuteMsg::UpdateAgentLine {
+            agent,
+            cap,
+            expires_at,
+        } => exec_update_line(deps, env, info, agent, cap, expires_at),
         ExecuteMsg::RevokeAgentLine { agent } => exec_revoke_line(deps, info, agent),
         ExecuteMsg::FundVault {} => exec_fund_vault(deps, info),
         ExecuteMsg::WithdrawVault { amount } => exec_withdraw_vault(deps, info, amount),
@@ -232,7 +284,7 @@ pub fn execute(
         ExecuteMsg::ProposeAdmin { admin } => exec_propose_admin(deps, info, admin),
         ExecuteMsg::AcceptAdmin {} => exec_accept_admin(deps, info),
         ExecuteMsg::ClaimProtocolFees {} => exec_claim_fees(deps, info),
-        ExecuteMsg::WriteOffLosses {} => exec_write_off(deps, info),
+        ExecuteMsg::WriteOff { loan_id } => exec_write_off(deps, info, loan_id),
     }
 }
 
@@ -244,20 +296,31 @@ fn no_funds(info: &MessageInfo) -> Result<(), ContractError> {
 fn send(to: &Addr, denom: &str, amount: Uint128) -> BankMsg {
     BankMsg::Send {
         to_address: to.to_string(),
-        amount: vec![Coin { denom: denom.to_string(), amount }],
+        amount: vec![Coin {
+            denom: denom.to_string(),
+            amount,
+        }],
     }
 }
 
 fn load_record(store: &dyn Storage, did: &str, now: Timestamp) -> StdResult<CreditRecord> {
-    Ok(RECORDS.may_load(store, did)?.unwrap_or_else(|| CreditRecord {
-        did: did.to_string(),
-        first_seen: now,
-        last_activity: now,
-        ..Default::default()
-    }))
+    Ok(RECORDS
+        .may_load(store, did)?
+        .unwrap_or_else(|| CreditRecord {
+            did: did.to_string(),
+            first_seen: now,
+            last_activity: now,
+            ..Default::default()
+        }))
 }
 
-fn tranche_item(t: &TrancheKind) -> (u8, &'static cw_storage_plus::Item<'static, Tranche>, &'static str) {
+fn tranche_item(
+    t: &TrancheKind,
+) -> (
+    u8,
+    &'static cw_storage_plus::Item<'static, Tranche>,
+    &'static str,
+) {
     match t {
         TrancheKind::Senior => (TRANCHE_SENIOR, &SENIOR, "senior"),
         TrancheKind::FirstLoss => (TRANCHE_JUNIOR, &JUNIOR, "first_loss"),
@@ -266,7 +329,12 @@ fn tranche_item(t: &TrancheKind) -> (u8, &'static cw_storage_plus::Item<'static,
 
 // ----- lenders -----
 
-fn exec_deposit(deps: DepsMut, env: Env, info: MessageInfo, tranche: TrancheKind) -> Result<Response, ContractError> {
+fn exec_deposit(
+    deps: DepsMut,
+    env: Env,
+    info: MessageInfo,
+    tranche: TrancheKind,
+) -> Result<Response, ContractError> {
     let cfg = CONFIG.load(deps.storage)?;
     let amount = must_pay(&info, &cfg.denom)?;
     let (key, item, name) = tranche_item(&tranche);
@@ -279,13 +347,18 @@ fn exec_deposit(deps: DepsMut, env: Env, info: MessageInfo, tranche: TrancheKind
     if !t.unrecovered_loss.is_zero() {
         return Err(ContractError::TrancheImpaired {});
     }
-    // Senior money can't crowd the first-loss layer below its minimum: that would
-    // stop all lending and lock first-loss lenders in, at no cost to the depositor.
-    // (Before any first-loss capital exists, lending is closed anyway.)
+    // Senior money can't crowd the first-loss layer below its minimum share of the
+    // pool: that would stop all lending, at no cost to the depositor. (Before any
+    // first-loss capital exists, lending is closed anyway.)
     if matches!(tranche, TrancheKind::Senior) {
         let junior = JUNIOR.load(deps.storage)?;
-        let after = Tranche { total_assets: t.total_assets.checked_add(amount)?, ..t.clone() };
-        if !junior.total_assets.is_zero() && !junior_ratio_ok(&after, &junior, cfg.min_junior_ratio_bps) {
+        let after = Tranche {
+            total_assets: t.total_assets.checked_add(amount)?,
+            ..t.clone()
+        };
+        if !junior.total_assets.is_zero()
+            && !junior_ratio_ok(&after, &junior, cfg.min_junior_ratio_bps)
+        {
             return Err(ContractError::WouldThinFirstLoss {});
         }
     }
@@ -299,8 +372,13 @@ fn exec_deposit(deps: DepsMut, env: Env, info: MessageInfo, tranche: TrancheKind
     SHARES.update(deps.storage, (key, &info.sender), |s| -> StdResult<_> {
         Ok(s.unwrap_or_default() + shares)
     })?;
-    // the lender's shares in this layer stay in for one loan term from now
-    DEPOSITED_AT.save(deps.storage, (key, &info.sender), &env.block.time)?;
+    // the lender's shares in this layer stay in for one loan term from now; the
+    // unlock time is fixed here, so a later config change can't move it
+    UNLOCKS_AT.save(
+        deps.storage,
+        (key, &info.sender),
+        &env.block.time.plus_seconds(cfg.loan_term_secs),
+    )?;
     let mut pool = POOL.load(deps.storage)?;
     pool.idle += amount;
     POOL.save(deps.storage, &pool)?;
@@ -312,16 +390,27 @@ fn exec_deposit(deps: DepsMut, env: Env, info: MessageInfo, tranche: TrancheKind
         .add_attribute("shares", shares))
 }
 
-/// Principal on active loans already past due: at risk of default, not yet written off.
+/// Principal on active loans already past due (now > due_at, to the nanosecond): at
+/// risk of default. Past MAX_OVERDUE_SCAN loans, all lent principal counts as at
+/// risk: that errs against the leaver, never against the lenders who stay.
 fn overdue_principal(store: &dyn Storage, now: Timestamp, lent: Uint128) -> StdResult<Uint128> {
     let mut sum = Uint128::zero();
-    let keys = ACTIVE_BY_DUE.keys(store, None, Some(Bound::exclusive((now.seconds(), 0u64))), Order::Ascending);
+    // the index is keyed by whole seconds: include the current second, then compare exactly
+    let keys = ACTIVE_BY_DUE.keys(
+        store,
+        None,
+        Some(Bound::exclusive((now.seconds() + 1, 0u64))),
+        Order::Ascending,
+    );
     for (n, k) in keys.enumerate() {
         if n >= MAX_OVERDUE_SCAN {
             return Ok(lent);
         }
         let (_, id) = k?;
-        sum += LOANS.load(store, id)?.principal_outstanding();
+        let loan = LOANS.load(store, id)?;
+        if now > loan.due_at {
+            sum += loan.principal_outstanding();
+        }
     }
     Ok(sum.min(lent))
 }
@@ -339,16 +428,19 @@ fn exec_withdraw(
     }
     let cfg = CONFIG.load(deps.storage)?;
     let (key, item, name) = tranche_item(&tranche);
-    let held = SHARES.may_load(deps.storage, (key, &info.sender))?.unwrap_or_default();
+    let held = SHARES
+        .may_load(deps.storage, (key, &info.sender))?
+        .unwrap_or_default();
     if shares > held {
         return Err(ContractError::InsufficientShares {});
     }
     // a deposit stays in for one loan term, so nobody can deposit just before a
     // repayment and leave with its fee
-    if let Some(at) = DEPOSITED_AT.may_load(deps.storage, (key, &info.sender))? {
-        let until = at.plus_seconds(cfg.loan_term_secs);
+    if let Some(until) = UNLOCKS_AT.may_load(deps.storage, (key, &info.sender))? {
         if env.block.time < until {
-            return Err(ContractError::DepositLocked { until_secs: until.seconds() });
+            return Err(ContractError::DepositLocked {
+                until_secs: until.seconds(),
+            });
         }
     }
     let mut t = item.load(deps.storage)?;
@@ -364,21 +456,30 @@ fn exec_withdraw(
         TrancheKind::FirstLoss => junior_hit,
         TrancheKind::Senior => overdue - junior_hit,
     };
-    let marked = Tranche { total_assets: t.total_assets.saturating_sub(hit), ..t.clone() };
+    let marked = Tranche {
+        total_assets: t.total_assets.saturating_sub(hit),
+        ..t.clone()
+    };
     let assets = assets_for_shares(&marked, shares).min(marked.total_assets);
     if assets.is_zero() {
         return Err(ContractError::ZeroAmount {});
     }
     if assets > pool.idle {
-        return Err(ContractError::InsufficientLiquidity { idle: pool.idle, requested: assets });
+        return Err(ContractError::InsufficientLiquidity {
+            idle: pool.idle,
+            requested: assets,
+        });
     }
     t.total_shares -= shares;
     t.total_assets -= assets;
-    if matches!(tranche, TrancheKind::FirstLoss) && !pool.lent.is_zero() {
-        let senior = SENIOR.load(deps.storage)?;
-        if !junior_ratio_ok(&senior, &t, cfg.min_junior_ratio_bps) {
-            return Err(ContractError::JuniorLocked {});
-        }
+    // A first-loss exit must leave the minimum cover of the money lent out. (Measured
+    // against money at risk, not the pool's size: a stranger's idle senior deposit
+    // can't lock first-loss lenders in. If the exit takes the layer below its share
+    // of the pool, new loans pause until it's refilled; that's the leaver's choice.)
+    if matches!(tranche, TrancheKind::FirstLoss)
+        && !junior_covers(t.total_assets, pool.lent, cfg.min_junior_ratio_bps)
+    {
+        return Err(ContractError::JuniorLocked {});
     }
     item.save(deps.storage, &t)?;
     SHARES.save(deps.storage, (key, &info.sender), &(held - shares))?;
@@ -421,14 +522,19 @@ fn open_loan(
         return Err(ContractError::Frozen {});
     }
     if rec.active_loans >= cfg.max_active_loans {
-        return Err(ContractError::TooManyLoans { max: cfg.max_active_loans });
+        return Err(ContractError::TooManyLoans {
+            max: cfg.max_active_loans,
+        });
     }
     let fee = loan_fee(amount, cfg.fee_bps)?;
     let limit = credit_limit(cfg, &rec);
     let available = available_credit(cfg, &rec);
     // the limit covers what the borrower will owe, fee included
     if amount + fee > available {
-        return Err(ContractError::OverLimit { requested: amount + fee, available });
+        return Err(ContractError::OverLimit {
+            requested: amount + fee,
+            available,
+        });
     }
     let senior = SENIOR.load(deps.storage)?;
     let junior = JUNIOR.load(deps.storage)?;
@@ -439,7 +545,10 @@ fn open_loan(
     }
     let mut pool = POOL.load(deps.storage)?;
     if amount > pool.idle {
-        return Err(ContractError::InsufficientLiquidity { idle: pool.idle, requested: amount });
+        return Err(ContractError::InsufficientLiquidity {
+            idle: pool.idle,
+            requested: amount,
+        });
     }
     pool.idle -= amount;
     pool.lent += amount;
@@ -461,6 +570,7 @@ fn open_loan(
         closed_at: None,
         status: LoanStatus::Active,
         limit_at_open: limit,
+        written_off: false,
     };
     LOANS.save(deps.storage, id, &loan)?;
     LOANS_BY_DID.save(deps.storage, (ctx.did, id), &())?;
@@ -495,7 +605,12 @@ fn loan_response(action: &str, cfg: &Config, loan: &Loan) -> Response {
         .add_attribute("due_at", loan.due_at.seconds().to_string())
 }
 
-fn exec_borrow(deps: DepsMut, env: Env, info: MessageInfo, amount: Uint128) -> Result<Response, ContractError> {
+fn exec_borrow(
+    deps: DepsMut,
+    env: Env,
+    info: MessageInfo,
+    amount: Uint128,
+) -> Result<Response, ContractError> {
     no_funds(&info)?;
     let cfg = CONFIG.load(deps.storage)?;
     let id = require_verified(&deps.querier, &info.sender, cfg.min_kyc_level)?;
@@ -503,17 +618,29 @@ fn exec_borrow(deps: DepsMut, env: Env, info: MessageInfo, amount: Uint128) -> R
         deps,
         &env,
         &cfg,
-        BorrowCtx { did: &id.did, owner: info.sender.clone(), recipient: info.sender, agent: None },
+        BorrowCtx {
+            did: &id.did,
+            owner: info.sender.clone(),
+            recipient: info.sender,
+            agent: None,
+        },
         amount,
     )?;
     Ok(loan_response("rillo/borrow", &cfg, &loan))
 }
 
-fn exec_agent_borrow(mut deps: DepsMut, env: Env, info: MessageInfo, amount: Uint128) -> Result<Response, ContractError> {
+fn exec_agent_borrow(
+    mut deps: DepsMut,
+    env: Env,
+    info: MessageInfo,
+    amount: Uint128,
+) -> Result<Response, ContractError> {
     no_funds(&info)?;
     let cfg = CONFIG.load(deps.storage)?;
-    let mut line = LINES.may_load(deps.storage, &info.sender)?.ok_or(ContractError::LineNotFound {})?;
-    if line.revoked || line.expires_at.map_or(false, |e| env.block.time >= e) {
+    let mut line = LINES
+        .may_load(deps.storage, &info.sender)?
+        .ok_or(ContractError::LineNotFound {})?;
+    if line.revoked || line.expires_at.is_some_and(|e| env.block.time >= e) {
         return Err(ContractError::LineInactive {});
     }
     // the owner must still be a verified human holding the same ME ID
@@ -523,7 +650,10 @@ fn exec_agent_borrow(mut deps: DepsMut, env: Env, info: MessageInfo, amount: Uin
     }
     let line_room = line.cap.saturating_sub(line.outstanding);
     if amount > line_room {
-        return Err(ContractError::OverLimit { requested: amount, available: line_room });
+        return Err(ContractError::OverLimit {
+            requested: amount,
+            available: line_room,
+        });
     }
     let (loan, _) = open_loan(
         deps.branch(),
@@ -555,7 +685,8 @@ struct PaymentOutcome {
 
 /// The loan used at least `min_utilization_bps` of the limit it was opened under.
 fn used_enough(cfg: &Config, loan: &Loan) -> bool {
-    loan.principal.full_mul(10_000u128) >= loan.limit_at_open.full_mul(cfg.min_utilization_bps as u128)
+    loan.principal.full_mul(10_000u128)
+        >= loan.limit_at_open.full_mul(cfg.min_utilization_bps as u128)
 }
 
 /// Why an on-time repayment did or did not raise the tier.
@@ -604,7 +735,9 @@ fn apply_payment(
     let mut senior = SENIOR.load(store)?;
     let mut junior = JUNIOR.load(store)?;
     let was_defaulted = loan.status == LoanStatus::Defaulted;
-    if was_defaulted {
+    if was_defaulted && loan.written_off {
+        apply_income(cfg, &mut pool, &mut senior, &mut junior, principal_part);
+    } else if was_defaulted {
         apply_recovery(&mut pool, &mut senior, &mut junior, principal_part);
     } else {
         pool.lent -= principal_part;
@@ -662,10 +795,21 @@ fn apply_payment(
     }
     RECORDS.save(store, &loan.did, &rec)?;
     LOANS.save(store, loan.id, loan)?;
-    Ok(PaymentOutcome { applied: pay, refund, closed, on_time, promotion })
+    Ok(PaymentOutcome {
+        applied: pay,
+        refund,
+        closed,
+        on_time,
+        promotion,
+    })
 }
 
-fn payment_attrs(resp: Response, loan: &Loan, out: &PaymentOutcome, store: &dyn Storage) -> StdResult<Response> {
+fn payment_attrs(
+    resp: Response,
+    loan: &Loan,
+    out: &PaymentOutcome,
+    store: &dyn Storage,
+) -> StdResult<Response> {
     let rec = RECORDS.load(store, &loan.did)?;
     Ok(resp
         .add_attribute("loan_id", loan.id.to_string())
@@ -680,22 +824,65 @@ fn payment_attrs(resp: Response, loan: &Loan, out: &PaymentOutcome, store: &dyn 
         .add_attribute("score", compute(&rec).score.to_string()))
 }
 
-fn exec_repay(deps: DepsMut, env: Env, info: MessageInfo, loan_id: u64) -> Result<Response, ContractError> {
+fn exec_repay(
+    deps: DepsMut,
+    env: Env,
+    info: MessageInfo,
+    loan_id: u64,
+) -> Result<Response, ContractError> {
     let cfg = CONFIG.load(deps.storage)?;
     let amount = must_pay(&info, &cfg.denom)?;
-    let mut loan = LOANS.may_load(deps.storage, loan_id)?.ok_or(ContractError::LoanNotFound { id: loan_id })?;
+    let mut loan = LOANS
+        .may_load(deps.storage, loan_id)?
+        .ok_or(ContractError::LoanNotFound { id: loan_id })?;
     let out = apply_payment(deps.storage, &cfg, env.block.time, &mut loan, amount)?;
-    let mut resp = Response::new().add_attribute("action", "rillo/repay").add_attribute("payer", &info.sender);
+    let mut resp = Response::new()
+        .add_attribute("action", "rillo/repay")
+        .add_attribute("payer", &info.sender);
     if !out.refund.is_zero() {
-        resp = resp.add_message(send(&info.sender, &cfg.denom, out.refund)).add_attribute("refund", out.refund);
+        resp = resp
+            .add_message(send(&info.sender, &cfg.denom, out.refund))
+            .add_attribute("refund", out.refund);
     }
     Ok(payment_attrs(resp, &loan, &out, deps.storage)?)
 }
 
-fn exec_auto_repay(deps: DepsMut, env: Env, info: MessageInfo, loan_id: u64) -> Result<Response, ContractError> {
+/// Another active loan of the same ME ID that is past due + grace (MarkDefault could
+/// be called on it now), if any. At most `max_active_loans` loans are active per ME
+/// ID; the scan walks that ME ID's loans, newest first.
+fn defaultable_sibling(
+    store: &dyn Storage,
+    cfg: &Config,
+    loan: &Loan,
+    now: Timestamp,
+) -> StdResult<Option<u64>> {
+    for k in LOANS_BY_DID
+        .prefix(&loan.did)
+        .keys(store, None, None, Order::Descending)
+    {
+        let id = k?;
+        if id == loan.id {
+            continue;
+        }
+        let other = LOANS.load(store, id)?;
+        if other.status == LoanStatus::Active && now > other.due_at.plus_seconds(cfg.grace_secs) {
+            return Ok(Some(id));
+        }
+    }
+    Ok(None)
+}
+
+fn exec_auto_repay(
+    deps: DepsMut,
+    env: Env,
+    info: MessageInfo,
+    loan_id: u64,
+) -> Result<Response, ContractError> {
     no_funds(&info)?;
     let cfg = CONFIG.load(deps.storage)?;
-    let mut loan = LOANS.may_load(deps.storage, loan_id)?.ok_or(ContractError::LoanNotFound { id: loan_id })?;
+    let mut loan = LOANS
+        .may_load(deps.storage, loan_id)?
+        .ok_or(ContractError::LoanNotFound { id: loan_id })?;
     let now = env.block.time;
     match loan.status {
         LoanStatus::Active => {
@@ -706,7 +893,15 @@ fn exec_auto_repay(deps: DepsMut, env: Env, info: MessageInfo, loan_id: u64) -> 
         LoanStatus::Defaulted => {}
         _ => return Err(ContractError::LoanNotActive {}),
     }
-    let bal = VAULTS.may_load(deps.storage, &loan.did)?.unwrap_or_default();
+    // A loan of the same ME ID that is past its grace period gets the vault first:
+    // otherwise anyone could spend the vault on a later loan and then stamp a default
+    // on the overdue one the vault would have covered.
+    if let Some(id) = defaultable_sibling(deps.storage, &cfg, &loan, now)? {
+        return Err(ContractError::EarlierLoanFirst { id });
+    }
+    let bal = VAULTS
+        .may_load(deps.storage, &loan.did)?
+        .unwrap_or_default();
     if bal.is_zero() {
         return Err(ContractError::VaultEmpty {});
     }
@@ -720,10 +915,17 @@ fn exec_auto_repay(deps: DepsMut, env: Env, info: MessageInfo, loan_id: u64) -> 
     Ok(payment_attrs(resp, &loan, &out, deps.storage)?)
 }
 
-fn exec_mark_default(deps: DepsMut, env: Env, info: MessageInfo, loan_id: u64) -> Result<Response, ContractError> {
+fn exec_mark_default(
+    deps: DepsMut,
+    env: Env,
+    info: MessageInfo,
+    loan_id: u64,
+) -> Result<Response, ContractError> {
     no_funds(&info)?;
     let cfg = CONFIG.load(deps.storage)?;
-    let mut loan = LOANS.may_load(deps.storage, loan_id)?.ok_or(ContractError::LoanNotFound { id: loan_id })?;
+    let mut loan = LOANS
+        .may_load(deps.storage, loan_id)?
+        .ok_or(ContractError::LoanNotFound { id: loan_id })?;
     if loan.status != LoanStatus::Active {
         return Err(ContractError::LoanNotActive {});
     }
@@ -734,7 +936,9 @@ fn exec_mark_default(deps: DepsMut, env: Env, info: MessageInfo, loan_id: u64) -
     // The borrower's own vault pays first: a default is recorded only for what it
     // can't cover, so nobody can race the keeper to stamp a default on a borrower
     // whose money is already in the contract.
-    let bal = VAULTS.may_load(deps.storage, &loan.did)?.unwrap_or_default();
+    let bal = VAULTS
+        .may_load(deps.storage, &loan.did)?
+        .unwrap_or_default();
     let mut vault_paid = Uint128::zero();
     if !bal.is_zero() {
         let pay = bal.min(loan.owed());
@@ -745,7 +949,9 @@ fn exec_mark_default(deps: DepsMut, env: Env, info: MessageInfo, loan_id: u64) -
         let out = apply_payment(deps.storage, &cfg, now, &mut loan, pay)?;
         vault_paid = out.applied;
         if out.closed {
-            let resp = Response::new().add_attribute("action", "rillo/auto_repay").add_attribute("instead_of", "default");
+            let resp = Response::new()
+                .add_attribute("action", "rillo/auto_repay")
+                .add_attribute("instead_of", "default");
             return Ok(payment_attrs(resp, &loan, &out, deps.storage)?);
         }
     }
@@ -805,7 +1011,10 @@ fn exec_verify_commitment(
     }
     // the deposit must stay locked at least one more loan term: one about to unlock
     // shows no commitment
-    if fd.end < now.plus_seconds(cfg.loan_term_secs) || fd.principal.denom != cfg.commitment_denom || fd.principal.amount < cfg.commitment_min_amount {
+    if fd.end < now.plus_seconds(cfg.loan_term_secs)
+        || fd.principal.denom != cfg.commitment_denom
+        || fd.principal.amount < cfg.commitment_min_amount
+    {
         return Err(ContractError::DepositNotEligible {});
     }
     rec.commitment_verified = true;
@@ -845,7 +1054,7 @@ fn exec_open_line(
     if cap.is_zero() {
         return Err(ContractError::ZeroAmount {});
     }
-    if expires_at.map_or(false, |e| e <= env.block.time) {
+    if expires_at.is_some_and(|e| e <= env.block.time) {
         return Err(ContractError::LineInactive {});
     }
     if let Some(old) = LINES.may_load(deps.storage, &agent)? {
@@ -859,10 +1068,18 @@ fn exec_open_line(
         .prefix(&owner_id.did)
         .keys(deps.storage, None, None, Order::Ascending)
         .filter_map(|k| k.ok())
-        .filter(|a| LINES.may_load(deps.storage, a).ok().flatten().map_or(false, |l| !l.revoked))
+        .filter(|a| {
+            LINES
+                .may_load(deps.storage, a)
+                .ok()
+                .flatten()
+                .is_some_and(|l| !l.revoked)
+        })
         .count() as u32;
     if active >= cfg.max_agent_lines {
-        return Err(ContractError::TooManyLines { max: cfg.max_agent_lines });
+        return Err(ContractError::TooManyLines {
+            max: cfg.max_agent_lines,
+        });
     }
     let line = AgentLine {
         agent: agent.clone(),
@@ -888,9 +1105,16 @@ fn exec_open_line(
 /// an ME ID to a new address, and the line belongs to the ME ID); and, when
 /// `agent_may` is set, the agent itself, which may always leave a line.
 /// Returns the line and whether the sender holds its ME ID.
-fn load_line_for(deps: &DepsMut, info: &MessageInfo, agent: &str, agent_may: bool) -> Result<(Addr, AgentLine, bool), ContractError> {
+fn load_line_for(
+    deps: &DepsMut,
+    info: &MessageInfo,
+    agent: &str,
+    agent_may: bool,
+) -> Result<(Addr, AgentLine, bool), ContractError> {
     let agent = deps.api.addr_validate(agent)?;
-    let line = LINES.may_load(deps.storage, &agent)?.ok_or(ContractError::LineNotFound {})?;
+    let line = LINES
+        .may_load(deps.storage, &agent)?
+        .ok_or(ContractError::LineNotFound {})?;
     if line.owner == info.sender {
         return Ok((agent, line, true));
     }
@@ -916,7 +1140,7 @@ fn exec_update_line(
     if line.revoked {
         return Err(ContractError::LineInactive {});
     }
-    if expires_at.map_or(false, |e| e <= env.block.time) {
+    if expires_at.is_some_and(|e| e <= env.block.time) {
         return Err(ContractError::LineInactive {});
     }
     line.cap = cap;
@@ -931,7 +1155,11 @@ fn exec_update_line(
         .add_attribute("cap", cap))
 }
 
-fn exec_revoke_line(deps: DepsMut, info: MessageInfo, agent: String) -> Result<Response, ContractError> {
+fn exec_revoke_line(
+    deps: DepsMut,
+    info: MessageInfo,
+    agent: String,
+) -> Result<Response, ContractError> {
     no_funds(&info)?;
     let (agent, mut line, _) = load_line_for(&deps, &info, &agent, true)?;
     line.revoked = true;
@@ -960,7 +1188,11 @@ fn exec_fund_vault(deps: DepsMut, info: MessageInfo) -> Result<Response, Contrac
         .add_attribute("balance", bal))
 }
 
-fn exec_withdraw_vault(deps: DepsMut, info: MessageInfo, amount: Uint128) -> Result<Response, ContractError> {
+fn exec_withdraw_vault(
+    deps: DepsMut,
+    info: MessageInfo,
+    amount: Uint128,
+) -> Result<Response, ContractError> {
     no_funds(&info)?;
     if amount.is_zero() {
         return Err(ContractError::ZeroAmount {});
@@ -1030,59 +1262,116 @@ fn only_admin(cfg: &Config, info: &MessageInfo) -> Result<(), ContractError> {
     Ok(())
 }
 
-fn exec_update_config(deps: DepsMut, env: Env, info: MessageInfo, u: ConfigUpdate) -> Result<Response, ContractError> {
+fn exec_update_config(
+    deps: DepsMut,
+    env: Env,
+    info: MessageInfo,
+    u: ConfigUpdate,
+) -> Result<Response, ContractError> {
     no_funds(&info)?;
     let mut c = CONFIG.load(deps.storage)?;
     only_admin(&c, &info)?;
-    if let Some(v) = u.underwriter { c.underwriter = deps.api.addr_validate(&v)?; }
-    if let Some(v) = u.treasury { c.treasury = deps.api.addr_validate(&v)?; }
-    if let Some(v) = u.min_kyc_level { c.min_kyc_level = v; }
-    if let Some(v) = u.loan_term_secs { c.loan_term_secs = v; }
-    if let Some(v) = u.grace_secs { c.grace_secs = v; }
-    if let Some(v) = u.autorepay_window_secs { c.autorepay_window_secs = v; }
-    if let Some(v) = u.fee_bps { c.fee_bps = v; }
-    if let Some(v) = u.protocol_fee_bps { c.protocol_fee_bps = v; }
-    if let Some(v) = u.junior_weight_bps { c.junior_weight_bps = v; }
-    if let Some(v) = u.min_junior_ratio_bps { c.min_junior_ratio_bps = v; }
-    if let Some(v) = u.limit_ladder { c.limit_ladder = v; }
-    if let Some(v) = u.min_utilization_bps { c.min_utilization_bps = v; }
-    if let Some(v) = u.min_promotion_age_secs { c.min_promotion_age_secs = v; }
-    if let Some(v) = u.promotion_cooldown_secs { c.promotion_cooldown_secs = v; }
-    if let Some(v) = u.max_active_loans { c.max_active_loans = v; }
-    if let Some(v) = u.max_agent_lines { c.max_agent_lines = v; }
-    if let Some(v) = u.commitment_denom { c.commitment_denom = v; }
-    if let Some(v) = u.commitment_min_amount { c.commitment_min_amount = v; }
+    if let Some(v) = u.underwriter {
+        c.underwriter = deps.api.addr_validate(&v)?;
+    }
+    if let Some(v) = u.treasury {
+        c.treasury = deps.api.addr_validate(&v)?;
+    }
+    if let Some(v) = u.min_kyc_level {
+        c.min_kyc_level = v;
+    }
+    if let Some(v) = u.loan_term_secs {
+        c.loan_term_secs = v;
+    }
+    if let Some(v) = u.grace_secs {
+        c.grace_secs = v;
+    }
+    if let Some(v) = u.autorepay_window_secs {
+        c.autorepay_window_secs = v;
+    }
+    if let Some(v) = u.fee_bps {
+        c.fee_bps = v;
+    }
+    if let Some(v) = u.protocol_fee_bps {
+        c.protocol_fee_bps = v;
+    }
+    if let Some(v) = u.junior_weight_bps {
+        c.junior_weight_bps = v;
+    }
+    if let Some(v) = u.min_junior_ratio_bps {
+        c.min_junior_ratio_bps = v;
+    }
+    if let Some(v) = u.limit_ladder {
+        c.limit_ladder = v;
+    }
+    if let Some(v) = u.min_utilization_bps {
+        c.min_utilization_bps = v;
+    }
+    if let Some(v) = u.min_promotion_age_secs {
+        c.min_promotion_age_secs = v;
+    }
+    if let Some(v) = u.promotion_cooldown_secs {
+        c.promotion_cooldown_secs = v;
+    }
+    if let Some(v) = u.max_active_loans {
+        c.max_active_loans = v;
+    }
+    if let Some(v) = u.max_agent_lines {
+        c.max_agent_lines = v;
+    }
+    if let Some(v) = u.commitment_denom {
+        c.commitment_denom = v;
+    }
+    if let Some(v) = u.commitment_min_amount {
+        c.commitment_min_amount = v;
+    }
     validate_config(&c)?;
     not_the_contract(&c, &env)?;
     CONFIG.save(deps.storage, &c)?;
     Ok(Response::new().add_attribute("action", "rillo/update_config"))
 }
 
-fn exec_set_paused(deps: DepsMut, info: MessageInfo, paused: bool) -> Result<Response, ContractError> {
+fn exec_set_paused(
+    deps: DepsMut,
+    info: MessageInfo,
+    paused: bool,
+) -> Result<Response, ContractError> {
     no_funds(&info)?;
     let mut c = CONFIG.load(deps.storage)?;
     only_admin(&c, &info)?;
     c.paused = paused;
     CONFIG.save(deps.storage, &c)?;
     // pause only stops new borrowing: repay, withdraw and vault exits stay open
-    Ok(Response::new().add_attribute("action", "rillo/set_paused").add_attribute("paused", paused.to_string()))
+    Ok(Response::new()
+        .add_attribute("action", "rillo/set_paused")
+        .add_attribute("paused", paused.to_string()))
 }
 
-fn exec_propose_admin(deps: DepsMut, info: MessageInfo, admin: String) -> Result<Response, ContractError> {
+fn exec_propose_admin(
+    deps: DepsMut,
+    info: MessageInfo,
+    admin: String,
+) -> Result<Response, ContractError> {
     no_funds(&info)?;
     let c = CONFIG.load(deps.storage)?;
     only_admin(&c, &info)?;
     let a = deps.api.addr_validate(&admin)?;
     if a == c.underwriter {
-        return Err(invalid("the underwriter must be a separate key from the admin"));
+        return Err(invalid(
+            "the underwriter must be a separate key from the admin",
+        ));
     }
     PENDING_ADMIN.save(deps.storage, &a)?;
-    Ok(Response::new().add_attribute("action", "rillo/propose_admin").add_attribute("pending", a))
+    Ok(Response::new()
+        .add_attribute("action", "rillo/propose_admin")
+        .add_attribute("pending", a))
 }
 
 fn exec_accept_admin(deps: DepsMut, info: MessageInfo) -> Result<Response, ContractError> {
     no_funds(&info)?;
-    let pending = PENDING_ADMIN.may_load(deps.storage)?.ok_or(ContractError::Unauthorized {})?;
+    let pending = PENDING_ADMIN
+        .may_load(deps.storage)?
+        .ok_or(ContractError::Unauthorized {})?;
     if pending != info.sender {
         return Err(ContractError::Unauthorized {});
     }
@@ -1092,28 +1381,49 @@ fn exec_accept_admin(deps: DepsMut, info: MessageInfo) -> Result<Response, Contr
     validate_config(&c)?;
     CONFIG.save(deps.storage, &c)?;
     PENDING_ADMIN.remove(deps.storage);
-    Ok(Response::new().add_attribute("action", "rillo/accept_admin").add_attribute("admin", c.admin))
+    Ok(Response::new()
+        .add_attribute("action", "rillo/accept_admin")
+        .add_attribute("admin", c.admin))
 }
 
-/// Admin: clear both layers' unrecovered losses. While a layer carries them it takes
-/// no deposits (see exec_deposit), so a default nobody ever repays would close it for
-/// good; writing the losses off reopens it. Later recoveries on those loans then go
-/// to the first-loss layer as upside, shared by whoever holds it then.
-fn exec_write_off(deps: DepsMut, info: MessageInfo) -> Result<Response, ContractError> {
+/// Admin: write off one defaulted loan. While a layer carries unrecovered losses it
+/// takes no deposits (exec_deposit), so a default nobody repays would close it for
+/// good. Writing the loan off takes its remaining principal off the books as
+/// unrecovered (first-loss's claim first, then senior's), so the layers can reopen.
+/// The borrower still owes it and stays frozen until it is repaid; anything repaid
+/// later is income, shared by both layers by assets (apply_income), so a deposit
+/// made after the write-off can't buy the recovery cheaply.
+fn exec_write_off(
+    deps: DepsMut,
+    info: MessageInfo,
+    loan_id: u64,
+) -> Result<Response, ContractError> {
     no_funds(&info)?;
     let cfg = CONFIG.load(deps.storage)?;
     only_admin(&cfg, &info)?;
+    let mut loan = LOANS
+        .may_load(deps.storage, loan_id)?
+        .ok_or(ContractError::LoanNotFound { id: loan_id })?;
+    if loan.status != LoanStatus::Defaulted || loan.written_off {
+        return Err(ContractError::LoanNotActive {});
+    }
     let mut senior = SENIOR.load(deps.storage)?;
     let mut junior = JUNIOR.load(deps.storage)?;
-    let (s, j) = (senior.unrecovered_loss, junior.unrecovered_loss);
-    senior.unrecovered_loss = Uint128::zero();
-    junior.unrecovered_loss = Uint128::zero();
+    let amount = loan.principal_outstanding();
+    let j = amount.min(junior.unrecovered_loss);
+    junior.unrecovered_loss -= j;
+    let s = (amount - j).min(senior.unrecovered_loss);
+    senior.unrecovered_loss -= s;
     SENIOR.save(deps.storage, &senior)?;
     JUNIOR.save(deps.storage, &junior)?;
+    loan.written_off = true;
+    LOANS.save(deps.storage, loan.id, &loan)?;
     Ok(Response::new()
-        .add_attribute("action", "rillo/write_off_losses")
-        .add_attribute("senior_written_off", s)
-        .add_attribute("first_loss_written_off", j))
+        .add_attribute("action", "rillo/write_off")
+        .add_attribute("loan_id", loan.id.to_string())
+        .add_attribute("did", &loan.did)
+        .add_attribute("first_loss_written_off", j)
+        .add_attribute("senior_written_off", s))
 }
 
 fn exec_claim_fees(deps: DepsMut, info: MessageInfo) -> Result<Response, ContractError> {
@@ -1149,20 +1459,37 @@ pub fn query(deps: Deps, env: Env, msg: QueryMsg) -> StdResult<Binary> {
             to_json_binary(&credit_for(deps, &env, &id.did)?)
         }
         QueryMsg::Loan { id } => to_json_binary(&LOANS.load(deps.storage, id)?),
-        QueryMsg::LoansByDid { did, start_after, limit } => {
+        QueryMsg::LoansByDid {
+            did,
+            start_after,
+            limit,
+        } => {
             let limit = limit.unwrap_or(DEFAULT_PAGE).min(MAX_PAGE) as usize;
             let ids: Vec<u64> = LOANS_BY_DID
                 .prefix(&did)
-                .keys(deps.storage, start_after.map(Bound::exclusive), None, Order::Ascending)
+                .keys(
+                    deps.storage,
+                    start_after.map(Bound::exclusive),
+                    None,
+                    Order::Ascending,
+                )
                 .take(limit)
                 .collect::<StdResult<_>>()?;
-            let loans = ids.into_iter().map(|i| LOANS.load(deps.storage, i)).collect::<StdResult<_>>()?;
+            let loans = ids
+                .into_iter()
+                .map(|i| LOANS.load(deps.storage, i))
+                .collect::<StdResult<_>>()?;
             to_json_binary(&LoansResponse { loans })
         }
         QueryMsg::Loans { start_after, limit } => {
             let limit = limit.unwrap_or(DEFAULT_PAGE).min(MAX_PAGE) as usize;
             let loans = LOANS
-                .range(deps.storage, start_after.map(Bound::exclusive), None, Order::Ascending)
+                .range(
+                    deps.storage,
+                    start_after.map(Bound::exclusive),
+                    None,
+                    Order::Ascending,
+                )
                 .take(limit)
                 .map(|r| r.map(|(_, l)| l))
                 .collect::<StdResult<_>>()?;
@@ -1178,18 +1505,24 @@ pub fn query(deps: Deps, env: Env, msg: QueryMsg) -> StdResult<Binary> {
                 .keys(deps.storage, None, None, Order::Ascending)
                 .take(MAX_PAGE as usize)
                 .collect::<StdResult<_>>()?;
-            let lines = agents.iter().map(|a| LINES.load(deps.storage, a)).collect::<StdResult<_>>()?;
+            let lines = agents
+                .iter()
+                .map(|a| LINES.load(deps.storage, a))
+                .collect::<StdResult<_>>()?;
             to_json_binary(&AgentLinesResponse { lines })
         }
         QueryMsg::Lender { address } => {
             let a = deps.api.addr_validate(&address)?;
             let senior = SENIOR.load(deps.storage)?;
             let junior = JUNIOR.load(deps.storage)?;
-            let ss = SHARES.may_load(deps.storage, (TRANCHE_SENIOR, &a))?.unwrap_or_default();
-            let js = SHARES.may_load(deps.storage, (TRANCHE_JUNIOR, &a))?.unwrap_or_default();
-            let cfg = CONFIG.load(deps.storage)?;
+            let ss = SHARES
+                .may_load(deps.storage, (TRANCHE_SENIOR, &a))?
+                .unwrap_or_default();
+            let js = SHARES
+                .may_load(deps.storage, (TRANCHE_JUNIOR, &a))?
+                .unwrap_or_default();
             let unlock = |k: u8| -> StdResult<Option<Timestamp>> {
-                Ok(DEPOSITED_AT.may_load(deps.storage, (k, &a))?.map(|t| t.plus_seconds(cfg.loan_term_secs)))
+                UNLOCKS_AT.may_load(deps.storage, (k, &a))
             };
             to_json_binary(&LenderResponse {
                 senior_unlocks_at: unlock(TRANCHE_SENIOR)?,
@@ -1201,7 +1534,9 @@ pub fn query(deps: Deps, env: Env, msg: QueryMsg) -> StdResult<Binary> {
                 first_loss_value: assets_for_shares(&junior, js),
             })
         }
-        QueryMsg::Vault { did } => to_json_binary(&VAULTS.may_load(deps.storage, &did)?.unwrap_or_default()),
+        QueryMsg::Vault { did } => {
+            to_json_binary(&VAULTS.may_load(deps.storage, &did)?.unwrap_or_default())
+        }
     }
 }
 
@@ -1213,7 +1548,9 @@ fn share_price(t: &Tranche) -> StdResult<String> {
         t.total_shares.saturating_add(Uint128::new(VIRTUAL_SHARES)),
     )
     .map_err(|e| StdError::generic_err(e.to_string()))?;
-    Ok(per_share.checked_mul(Decimal::from_ratio(VIRTUAL_SHARES, 1u128))?.to_string())
+    Ok(per_share
+        .checked_mul(Decimal::from_ratio(VIRTUAL_SHARES, 1u128))?
+        .to_string())
 }
 
 fn query_pool(deps: Deps) -> StdResult<PoolResponse> {
@@ -1226,7 +1563,8 @@ fn query_pool(deps: Deps) -> StdResult<PoolResponse> {
         0
     } else {
         // at most 10_000, so the cast is exact
-        Uint128::try_from(junior.total_assets.full_mul(10_000u128) / Uint256::from(total)).map_or(10_000, |v| v.u128() as u64)
+        Uint128::try_from(junior.total_assets.full_mul(10_000u128) / Uint256::from(total))
+            .map_or(10_000, |v| v.u128() as u64)
     };
     let open = !cfg.paused
         && junior_ratio_ok(&senior, &junior, cfg.min_junior_ratio_bps)
@@ -1256,7 +1594,9 @@ fn credit_for(deps: Deps, env: &Env, did: &str) -> StdResult<CreditResponse> {
         limit: credit_limit(&cfg, &rec),
         available: available_credit(&cfg, &rec),
         next_tier_limit: next,
-        next_promotion_after: rec.last_promoted_at.map(|t| t.plus_seconds(cfg.promotion_cooldown_secs)),
+        next_promotion_after: rec
+            .last_promoted_at
+            .map(|t| t.plus_seconds(cfg.promotion_cooldown_secs)),
         frozen: rec.unresolved_defaults > 0,
         record: rec,
     })

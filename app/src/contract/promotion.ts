@@ -102,7 +102,8 @@ export const PROMOTION_WORDS: Record<string, string> = {
   promoted: "Moved up a tier.",
   too_young: "Repaid on time, but too soon after borrowing to count toward a promotion.",
   cooldown: "Repaid on time, but the last promotion was too recent.",
-  low_utilization: "Repaid on time, but the loan was too small to count toward a promotion.",
+  low_utilization: "Repaid on time, but the loan was under half the limit: too small to count for the score or a promotion.",
+  frozen: "Repaid on time, but a defaulted loan is still unpaid: no promotion until it is.",
   top_tier: "Repaid on time. Already at the top tier.",
   none: "No change to the tier: the payment was late, partial, or settled a defaulted loan.",
 };

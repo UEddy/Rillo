@@ -33,7 +33,7 @@ export async function startMockLcd(chain, { chainId = "mechain_400-1" } = {}) {
       if (p === "/metaearth/did/did") {
         const id = chain.meIds.get(u.searchParams.get("address"));
         if (!id) return json(res, 400, { code: 3, message: "DID not found", details: [] });
-        return json(res, 200, { info: { did: id.did, status: id.active ? "DID_STATUS_ACTIVE" : "DID_STATUS_DISABLE", kycLevel: ["KYC_LEVEL_NONE", "KYC_LEVEL_ONE", "KYC_LEVEL_TWO", "KYC_LEVEL_THREE"][id.level] } });
+        return json(res, 200, { info: { did: id.did, address: id.boundTo ?? u.searchParams.get("address"), status: id.active ? "DID_STATUS_ACTIVE" : "DID_STATUS_DISABLE", kycLevel: ["KYC_LEVEL_NONE", "KYC_LEVEL_ONE", "KYC_LEVEL_TWO", "KYC_LEVEL_THREE"][id.level] } });
       }
       if (p === "/cosmos/tx/v1beta1/txs") {
         const want = u.searchParams.getAll("events").map((e) => {
