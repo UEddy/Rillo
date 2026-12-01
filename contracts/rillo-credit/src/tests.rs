@@ -19,8 +19,8 @@ use crate::msg::{
 use crate::pool::assets_for_shares;
 use crate::score::{compute, credit_limit};
 use crate::state::{
-    Loan, LoanStatus, CONFIG, JUNIOR, LINES, LOANS, POOL, RECORDS, SENIOR, SHARES, TRANCHE_JUNIOR,
-    TRANCHE_SENIOR, VAULTS,
+    Loan, LoanStatus, CONFIG, JUNIOR, LINES, LOANS, OFFERS, OFFERS_BY_AGENT, POOL, RECORDS, SENIOR,
+    SHARES, TRANCHE_JUNIOR, TRANCHE_SENIOR, VAULTS,
 };
 
 pub(crate) const USDT: &str = "uusdt";
@@ -143,6 +143,10 @@ pub(crate) struct T {
     pub(crate) claimed: u128,
     /// Set false to run a step without the invariant check (never in a test's end state).
     pub(crate) checks: bool,
+    /// After a successful OpenAgentLine offer, the named agent accepts it at once (as in
+    /// the demo), and an error from that accept is returned. The accept-step tests and
+    /// the property tests turn this off and drive every step themselves.
+    pub(crate) auto_accept: bool,
 }
 
 pub(crate) fn lvl(n: u8) -> String {
@@ -185,6 +189,7 @@ pub(crate) fn init_msg() -> InstantiateMsg {
         promotion_cooldown_secs: 7 * DAY,
         max_active_loans: 2,
         max_agent_lines: 3,
+        line_offer_secs: 7 * DAY,
         commitment_denom: "umec".into(),
         commitment_min_amount: Uint128::new(1_000_000),
     }
@@ -217,6 +222,7 @@ impl T {
             withdrawn: BTreeMap::new(),
             claimed: 0,
             checks: true,
+            auto_accept: true,
         };
         t.human("alice", "did:me:alice", 2);
         t.human("bob", "did:me:bob", 3);
@@ -256,6 +262,25 @@ impl T {
     /// Execute with any funds. On success the bank follows: funds in, BankMsg::Send out.
     /// On failure nothing moves (the chain reverts the whole tx).
     pub(crate) fn exec_coins(
+        &mut self,
+        sender: &str,
+        funds: Vec<Coin>,
+        msg: ExecuteMsg,
+    ) -> Result<Response, ContractError> {
+        let offer = match &msg {
+            ExecuteMsg::OpenAgentLine { agent, .. } if self.auto_accept => Some(agent.clone()),
+            _ => None,
+        };
+        let r = self.exec_raw(sender, funds, msg)?;
+        if let Some(agent) = offer {
+            let did = attr(&r, "did");
+            self.exec_raw(&agent, vec![], ExecuteMsg::AcceptAgentLine { did })?;
+        }
+        Ok(r)
+    }
+
+    /// Execute exactly one message (no auto-accept).
+    pub(crate) fn exec_raw(
         &mut self,
         sender: &str,
         funds: Vec<Coin>,
@@ -469,6 +494,39 @@ impl T {
                 "line {agent}: outstanding drifted"
             );
         }
+        // I11. Offers: both indexes agree, keys match the offer, and no ME ID holds more
+        // live lines than the cap.
+        let offers: Vec<((String, Addr), crate::state::LineOffer)> = OFFERS
+            .range(st, None, None, Order::Ascending)
+            .map(|r| r.unwrap())
+            .collect();
+        let by_agent: Vec<(Addr, String)> = OFFERS_BY_AGENT
+            .keys(st, None, None, Order::Ascending)
+            .map(|r| r.unwrap())
+            .collect();
+        assert_eq!(offers.len(), by_agent.len(), "offer indexes disagree");
+        for ((did, agent), o) in &offers {
+            assert_eq!(
+                (&o.did, &o.agent),
+                (did, agent),
+                "offer stored under the wrong key"
+            );
+            assert!(
+                by_agent.contains(&(agent.clone(), did.clone())),
+                "offer missing from the agent index"
+            );
+        }
+        let mut live: std::collections::BTreeMap<String, u32> = Default::default();
+        for r in LINES.range(st, None, None, Order::Ascending) {
+            let (_, l) = r.unwrap();
+            if !l.revoked {
+                *live.entry(l.did).or_default() += 1;
+            }
+        }
+        assert!(
+            live.values().all(|n| *n <= cfg.max_agent_lines),
+            "an ME ID has more live lines than the cap"
+        );
         // I9. No value from nowhere: what lenders took out plus what they still hold
         // never exceeds what they put in plus the fees lenders earned.
         let fees_paid: u128 = loans

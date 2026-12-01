@@ -57,7 +57,7 @@ const LABEL = `rillo-credit-${VERSION}-${configName}`;
 const REQUIRED = [
   "denom", "min_kyc_level", "loan_term_secs", "grace_secs", "autorepay_window_secs", "fee_bps",
   "protocol_fee_bps", "junior_weight_bps", "min_junior_ratio_bps", "limit_ladder", "min_utilization_bps",
-  "min_promotion_age_secs", "promotion_cooldown_secs", "max_active_loans", "max_agent_lines", "commitment_denom", "commitment_min_amount",
+  "min_promotion_age_secs", "promotion_cooldown_secs", "max_active_loans", "max_agent_lines", "line_offer_secs", "commitment_denom", "commitment_min_amount",
 ];
 
 function loadConfig() {

@@ -38,6 +38,8 @@ pub struct Config {
     pub promotion_cooldown_secs: u64,
     pub max_active_loans: u32,
     pub max_agent_lines: u32,
+    /// How long an offered agent line waits for the agent to accept it.
+    pub line_offer_secs: u64,
     /// ME fixed deposit that unlocks the commitment bonus (start at tier 1).
     pub commitment_denom: String,
     pub commitment_min_amount: Uint128,
@@ -161,7 +163,28 @@ pub const LOANS: Map<u64, Loan> = Map::new("loans");
 pub const LOAN_SEQ: Item<u64> = Item::new("loan_seq");
 /// (did, loan id) for listing a person's loans
 pub const LOANS_BY_DID: Map<(&str, u64), ()> = Map::new("loans_by_did");
+/// A line an owner has offered to an agent, waiting for the agent to accept it. Only
+/// the named agent can accept, so an offer binds nobody: offers from several owners to
+/// the same address can sit side by side, and the agent chooses.
+#[cw_serde]
+pub struct LineOffer {
+    pub agent: Addr,
+    pub owner: Addr,
+    pub did: String,
+    pub cap: Uint128,
+    /// When the line itself would expire once live (None: no expiry).
+    pub expires_at: Option<Timestamp>,
+    pub offered_at: Timestamp,
+    /// The agent must accept before this time.
+    pub accept_by: Timestamp,
+}
+
+/// Live lines only: a line is here once its agent accepted it.
 pub const LINES: Map<&Addr, AgentLine> = Map::new("lines");
+/// (owner ME ID, agent) -> pending offer
+pub const OFFERS: Map<(&str, &Addr), LineOffer> = Map::new("line_offers");
+/// (agent, owner ME ID) for listing the offers made to an agent
+pub const OFFERS_BY_AGENT: Map<(&Addr, &str), ()> = Map::new("line_offers_by_agent");
 pub const LINES_BY_DID: Map<(&str, &Addr), ()> = Map::new("lines_by_did");
 pub const VAULTS: Map<&str, Uint128> = Map::new("vaults");
 /// Active loans by (due time in seconds, loan id), so overdue principal is found

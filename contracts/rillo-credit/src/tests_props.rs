@@ -12,12 +12,12 @@
 
 use std::collections::BTreeMap;
 
-use cosmwasm_std::Uint128;
+use cosmwasm_std::{Addr, Uint128};
 use proptest::prelude::*;
 
 use crate::error::ContractError;
 use crate::msg::{ExecuteMsg, QueryMsg, TrancheKind};
-use crate::state::{LoanStatus, VAULTS};
+use crate::state::{LoanStatus, LINES, OFFERS, VAULTS};
 use crate::tests::{attr, DAY, T};
 
 const HUMANS: [&str; 3] = ["alice", "bob", "carol"];
@@ -77,6 +77,25 @@ enum Act {
         agent: usize,
         owner: usize,
     },
+    /// The agent accepts the offer from an owner's ME ID.
+    Accept {
+        agent: usize,
+        owner: usize,
+    },
+    /// Someone who is not the agent tries to accept an offer to it (always refused).
+    AcceptByStranger {
+        stranger: usize,
+        agent: usize,
+        owner: usize,
+    },
+    Reject {
+        agent: usize,
+        owner: usize,
+    },
+    Cancel {
+        owner: usize,
+        agent: usize,
+    },
     SetCap {
         did: usize,
         cap: Option<u128>,
@@ -107,8 +126,12 @@ fn act() -> impl Strategy<Value = Act> {
         1 => (0..12usize).prop_map(|loan| Act::AutoRepay { loan }),
         2 => (0..12usize).prop_map(|loan| Act::MarkDefault { loan }),
         1 => (0..3usize, 0..2usize, amt.clone()).prop_map(|(owner, agent, cap)| Act::OpenLine { owner, agent, cap }),
-        1 => (0..2usize, amt.clone()).prop_map(|(agent, amount)| Act::AgentBorrow { agent, amount }),
+        3 => (0..2usize, amt.clone()).prop_map(|(agent, amount)| Act::AgentBorrow { agent, amount }),
         1 => (any::<bool>(), 0..2usize, 0..3usize).prop_map(|(by_agent, agent, owner)| Act::Revoke { by_agent, agent, owner }),
+        4 => (0..2usize, 0..3usize).prop_map(|(agent, owner)| Act::Accept { agent, owner }),
+        1 => (0..3usize, 0..2usize, 0..3usize).prop_map(|(stranger, agent, owner)| Act::AcceptByStranger { stranger, agent, owner }),
+        1 => (0..2usize, 0..3usize).prop_map(|(agent, owner)| Act::Reject { agent, owner }),
+        1 => (0..3usize, 0..2usize).prop_map(|(owner, agent)| Act::Cancel { owner, agent }),
         1 => (0..3usize, proptest::option::of(0u128..60_000_000)).prop_map(|(did, cap)| Act::SetCap { did, cap }),
         1 => prop_oneof![1 => Just(true), 3 => Just(false)].prop_map(Act::Pause),
         1 => (1u128..5_000_000).prop_map(Act::BorrowUnverified),
@@ -129,6 +152,8 @@ impl Sim {
     fn new() -> Self {
         let mut t = T::new();
         t.human("carol", "did:me:carol", 2);
+        // every offer, accept, reject and cancel is a step of its own here
+        t.auto_accept = false;
         t.human("dave", "did:me:dave", 1);
         t.fund_pool(300_000_000, 60_000_000);
         Sim { t, moved: false }
@@ -152,6 +177,21 @@ impl Sim {
             .len() as u64
     }
 
+    /// An ME ID with a pending offer to this agent (picked by `i`), or DIDS[i] if none.
+    fn offered_did(&self, agent: usize, i: usize) -> String {
+        let a = Addr::unchecked(AGENTS[agent]);
+        let dids: Vec<String> = DIDS
+            .iter()
+            .filter(|d| OFFERS.has(&self.t.deps.storage, (**d, &a)))
+            .map(|d| d.to_string())
+            .collect();
+        if dids.is_empty() {
+            DIDS[i].to_string()
+        } else {
+            dids[i % dids.len()].clone()
+        }
+    }
+
     fn vaults(&self) -> BTreeMap<String, Uint128> {
         VAULTS
             .range(
@@ -173,6 +213,15 @@ impl Sim {
         let frozen_before = self.frozen();
         let vaults_before = self.vaults();
         let n = self.loan_ids();
+        let live_before: Vec<bool> = AGENTS
+            .iter()
+            .map(|a| {
+                LINES
+                    .may_load(&self.t.deps.storage, &Addr::unchecked(*a))
+                    .unwrap()
+                    .is_some_and(|l| !l.revoked)
+            })
+            .collect();
         let pick = |i: usize| -> Option<u64> { (n > 0).then(|| (i as u64 % n) + 1) };
         let tranche = |j: bool| {
             if j {
@@ -319,6 +368,75 @@ impl Sim {
                     },
                 ),
             ),
+            Act::Accept { agent, owner } => {
+                // usually one of the offers actually made to this agent
+                let did = self.offered_did(agent, owner);
+                let had_offer = OFFERS.has(
+                    &self.t.deps.storage,
+                    (did.as_str(), &Addr::unchecked(AGENTS[agent])),
+                );
+                let r = self.t.exec(
+                    AGENTS[agent],
+                    0,
+                    ExecuteMsg::AcceptAgentLine { did: did.clone() },
+                );
+                // a line goes live only from an offer the agent itself accepts
+                if r.is_ok() {
+                    assert!(had_offer, "accepted without an offer");
+                    let l = LINES
+                        .load(&self.t.deps.storage, &Addr::unchecked(AGENTS[agent]))
+                        .unwrap();
+                    assert_eq!(l.did, did);
+                }
+                (false, None, r)
+            }
+            Act::AcceptByStranger {
+                stranger,
+                agent,
+                owner,
+            } => {
+                let who = self.human(stranger);
+                let line_before = LINES
+                    .may_load(&self.t.deps.storage, &Addr::unchecked(AGENTS[agent]))
+                    .unwrap();
+                let r = self.t.exec(
+                    who,
+                    0,
+                    ExecuteMsg::AcceptAgentLine {
+                        did: DIDS[owner].into(),
+                    },
+                );
+                // the stranger can only ever accept offers made to itself: never the agent's
+                let line_after = LINES
+                    .may_load(&self.t.deps.storage, &Addr::unchecked(AGENTS[agent]))
+                    .unwrap();
+                assert_eq!(
+                    line_before, line_after,
+                    "a stranger changed {}'s line",
+                    AGENTS[agent]
+                );
+                (false, None, r)
+            }
+            Act::Reject { agent, owner } => {
+                let did = self.offered_did(agent, owner);
+                (
+                    false,
+                    None,
+                    self.t
+                        .exec(AGENTS[agent], 0, ExecuteMsg::RejectAgentLine { did }),
+                )
+            }
+            Act::Cancel { owner, agent } => (
+                false,
+                None,
+                self.t.exec(
+                    self.human(owner),
+                    0,
+                    ExecuteMsg::CancelAgentLine {
+                        agent: AGENTS[agent].into(),
+                    },
+                ),
+            ),
             Act::AgentBorrow { agent, amount } => (
                 true,
                 None,
@@ -418,6 +536,14 @@ impl Sim {
             }
         };
 
+        // only an accepted, live line can borrow
+        if let (Act::AgentBorrow { agent, .. }, Ok(_)) = (a, &res) {
+            assert!(
+                live_before[*agent],
+                "{} borrowed without a live, accepted line",
+                AGENTS[*agent]
+            );
+        }
         // pause stops only new borrowing
         if let Err(ContractError::Paused {}) = &res {
             assert!(borrowing, "{a:?} refused as paused");

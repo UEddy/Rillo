@@ -184,6 +184,7 @@ mod tests {
             promotion_cooldown_secs: 1,
             max_active_loans: 1,
             max_agent_lines: 1,
+            line_offer_secs: 1,
             commitment_denom: "umec".into(),
             commitment_min_amount: Uint128::zero(),
             paused: false,

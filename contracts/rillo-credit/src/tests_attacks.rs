@@ -1100,6 +1100,7 @@ fn migrate_refuses_foreign_state_and_downgrades() {
         ("crates.io:other", "9.9.9"),
         ("crates.io:rillo-credit", "99.0.0"),
         ("crates.io:rillo-credit", "0.1.0"),
+        ("crates.io:rillo-credit", "0.2.0"),
         ("crates.io:rillo-credit", "0.0.1"),
     ] {
         cw2::set_contract_version(t.deps.as_mut().storage, name, version).unwrap();
@@ -1109,8 +1110,9 @@ fn migrate_refuses_foreign_state_and_downgrades() {
             "{name} {version}: {e:?}"
         );
     }
-    // 0.1.x state lacks the overdue index and deposit locks (SECURITY.md B5)
-    cw2::set_contract_version(t.deps.as_mut().storage, "crates.io:rillo-credit", "0.2.0").unwrap();
+    // 0.1.x state lacks the overdue index and deposit locks (SECURITY.md B5); 0.2.x lines
+    // were never accepted by their agents (F-14)
+    cw2::set_contract_version(t.deps.as_mut().storage, "crates.io:rillo-credit", "0.3.0").unwrap();
     migrate(t.deps.as_mut(), env, cosmwasm_std::Empty {}).unwrap();
 }
 
