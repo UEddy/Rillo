@@ -160,6 +160,11 @@ pub const LOANS_BY_DID: Map<(&str, u64), ()> = Map::new("loans_by_did");
 pub const LINES: Map<&Addr, AgentLine> = Map::new("lines");
 pub const LINES_BY_DID: Map<(&str, &Addr), ()> = Map::new("lines_by_did");
 pub const VAULTS: Map<&str, Uint128> = Map::new("vaults");
+/// Active loans by (due time in seconds, loan id), so overdue principal is found
+/// without scanning every loan.
+pub const ACTIVE_BY_DUE: Map<(u64, u64), ()> = Map::new("active_by_due");
+/// (tranche, lender) -> when that lender last deposited into that layer.
+pub const DEPOSITED_AT: Map<(u8, &Addr), Timestamp> = Map::new("deposited_at");
 
 pub const TRANCHE_SENIOR: u8 = 0;
 pub const TRANCHE_JUNIOR: u8 = 1;

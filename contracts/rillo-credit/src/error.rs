@@ -94,6 +94,21 @@ pub enum ContractError {
     #[error("invalid config: {reason}")]
     InvalidConfig { reason: String },
 
+    #[error("this layer has unrecovered losses; deposits reopen once they are recovered")]
+    TrancheImpaired {},
+
+    #[error("deposit is locked for one loan term after the last deposit, until {until_secs}")]
+    DepositLocked { until_secs: u64 },
+
+    #[error("this senior deposit would take the first-loss layer below its minimum ratio")]
+    WouldThinFirstLoss {},
+
+    #[error("a cap change needs a reason")]
+    EmptyReason {},
+
+    #[error("cannot migrate: {reason}")]
+    InvalidMigration { reason: String },
+
     #[error("ME chain response could not be read: {reason}")]
     BadChainResponse { reason: String },
 }

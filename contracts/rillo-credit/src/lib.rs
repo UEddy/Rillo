@@ -8,5 +8,13 @@ pub mod state;
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_attacks;
+#[cfg(test)]
+mod tests_audit;
+#[cfg(test)]
+mod tests_lifecycle;
+#[cfg(test)]
+mod tests_props;
 
 pub use crate::error::ContractError;

@@ -32,6 +32,11 @@ struct DidResponse {
 #[derive(Deserialize)]
 struct DidInfoJson {
     did: String,
+    /// The address the ME ID is bound to now. me-hub keeps an old address's
+    /// address->did entry when ME re-binds the ME ID elsewhere (kyc Remove only
+    /// deactivates; Approve writes the new address), so the Did query on the old
+    /// address still returns the ME ID, with the new address here.
+    address: String,
     status: String,
     #[serde(rename = "kycLevel")]
     kyc_level: String,
@@ -112,18 +117,24 @@ fn kyc_level_from_name(name: &str) -> Result<u8, ContractError> {
         "KYC_LEVEL_THREE" => 3,
         "KYC_LEVEL_FOUR" => 4,
         "KYC_LEVEL_FIVE" => 5,
-        // jsonpb falls back to the number for unknown enum values
-        other => other.parse::<u8>().map_err(|_| ContractError::BadChainResponse {
-            reason: format!("unknown kyc level {other}"),
-        })?,
+        // jsonpb may write a known value as its number. Anything else is a level this
+        // contract doesn't know, so it fails closed instead of guessing what it means.
+        "0" | "1" | "2" | "3" | "4" | "5" => name.parse::<u8>().unwrap_or(0),
+        other => {
+            return Err(ContractError::BadChainResponse {
+                reason: format!("unknown kyc level {other}"),
+            })
+        }
     })
 }
 
-pub fn parse_did_response(bz: &[u8]) -> Result<MeIdentity, ContractError> {
+/// Reads the Did answer for `queried`. The ME ID counts only if ME says it is bound
+/// to that same address now; an old address left behind by a re-bind gets NoMeId.
+pub fn parse_did_response(bz: &[u8], queried: &str) -> Result<MeIdentity, ContractError> {
     let r: DidResponse = cosmwasm_std::from_json(bz).map_err(|e| ContractError::BadChainResponse {
         reason: e.to_string(),
     })?;
-    if r.info.did.is_empty() {
+    if r.info.did.is_empty() || r.info.address != queried {
         return Err(ContractError::NoMeId {});
     }
     Ok(MeIdentity {
@@ -164,7 +175,7 @@ pub fn query_identity(querier: &QuerierWrapper, addr: &Addr) -> Result<MeIdentit
         cosmwasm_std::SystemResult::Ok(cosmwasm_std::ContractResult::Ok(bz)) => bz,
         _ => return Err(ContractError::NoMeId {}),
     };
-    parse_did_response(bz.as_slice())
+    parse_did_response(bz.as_slice(), addr.as_str())
 }
 
 /// Require an active ME ID at or above `min_level`.
@@ -292,22 +303,27 @@ mod tests {
     #[test]
     fn parses_did_json_from_chain() {
         let j = br#"{"info":{"did":"did:me:0x1234","address":"me1xyz","pubkey":"","status":"DID_STATUS_ACTIVE","regionId":"","kycLevel":"KYC_LEVEL_TWO","sub_account":""}}"#;
-        let id = parse_did_response(j).unwrap();
+        let id = parse_did_response(j, "me1xyz").unwrap();
         assert_eq!(id, MeIdentity { did: "did:me:0x1234".into(), active: true, kyc_level: 2 });
+        // the same answer for another address: the ME ID now lives at me1xyz
+        assert_eq!(parse_did_response(j, "me1old").unwrap_err(), ContractError::NoMeId {});
     }
 
     #[test]
     fn parses_inactive_and_numeric_enums() {
-        let j = br#"{"info":{"did":"x","status":"DID_STATUS_INACTIVE","kycLevel":"7"}}"#;
-        let id = parse_did_response(j).unwrap();
+        let j = br#"{"info":{"did":"x","address":"a","status":"DID_STATUS_INACTIVE","kycLevel":"3"}}"#;
+        let id = parse_did_response(j, "a").unwrap();
         assert!(!id.active);
-        assert_eq!(id.kyc_level, 7);
+        assert_eq!(id.kyc_level, 3);
+        // a level number this contract doesn't know fails closed
+        let j = br#"{"info":{"did":"x","address":"a","status":"1","kycLevel":"7"}}"#;
+        assert!(matches!(parse_did_response(j, "a"), Err(ContractError::BadChainResponse { .. })));
     }
 
     #[test]
     fn empty_did_means_no_me_id() {
-        let j = br#"{"info":{"did":"","status":"DID_STATUS_INACTIVE","kycLevel":"KYC_LEVEL_NONE"}}"#;
-        assert_eq!(parse_did_response(j).unwrap_err(), ContractError::NoMeId {});
+        let j = br#"{"info":{"did":"","address":"a","status":"DID_STATUS_INACTIVE","kycLevel":"KYC_LEVEL_NONE"}}"#;
+        assert_eq!(parse_did_response(j, "a").unwrap_err(), ContractError::NoMeId {});
     }
 
     #[test]

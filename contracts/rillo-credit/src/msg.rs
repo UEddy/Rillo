@@ -80,6 +80,9 @@ pub enum ExecuteMsg {
     ProposeAdmin { admin: String },
     AcceptAdmin {},
     ClaimProtocolFees {},
+    /// Clear both layers' unrecovered losses, so they take deposits again. Any later
+    /// recovery on those loans goes to the first-loss layer's holders at that time.
+    WriteOffLosses {},
 }
 
 #[cw_serde]
@@ -176,4 +179,8 @@ pub struct LenderResponse {
     pub senior_value: Uint128,
     pub first_loss_shares: Uint128,
     pub first_loss_value: Uint128,
+    /// When this lender's senior shares can be withdrawn (one loan term after its
+    /// last senior deposit); None if it never deposited.
+    pub senior_unlocks_at: Option<Timestamp>,
+    pub first_loss_unlocks_at: Option<Timestamp>,
 }
