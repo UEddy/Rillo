@@ -111,6 +111,9 @@ export interface MeId {
 export async function meId(address: string): Promise<MeId | null> {
   try {
     const { info } = await req<{ info: DidInfo }>(`/metaearth/did/did?address=${address}`);
+    // The ME ID counts only if ME says it is bound to this same address, as in the
+    // contract (meid.rs): after ME re-binds an ME ID, the old address still resolves.
+    if (info.address !== address) return null;
     return { did: info.did, active: info.status === "DID_STATUS_ACTIVE", level: KYC[info.kycLevel] ?? Number(info.kycLevel) };
   } catch (e) {
     if (e instanceof ChainError && /DID not found/i.test(e.message)) return null;

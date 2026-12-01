@@ -119,6 +119,10 @@ pub struct Loan {
     pub status: LoanStatus,
     /// Limit at the time of borrowing (for the promotion rule).
     pub limit_at_open: Uint128,
+    /// Written off by the admin after a default: its loss is no longer carried as
+    /// unrecovered, and anything repaid later is income for the lenders.
+    #[serde(default)]
+    pub written_off: bool,
 }
 
 impl Loan {
@@ -163,8 +167,9 @@ pub const VAULTS: Map<&str, Uint128> = Map::new("vaults");
 /// Active loans by (due time in seconds, loan id), so overdue principal is found
 /// without scanning every loan.
 pub const ACTIVE_BY_DUE: Map<(u64, u64), ()> = Map::new("active_by_due");
-/// (tranche, lender) -> when that lender last deposited into that layer.
-pub const DEPOSITED_AT: Map<(u8, &Addr), Timestamp> = Map::new("deposited_at");
+/// (tranche, lender) -> when that lender's shares in that layer unlock: one loan
+/// term after its last deposit, fixed when the deposit is made.
+pub const UNLOCKS_AT: Map<(u8, &Addr), Timestamp> = Map::new("unlocks_at");
 
 pub const TRANCHE_SENIOR: u8 = 0;
 pub const TRANCHE_JUNIOR: u8 = 1;

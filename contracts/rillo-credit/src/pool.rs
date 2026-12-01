@@ -30,7 +30,8 @@ pub fn assets_for_shares(t: &Tranche, shares: Uint128) -> Uint128 {
     )
 }
 
-/// junior / (senior + junior) >= min ratio. An empty pool passes.
+/// junior / (senior + junior) >= min ratio. An empty pool passes. This gates new
+/// loans (with senior deposits refused when they would break it).
 pub fn junior_ratio_ok(senior: &Tranche, junior: &Tranche, min_bps: u16) -> bool {
     let total = senior.total_assets + junior.total_assets;
     if total.is_zero() {
@@ -38,6 +39,14 @@ pub fn junior_ratio_ok(senior: &Tranche, junior: &Tranche, min_bps: u16) -> bool
     }
     Uint256::from(junior.total_assets) * Uint256::from(10_000u128)
         >= Uint256::from(total) * Uint256::from(min_bps as u128)
+}
+
+/// First-loss covers at least `min_bps` of the principal lent out:
+/// junior * 10_000 >= lent * min_bps. This gates first-loss withdrawals: measured
+/// against money at risk, not the pool's size, so idle senior cash (which risks
+/// nothing) can't lock first-loss lenders in.
+pub fn junior_covers(junior_assets: Uint128, lent: Uint128, min_bps: u16) -> bool {
+    junior_assets.full_mul(10_000u128) >= lent.full_mul(min_bps as u128)
 }
 
 /// Split a fee between treasury, senior and junior. Junior capital earns
@@ -66,7 +75,13 @@ pub fn split_fee(
 
 /// Apply a fee: credit tranches and treasury. Cash goes to idle for the
 /// lender part, protocol part is tracked separately.
-pub fn apply_fee(cfg: &Config, pool: &mut Pool, senior: &mut Tranche, junior: &mut Tranche, fee: Uint128) {
+pub fn apply_fee(
+    cfg: &Config,
+    pool: &mut Pool,
+    senior: &mut Tranche,
+    junior: &mut Tranche,
+    fee: Uint128,
+) {
     if fee.is_zero() {
         return;
     }
@@ -79,7 +94,12 @@ pub fn apply_fee(cfg: &Config, pool: &mut Pool, senior: &mut Tranche, junior: &m
 
 /// Write off principal: first-loss absorbs first, then senior.
 /// Returns (junior_loss, senior_loss).
-pub fn apply_loss(pool: &mut Pool, senior: &mut Tranche, junior: &mut Tranche, loss: Uint128) -> (Uint128, Uint128) {
+pub fn apply_loss(
+    pool: &mut Pool,
+    senior: &mut Tranche,
+    junior: &mut Tranche,
+    loss: Uint128,
+) -> (Uint128, Uint128) {
     pool.lent = pool.lent.saturating_sub(loss);
     let j = loss.min(junior.total_assets);
     junior.total_assets -= j;
@@ -90,9 +110,42 @@ pub fn apply_loss(pool: &mut Pool, senior: &mut Tranche, junior: &mut Tranche, l
     (j, s)
 }
 
+/// Money that comes back on a loan already written off: income for the lenders, shared
+/// like the lenders' part of a fee (first-loss weighted), with no protocol cut. The
+/// split follows each layer's assets, so a dust deposit into an emptied layer gets a
+/// dust share.
+pub fn apply_income(
+    cfg: &Config,
+    pool: &mut Pool,
+    senior: &mut Tranche,
+    junior: &mut Tranche,
+    amount: Uint128,
+) {
+    if amount.is_zero() {
+        return;
+    }
+    pool.idle += amount;
+    let s_w = Uint256::from(senior.total_assets) * Uint256::from(10_000u128);
+    let j_w = Uint256::from(junior.total_assets) * Uint256::from(cfg.junior_weight_bps as u128);
+    let total_w = s_w + j_w;
+    let to_senior = if total_w.is_zero() {
+        // nobody holds anything: it stays with the senior layer's (empty) books
+        amount
+    } else {
+        Uint128::try_from(Uint256::from(amount) * s_w / total_w).unwrap_or(amount)
+    };
+    senior.total_assets += to_senior;
+    junior.total_assets += amount - to_senior;
+}
+
 /// Principal recovered on a defaulted loan: refill senior losses first,
 /// then first-loss. Anything beyond both goes to junior as upside.
-pub fn apply_recovery(pool: &mut Pool, senior: &mut Tranche, junior: &mut Tranche, amount: Uint128) {
+pub fn apply_recovery(
+    pool: &mut Pool,
+    senior: &mut Tranche,
+    junior: &mut Tranche,
+    amount: Uint128,
+) {
     if amount.is_zero() {
         return;
     }
@@ -138,7 +191,11 @@ mod tests {
     }
 
     fn t(assets: u128) -> Tranche {
-        Tranche { total_shares: Uint128::new(assets * VIRTUAL_SHARES), total_assets: Uint128::new(assets), unrecovered_loss: Uint128::zero() }
+        Tranche {
+            total_shares: Uint128::new(assets * VIRTUAL_SHARES),
+            total_assets: Uint128::new(assets),
+            unrecovered_loss: Uint128::zero(),
+        }
     }
 
     #[test]
@@ -153,7 +210,11 @@ mod tests {
 
     #[test]
     fn loss_hits_junior_first_and_recovery_refills_senior_first() {
-        let mut pool = Pool { idle: Uint128::zero(), lent: Uint128::new(1_000), ..Default::default() };
+        let mut pool = Pool {
+            idle: Uint128::zero(),
+            lent: Uint128::new(1_000),
+            ..Default::default()
+        };
         let (mut s, mut j) = (t(900), t(100));
         let (jl, sl) = apply_loss(&mut pool, &mut s, &mut j, Uint128::new(150));
         assert_eq!((jl, sl), (Uint128::new(100), Uint128::new(50)));
@@ -185,6 +246,41 @@ mod tests {
     fn junior_ratio() {
         assert!(junior_ratio_ok(&t(900), &t(100), 1_000));
         assert!(!junior_ratio_ok(&t(901), &t(99), 1_000));
-        assert!(junior_ratio_ok(&Tranche::default(), &Tranche::default(), 1_000));
+        assert!(junior_ratio_ok(
+            &Tranche::default(),
+            &Tranche::default(),
+            1_000
+        ));
+    }
+
+    #[test]
+    fn junior_covers_money_lent_out() {
+        assert!(junior_covers(Uint128::new(100), Uint128::new(1_000), 1_000));
+        assert!(!junior_covers(Uint128::new(99), Uint128::new(1_000), 1_000));
+        assert!(
+            junior_covers(Uint128::zero(), Uint128::zero(), 1_000),
+            "nothing lent, nothing to cover"
+        );
+    }
+
+    #[test]
+    fn income_follows_assets_so_dust_gets_dust() {
+        let mut pool = Pool::default();
+        let (mut s, mut j) = (
+            t(20_000_000),
+            Tranche {
+                total_shares: Uint128::new(1),
+                total_assets: Uint128::new(100),
+                unrecovered_loss: Uint128::zero(),
+            },
+        );
+        apply_income(&cfg(), &mut pool, &mut s, &mut j, Uint128::new(9_900_000));
+        // 100 units at 3x weight against 20,000,000: about 149 of 9,900,000
+        assert!(
+            j.total_assets.u128() - 100 < 1_000,
+            "the dust layer got {}",
+            j.total_assets.u128() - 100
+        );
+        assert_eq!(pool.idle, Uint128::new(9_900_000));
     }
 }

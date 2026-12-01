@@ -55,7 +55,7 @@ const mockApi: Api = {
   lastPromotion: (d) => delay(M.mockLastPromotion[d] ?? null),
   lender: (a) =>
     delay(
-      M.mockLender[a] ?? { address: a, senior_shares: "0", senior_value: "0", first_loss_shares: "0", first_loss_value: "0" },
+      M.mockLender[a] ?? { address: a, senior_shares: "0", senior_value: "0", first_loss_shares: "0", first_loss_value: "0", senior_unlocks_at: null, first_loss_unlocks_at: null },
     ),
   vault: (d) => delay(M.mockVault[d] ?? "0"),
   agentLinesByDid: (d) => delay(M.mockLines[d] ?? []),

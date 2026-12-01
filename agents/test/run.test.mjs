@@ -105,7 +105,10 @@ test("full simulated run: underwriter, keeper and MCP server on the mock chain",
   const k1 = await keep({ lcd, contract, sender: chain.sender(ADDR.keeper), journal, mode: "live", log });
   assert.deepEqual(k1.map((a) => [a.kind, a.loanId, !!a.hash]), [["auto_repay", 1, true]]);
   assert.equal(chain.loans.get(1).status, "repaid");
-  assert.equal(chain.records.get(DID).repaid_on_time, 1, "auto-repaid inside the window counts as on time");
+  const l1 = chain.loans.get(1);
+  assert.ok(BigInt(l1.closed_at) <= BigInt(l1.due_at), "auto-repaid inside the window is on time");
+  // 0.01 of a 0.2 MEC limit is under half: on time, but too small to add to the score
+  assert.equal(chain.records.get(DID).repaid_on_time, 0, "dust loans earn no score (contract.rs used_enough)");
   assert.equal(chain.vaults.get(DID), 0n);
 
   // running again sends nothing: the loan is repaid, loan 2 has no vault money and isn't past grace

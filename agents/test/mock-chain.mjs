@@ -135,7 +135,7 @@ export class MockChain {
       const rec = this.record(did);
       if (rec.unresolved_defaults > 0) throw new ContractError("credit is frozen for this ME ID until defaulted debt is repaid");
       if (rec.active_loans >= cfg.max_active_loans) throw new ContractError(`too many active loans for this ME ID (max ${cfg.max_active_loans})`);
-      const fee = (amount * B(cfg.fee_bps)) / 10_000n;
+      const fee = (amount * B(cfg.fee_bps) + 9_999n) / 10_000n; // rounds up (contract.rs loan_fee)
       const limit = this.limit(rec);
       const avail = this.available(rec);
       if (amount + fee > avail) throw new ContractError(`requested ${amount + fee} exceeds available credit ${avail}`);
@@ -206,10 +206,12 @@ export class MockChain {
           loan.status = "repaid";
           rec.active_loans = Math.max(0, rec.active_loans - 1);
           if (onTime) {
-            rec.repaid_on_time += 1;
+            const usedEnough = loan.principal * 10_000n >= loan.limit_at_open * B(cfg.min_utilization_bps);
+            if (usedEnough) rec.repaid_on_time += 1; // dust loans earn no score
             const top = cfg.limit_ladder.length - 1;
-            if (rec.tier >= top) promotion = "top_tier";
-            else if (loan.principal * 10_000n < loan.limit_at_open * B(cfg.min_utilization_bps)) promotion = "low_utilization";
+            if (rec.unresolved_defaults > 0) promotion = "frozen";
+            else if (rec.tier >= top) promotion = "top_tier";
+            else if (!usedEnough) promotion = "low_utilization";
             else if (now < Number(BigInt(loan.opened_at) / 1_000_000_000n) + Number(cfg.min_promotion_age_secs)) promotion = "too_young";
             else if (rec.last_promoted_at && now < Number(BigInt(rec.last_promoted_at) / 1_000_000_000n) + Number(cfg.promotion_cooldown_secs)) promotion = "cooldown";
             else promotion = "promoted";
@@ -272,6 +274,11 @@ export class MockChain {
         if (loan.status === "active") {
           if (now + Number(cfg.autorepay_window_secs) < Number(BigInt(loan.due_at) / 1_000_000_000n)) throw new ContractError("auto-repay is only allowed within the repayment window");
         } else if (loan.status !== "defaulted") throw new ContractError("loan is not active");
+        // a same-ME-ID loan past its grace period gets the vault first (contract.rs defaultable_sibling)
+        for (const other of this.loans.values()) {
+          if (other.id !== loan.id && other.did === loan.did && other.status === "active" && now > Number(BigInt(other.due_at) / 1_000_000_000n) + Number(cfg.grace_secs))
+            throw new ContractError(`loan ${other.id} of the same ME ID is past its grace period: it gets the vault first`);
+        }
         const bal = this.vaults.get(loan.did) ?? 0n;
         if (bal === 0n) throw new ContractError("vault balance is empty");
         const owed = loan.principal + loan.fee - loan.repaid;
@@ -286,6 +293,18 @@ export class MockChain {
         if (!loan) throw new ContractError(`loan ${a.loan_id} not found`);
         if (loan.status !== "active") throw new ContractError("loan is not active");
         if (now <= Number(BigInt(loan.due_at) / 1_000_000_000n) + Number(cfg.grace_secs)) throw new ContractError("loan is not past its grace period yet");
+        // the borrower's vault pays first (contract.rs exec_mark_default)
+        const vbal = this.vaults.get(loan.did) ?? 0n;
+        let vaultPaid = 0n;
+        if (vbal > 0n) {
+          const owedNow = loan.principal + loan.fee - loan.repaid;
+          const vpay = vbal < owedNow ? vbal : owedNow;
+          this.vaults.set(loan.did, vbal - vpay);
+          this.pool.vaults -= vpay;
+          const out = applyPayment(loan, vpay);
+          vaultPaid = vpay;
+          if (out.attrs.closed) return attrs({ action: "rillo/auto_repay", instead_of: "default", ...out.attrs });
+        }
         const loss = loan.principal > loan.repaid ? loan.principal - loan.repaid : 0n;
         this.pool.lent = this.pool.lent > loss ? this.pool.lent - loss : 0n;
         const j = loss < this.junior.total_assets ? loss : this.junior.total_assets;
@@ -301,7 +320,7 @@ export class MockChain {
         rec.unresolved_defaults += 1;
         rec.tier = 0;
         rec.last_activity = ns(now);
-        return attrs({ action: "rillo/default", loan_id: loan.id, did: loan.did, loss, first_loss_absorbed: j, senior_absorbed: s, score: this.score(rec).score });
+        return attrs({ action: "rillo/default", loan_id: loan.id, did: loan.did, loss, first_loss_absorbed: j, senior_absorbed: s, vault_paid: vaultPaid, score: this.score(rec).score });
       }
       case "set_cap": {
         if (sender !== cfg.underwriter && sender !== cfg.admin) throw new ContractError("unauthorized");

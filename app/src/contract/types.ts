@@ -100,6 +100,11 @@ export type ExecuteMsg =
     }
   | {
       claim_protocol_fees: {};
+    }
+  | {
+      write_off: {
+        loan_id: number;
+      };
     };
 /**
  * This interface was referenced by `RilloContract`'s JSON-Schema
@@ -467,8 +472,13 @@ export interface ScoreBreakdown {
 export interface LenderResponse {
   address: Addr;
   first_loss_shares: Uint128;
+  first_loss_unlocks_at?: Timestamp | null;
   first_loss_value: Uint128;
   senior_shares: Uint128;
+  /**
+   * When this lender's senior shares can be withdrawn (one loan term after its last senior deposit); None if it never deposited.
+   */
+  senior_unlocks_at?: Timestamp | null;
   senior_value: Uint128;
 }
 /**
@@ -498,6 +508,10 @@ export interface Loan {
   recipient: Addr;
   repaid: Uint128;
   status: LoanStatus;
+  /**
+   * Written off by the admin after a default: its loss is no longer carried as unrecovered, and anything repaid later is income for the lenders.
+   */
+  written_off?: boolean;
 }
 /**
  * This interface was referenced by `RilloContract`'s JSON-Schema

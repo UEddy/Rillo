@@ -131,9 +131,10 @@ fn kyc_level_from_name(name: &str) -> Result<u8, ContractError> {
 /// Reads the Did answer for `queried`. The ME ID counts only if ME says it is bound
 /// to that same address now; an old address left behind by a re-bind gets NoMeId.
 pub fn parse_did_response(bz: &[u8], queried: &str) -> Result<MeIdentity, ContractError> {
-    let r: DidResponse = cosmwasm_std::from_json(bz).map_err(|e| ContractError::BadChainResponse {
-        reason: e.to_string(),
-    })?;
+    let r: DidResponse =
+        cosmwasm_std::from_json(bz).map_err(|e| ContractError::BadChainResponse {
+            reason: e.to_string(),
+        })?;
     if r.info.did.is_empty() || r.info.address != queried {
         return Err(ContractError::NoMeId {});
     }
@@ -150,9 +151,13 @@ pub fn parse_fixed_deposit_response(bz: &[u8]) -> Result<FixedDeposit, ContractE
             reason: e.to_string(),
         })?;
     let fd = r.fixed_deposit;
-    let amount: u128 = fd.principal.amount.parse().map_err(|_| ContractError::BadChainResponse {
-        reason: "bad principal amount".into(),
-    })?;
+    let amount: u128 =
+        fd.principal
+            .amount
+            .parse()
+            .map_err(|_| ContractError::BadChainResponse {
+                reason: "bad principal amount".into(),
+            })?;
     Ok(FixedDeposit {
         account: fd.account,
         principal: Coin {
@@ -241,7 +246,13 @@ pub fn parse_rfc3339(s: &str) -> Result<Timestamp, ContractError> {
         reason: format!("bad timestamp {s}"),
     };
     let b = s.as_bytes();
-    if b.len() < 20 || b[4] != b'-' || b[7] != b'-' || (b[10] != b'T' && b[10] != b't') || b[13] != b':' || b[16] != b':' {
+    if b.len() < 20
+        || b[4] != b'-'
+        || b[7] != b'-'
+        || (b[10] != b'T' && b[10] != b't')
+        || b[13] != b':'
+        || b[16] != b':'
+    {
         return Err(bad());
     }
     let (y, mo, d) = (num(s, 0, 4)?, num(s, 5, 7)?, num(s, 8, 10)?);
@@ -270,7 +281,11 @@ pub fn parse_rfc3339(s: &str) -> Result<Timestamp, ContractError> {
             let oh = num(s, i + 1, i + 3)? as i64;
             let om = num(s, i + 4, i + 6)? as i64;
             let v = oh * 3600 + om * 60;
-            if *sign == b'+' { v } else { -v }
+            if *sign == b'+' {
+                v
+            } else {
+                -v
+            }
         }
         _ => return Err(bad()),
     };
@@ -304,26 +319,43 @@ mod tests {
     fn parses_did_json_from_chain() {
         let j = br#"{"info":{"did":"did:me:0x1234","address":"me1xyz","pubkey":"","status":"DID_STATUS_ACTIVE","regionId":"","kycLevel":"KYC_LEVEL_TWO","sub_account":""}}"#;
         let id = parse_did_response(j, "me1xyz").unwrap();
-        assert_eq!(id, MeIdentity { did: "did:me:0x1234".into(), active: true, kyc_level: 2 });
+        assert_eq!(
+            id,
+            MeIdentity {
+                did: "did:me:0x1234".into(),
+                active: true,
+                kyc_level: 2
+            }
+        );
         // the same answer for another address: the ME ID now lives at me1xyz
-        assert_eq!(parse_did_response(j, "me1old").unwrap_err(), ContractError::NoMeId {});
+        assert_eq!(
+            parse_did_response(j, "me1old").unwrap_err(),
+            ContractError::NoMeId {}
+        );
     }
 
     #[test]
     fn parses_inactive_and_numeric_enums() {
-        let j = br#"{"info":{"did":"x","address":"a","status":"DID_STATUS_INACTIVE","kycLevel":"3"}}"#;
+        let j =
+            br#"{"info":{"did":"x","address":"a","status":"DID_STATUS_INACTIVE","kycLevel":"3"}}"#;
         let id = parse_did_response(j, "a").unwrap();
         assert!(!id.active);
         assert_eq!(id.kyc_level, 3);
         // a level number this contract doesn't know fails closed
         let j = br#"{"info":{"did":"x","address":"a","status":"1","kycLevel":"7"}}"#;
-        assert!(matches!(parse_did_response(j, "a"), Err(ContractError::BadChainResponse { .. })));
+        assert!(matches!(
+            parse_did_response(j, "a"),
+            Err(ContractError::BadChainResponse { .. })
+        ));
     }
 
     #[test]
     fn empty_did_means_no_me_id() {
         let j = br#"{"info":{"did":"","address":"a","status":"DID_STATUS_INACTIVE","kycLevel":"KYC_LEVEL_NONE"}}"#;
-        assert_eq!(parse_did_response(j, "a").unwrap_err(), ContractError::NoMeId {});
+        assert_eq!(
+            parse_did_response(j, "a").unwrap_err(),
+            ContractError::NoMeId {}
+        );
     }
 
     #[test]
@@ -332,14 +364,26 @@ mod tests {
         let fd = parse_fixed_deposit_response(j).unwrap();
         assert_eq!(fd.account, "me1a");
         assert_eq!(fd.principal.amount, Uint128::new(5_000_000));
-        assert_eq!(fd.end, Timestamp::from_seconds(1_798_761_600).plus_nanos(500_000_000));
+        assert_eq!(
+            fd.end,
+            Timestamp::from_seconds(1_798_761_600).plus_nanos(500_000_000)
+        );
     }
 
     #[test]
     fn rfc3339_offsets_and_errors() {
-        assert_eq!(parse_rfc3339("1970-01-01T00:00:00Z").unwrap(), Timestamp::from_seconds(0));
-        assert_eq!(parse_rfc3339("2026-11-27T08:00:00+01:00").unwrap(), parse_rfc3339("2026-11-27T07:00:00Z").unwrap());
-        assert_eq!(parse_rfc3339("2024-02-29T12:00:00Z").unwrap(), Timestamp::from_seconds(1_709_208_000));
+        assert_eq!(
+            parse_rfc3339("1970-01-01T00:00:00Z").unwrap(),
+            Timestamp::from_seconds(0)
+        );
+        assert_eq!(
+            parse_rfc3339("2026-11-27T08:00:00+01:00").unwrap(),
+            parse_rfc3339("2026-11-27T07:00:00Z").unwrap()
+        );
+        assert_eq!(
+            parse_rfc3339("2024-02-29T12:00:00Z").unwrap(),
+            Timestamp::from_seconds(1_709_208_000)
+        );
         assert!(parse_rfc3339("2026-13-01T00:00:00Z").is_err());
         assert!(parse_rfc3339("2026-01-01 00:00:00Z").is_err());
         assert!(parse_rfc3339("2026-01-01T00:00:00").is_err());

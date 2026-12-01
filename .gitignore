@@ -6,3 +6,4 @@ schema/
 node_modules/
 dist-mepass/
 release/
+.claude/worktrees/

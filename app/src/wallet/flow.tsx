@@ -161,7 +161,11 @@ const FIXES: [RegExp, (m: RegExpMatchArray) => string][] = [
   [/an agent cannot be its owner/, () => "Use a different address for the agent."],
   [/vault balance is empty/, () => "The vault has less than that. Withdraw the balance shown, or less."],
   [/fixed deposit does not belong to the sender/, () => "Choose one of your own fixed deposits."],
-  [/fixed deposit is expired or too small/, () => "The deposit must still be locked and at least the minimum shown."],
+  [/fixed deposit is expired or too small/, () => "The deposit must stay locked at least one more loan term, and be at least the minimum shown."],
+  [/deposit is locked for one loan term after the last deposit, until (\d+)/, (m) => `A deposit stays in for one loan term. You can withdraw from ${new Date(Number(m[1]) * 1000).toUTCString()}.`],
+  [/this layer has unrecovered losses/, () => "This layer took a loss that hasn't been repaid yet, so it takes no new money until it is. The other layer may be open."],
+  [/of the same ME ID is past its grace period: it gets the vault first/, () => "An older loan of this ME ID is past its grace period. The vault pays that one first."],
+  [/would take the first-loss layer below its minimum ratio/, () => "The senior layer is full for now: first-loss has to grow before it takes more. Deposit less, or into first-loss."],
   [/commitment bonus already used/, () => "Each ME ID can use the commitment bonus once."],
   [/Insufficient funds|insufficient funds/i, () => "There isn't enough MEC in this address. Get test MEC from ME's faucet page."],
 ];

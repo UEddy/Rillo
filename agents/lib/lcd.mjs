@@ -74,10 +74,14 @@ export class Lcd {
     return BigInt(r.balance?.amount ?? "0");
   }
 
-  /** Address -> { did, active, level } or null when the address holds no ME ID. */
+  /** Address -> { did, active, level } or null when the address holds no ME ID.
+   *  Like the contract (meid.rs parse_did_response), an ME ID counts only if the chain
+   *  says it is bound to this same address: after ME re-binds an ME ID, the old address
+   *  still resolves, but names the new one. */
   async meId(address) {
     try {
       const { info } = await this.get(`/metaearth/did/did?address=${address}`);
+      if (info.address !== address) return null;
       return { did: info.did, active: info.status === "DID_STATUS_ACTIVE", level: KYC[info.kycLevel] ?? Number(info.kycLevel) };
     } catch (e) {
       if (e.status && /not found/i.test(e.body ?? "")) return null;

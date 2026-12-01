@@ -41,48 +41,89 @@ pub enum TrancheKind {
 pub enum ExecuteMsg {
     // ----- lenders -----
     /// Deposit USDT into the senior or first-loss layer.
-    Deposit { tranche: TrancheKind },
+    Deposit {
+        tranche: TrancheKind,
+    },
     /// Burn shares for USDT from idle liquidity.
-    Withdraw { tranche: TrancheKind, shares: Uint128 },
+    Withdraw {
+        tranche: TrancheKind,
+        shares: Uint128,
+    },
 
     // ----- verified humans -----
     /// Borrow against your own ME ID. Funds go to you.
-    Borrow { amount: Uint128 },
+    Borrow {
+        amount: Uint128,
+    },
     /// Repay any loan (anyone may repay; excess is refunded).
-    Repay { loan_id: u64 },
+    Repay {
+        loan_id: u64,
+    },
     /// Prove a locked ME fixed deposit you own; unlocks the commitment bonus.
-    VerifyCommitment { fixed_deposit_id: u64 },
+    VerifyCommitment {
+        fixed_deposit_id: u64,
+    },
     /// Give an AI agent a capped, revocable credit line backed by your ME ID.
-    OpenAgentLine { agent: String, cap: Uint128, expires_at: Option<Timestamp> },
-    UpdateAgentLine { agent: String, cap: Uint128, expires_at: Option<Timestamp> },
-    RevokeAgentLine { agent: String },
+    OpenAgentLine {
+        agent: String,
+        cap: Uint128,
+        expires_at: Option<Timestamp>,
+    },
+    UpdateAgentLine {
+        agent: String,
+        cap: Uint128,
+        expires_at: Option<Timestamp>,
+    },
+    RevokeAgentLine {
+        agent: String,
+    },
     /// Top up your repayment vault. Vault funds can only repay your loans
     /// or come back to you.
     FundVault {},
-    WithdrawVault { amount: Uint128 },
+    WithdrawVault {
+        amount: Uint128,
+    },
 
     // ----- agents -----
     /// An agent borrows on its line. Debt is recorded against the owner's ME ID.
-    AgentBorrow { amount: Uint128 },
+    AgentBorrow {
+        amount: Uint128,
+    },
     /// The repayment agent pays a loan from its owner's vault near the due time.
-    AutoRepay { loan_id: u64 },
+    AutoRepay {
+        loan_id: u64,
+    },
     /// Anyone may mark a loan as defaulted after due + grace.
-    MarkDefault { loan_id: u64 },
+    MarkDefault {
+        loan_id: u64,
+    },
 
     // ----- underwriting agent -----
     /// Lower (or clear) a borrower's ceiling. Can never lift it above the
     /// ladder limit the contract computes.
-    SetCap { did: String, cap: Option<Uint128>, reason: String },
+    SetCap {
+        did: String,
+        cap: Option<Uint128>,
+        reason: String,
+    },
 
     // ----- admin -----
-    UpdateConfig { config: ConfigUpdate },
-    SetPaused { paused: bool },
-    ProposeAdmin { admin: String },
+    UpdateConfig {
+        config: ConfigUpdate,
+    },
+    SetPaused {
+        paused: bool,
+    },
+    ProposeAdmin {
+        admin: String,
+    },
     AcceptAdmin {},
     ClaimProtocolFees {},
-    /// Clear both layers' unrecovered losses, so they take deposits again. Any later
-    /// recovery on those loans goes to the first-loss layer's holders at that time.
-    WriteOffLosses {},
+    /// Write off a defaulted loan's loss, so the layers it hit take deposits again.
+    /// Anything repaid on it later is shared by both layers as income.
+    WriteOff {
+        loan_id: u64,
+    },
 }
 
 #[cw_serde]
@@ -124,9 +165,16 @@ pub enum QueryMsg {
     #[returns(Loan)]
     Loan { id: u64 },
     #[returns(LoansResponse)]
-    LoansByDid { did: String, start_after: Option<u64>, limit: Option<u32> },
+    LoansByDid {
+        did: String,
+        start_after: Option<u64>,
+        limit: Option<u32>,
+    },
     #[returns(LoansResponse)]
-    Loans { start_after: Option<u64>, limit: Option<u32> },
+    Loans {
+        start_after: Option<u64>,
+        limit: Option<u32>,
+    },
     #[returns(AgentLine)]
     AgentLine { agent: String },
     #[returns(AgentLinesResponse)]

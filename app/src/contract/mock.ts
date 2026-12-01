@@ -69,7 +69,7 @@ const loan = (p: Partial<Loan> & Pick<Loan, "id" | "did" | "principal" | "status
   owner: MOCK.borrower,
   recipient: MOCK.borrower,
   agent: null,
-  fee: (BigInt(p.principal) / 100n).toString(),
+  fee: ((BigInt(p.principal) + 99n) / 100n).toString(), // 1%, rounded up (contract.rs loan_fee)
   repaid: "0",
   opened_at: ns(T0 - 30_000),
   due_at: ns(T0 + 570_000),
@@ -197,6 +197,8 @@ export const mockLender: Record<string, LenderResponse> = {
     senior_value: "5045000",
     first_loss_shares: "5000000000000",
     first_loss_value: "5135000",
+    senior_unlocks_at: null,
+    first_loss_unlocks_at: null,
   },
 };
 

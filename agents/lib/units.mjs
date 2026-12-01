@@ -46,9 +46,9 @@ export function parse(display, denom) {
   return BigInt(w) * 10n ** BigInt(decimals) + BigInt((f + "0".repeat(decimals)).slice(0, decimals) || "0");
 }
 
-/** The contract's fee: floor(amount x fee_bps / 10000) (Uint128::multiply_ratio, contract.rs open_loan). */
+/** The contract's fee, rounded up: ceil(amount x fee_bps / 10000) (contract.rs loan_fee). */
 export function feeOf(amount, feeBps) {
-  return (BigInt(amount) * BigInt(feeBps)) / 10_000n;
+  return (BigInt(amount) * BigInt(feeBps) + 9_999n) / 10_000n;
 }
 
 /** Seconds -> "10 minutes", "14 days", "1 hour" (whole units only; falls back to seconds). */
