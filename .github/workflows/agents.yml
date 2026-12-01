@@ -37,8 +37,11 @@ jobs:
         working-directory: agents
     env:
       RILLO_CONTRACT: ${{ vars.RILLO_CONTRACT }}
-      RILLO_STATE_DIR: ${{ runner.temp }}/rillo-state
     steps:
+      # the runner context isn't allowed in job-level env, so the state dir is set here
+      - name: State directory
+        working-directory: .
+        run: echo "RILLO_STATE_DIR=$RUNNER_TEMP/rillo-state" >> "$GITHUB_ENV"
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:
