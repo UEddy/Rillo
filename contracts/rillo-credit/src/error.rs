@@ -67,6 +67,9 @@ pub enum ContractError {
     #[error("agent line not found")]
     LineNotFound {},
 
+    #[error("this line offer has expired; the owner can offer it again")]
+    OfferExpired {},
+
     #[error("agent line is revoked or expired")]
     LineInactive {},
 

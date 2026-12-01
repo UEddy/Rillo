@@ -9,7 +9,7 @@ use crate::error::ContractError;
 use crate::meid::{query_fixed_deposit, query_identity, require_verified};
 use crate::msg::{
     AgentLinesResponse, ConfigUpdate, CreditResponse, ExecuteMsg, InstantiateMsg, LenderResponse,
-    LoansResponse, PoolResponse, QueryMsg, TrancheKind,
+    LineOffersResponse, LoansResponse, PoolResponse, QueryMsg, TrancheKind,
 };
 use crate::pool::{
     apply_fee, apply_income, apply_loss, apply_recovery, assets_for_shares, junior_covers,
@@ -17,16 +17,18 @@ use crate::pool::{
 };
 use crate::score::{available_credit, compute, credit_limit};
 use crate::state::{
-    AgentLine, Config, CreditRecord, Loan, LoanStatus, Pool, Tranche, ACTIVE_BY_DUE, CONFIG,
-    JUNIOR, LINES, LINES_BY_DID, LOANS, LOANS_BY_DID, LOAN_SEQ, PENDING_ADMIN, POOL, RECORDS,
-    SENIOR, SHARES, TRANCHE_JUNIOR, TRANCHE_SENIOR, UNLOCKS_AT, VAULTS,
+    AgentLine, Config, CreditRecord, LineOffer, Loan, LoanStatus, Pool, Tranche, ACTIVE_BY_DUE,
+    CONFIG, JUNIOR, LINES, LINES_BY_DID, LOANS, LOANS_BY_DID, LOAN_SEQ, OFFERS, OFFERS_BY_AGENT,
+    PENDING_ADMIN, POOL, RECORDS, SENIOR, SHARES, TRANCHE_JUNIOR, TRANCHE_SENIOR, UNLOCKS_AT,
+    VAULTS,
 };
 
 const CONTRACT_NAME: &str = "crates.io:rillo-credit";
 const CONTRACT_VERSION: &str = env!("CARGO_PKG_VERSION");
 /// The oldest stored version migrate accepts: 0.2.0 added the overdue index and the
-/// deposit locks, which earlier state doesn't have.
-const MIN_MIGRATE_FROM: (u64, u64, u64) = (0, 2, 0);
+/// deposit locks; 0.3.0 made agent lines start as offers the agent must accept (lines
+/// from earlier state were never accepted). Earlier state is refused.
+const MIN_MIGRATE_FROM: (u64, u64, u64) = (0, 3, 0);
 const MAX_REASON_LEN: usize = 280;
 const DEFAULT_PAGE: u32 = 30;
 const MAX_PAGE: u32 = 100;
@@ -69,6 +71,7 @@ pub fn instantiate(
         promotion_cooldown_secs: msg.promotion_cooldown_secs,
         max_active_loans: msg.max_active_loans,
         max_agent_lines: msg.max_agent_lines,
+        line_offer_secs: msg.line_offer_secs,
         commitment_denom: msg.commitment_denom,
         commitment_min_amount: msg.commitment_min_amount,
         paused: false,
@@ -108,7 +111,7 @@ pub fn migrate(
     if from < MIN_MIGRATE_FROM {
         return Err(ContractError::InvalidMigration {
             reason: format!(
-                "state from {} lacks the 0.2 indexes; deploy a fresh contract",
+                "state from {} predates 0.3 (indexes, accepted agent lines); deploy a fresh contract",
                 stored.version
             ),
         });
@@ -240,6 +243,9 @@ pub fn validate_config(c: &Config) -> Result<(), ContractError> {
     if c.max_agent_lines > 20 {
         return Err(invalid("max_agent_lines must be <= 20"));
     }
+    if c.line_offer_secs == 0 || c.line_offer_secs > MAX_DURATION_SECS {
+        return Err(invalid("line_offer_secs must be 1 to 315360000 (10 years)"));
+    }
     Ok(())
 }
 
@@ -273,6 +279,9 @@ pub fn execute(
             expires_at,
         } => exec_update_line(deps, env, info, agent, cap, expires_at),
         ExecuteMsg::RevokeAgentLine { agent } => exec_revoke_line(deps, info, agent),
+        ExecuteMsg::AcceptAgentLine { did } => exec_accept_line(deps, env, info, did),
+        ExecuteMsg::RejectAgentLine { did } => exec_reject_line(deps, info, did),
+        ExecuteMsg::CancelAgentLine { agent } => exec_cancel_line(deps, info, agent),
         ExecuteMsg::FundVault {} => exec_fund_vault(deps, info),
         ExecuteMsg::WithdrawVault { amount } => exec_withdraw_vault(deps, info, amount),
         ExecuteMsg::AgentBorrow { amount } => exec_agent_borrow(deps, env, info, amount),
@@ -1057,48 +1066,178 @@ fn exec_open_line(
     if expires_at.is_some_and(|e| e <= env.block.time) {
         return Err(ContractError::LineInactive {});
     }
+    // already this ME ID's live agent: change it with UpdateAgentLine instead
     if let Some(old) = LINES.may_load(deps.storage, &agent)? {
-        // an address can serve only one owner; it frees up once revoked and settled
+        if old.did == owner_id.did && (!old.revoked || !old.outstanding.is_zero()) {
+            return Err(ContractError::LineExists {});
+        }
+    }
+    // Live lines plus live offers count toward the cap, so one ME ID can't spray
+    // offers. Replacing this ME ID's own offer to the same agent doesn't add one.
+    let used = live_lines(deps.storage, &owner_id.did)?
+        + live_offers(deps.storage, &owner_id.did, env.block.time, Some(&agent))?;
+    if used >= cfg.max_agent_lines {
+        return Err(ContractError::TooManyLines {
+            max: cfg.max_agent_lines,
+        });
+    }
+    // An offer binds nobody: it sits in its own (ME ID, agent) slot, next to any other
+    // owner's offer to the same address, until the named agent accepts it.
+    let offer = LineOffer {
+        agent: agent.clone(),
+        owner: info.sender.clone(),
+        did: owner_id.did.clone(),
+        cap,
+        expires_at,
+        offered_at: env.block.time,
+        accept_by: env.block.time.plus_seconds(cfg.line_offer_secs),
+    };
+    OFFERS.save(deps.storage, (&owner_id.did, &agent), &offer)?;
+    OFFERS_BY_AGENT.save(deps.storage, (&agent, &owner_id.did), &())?;
+    Ok(Response::new()
+        .add_attribute("action", "rillo/offer_agent_line")
+        .add_attribute("did", owner_id.did)
+        .add_attribute("owner", info.sender)
+        .add_attribute("agent", agent)
+        .add_attribute("cap", cap)
+        .add_attribute("accept_by", offer.accept_by.seconds().to_string()))
+}
+
+/// Live (accepted, not revoked) lines of an ME ID.
+fn live_lines(store: &dyn Storage, did: &str) -> StdResult<u32> {
+    let mut n = 0;
+    for k in LINES_BY_DID
+        .prefix(did)
+        .keys(store, None, None, Order::Ascending)
+    {
+        if LINES.may_load(store, &k?)?.is_some_and(|l| !l.revoked) {
+            n += 1;
+        }
+    }
+    Ok(n)
+}
+
+/// Offers of an ME ID still open for acceptance, leaving out the one to `skip`.
+fn live_offers(
+    store: &dyn Storage,
+    did: &str,
+    now: Timestamp,
+    skip: Option<&Addr>,
+) -> StdResult<u32> {
+    let mut n = 0;
+    for r in OFFERS
+        .prefix(did)
+        .range(store, None, None, Order::Ascending)
+    {
+        let (agent, o) = r?;
+        if Some(&agent) != skip && now < o.accept_by {
+            n += 1;
+        }
+    }
+    Ok(n)
+}
+
+fn drop_offer(store: &mut dyn Storage, did: &str, agent: &Addr) {
+    OFFERS.remove(store, (did, agent));
+    OFFERS_BY_AGENT.remove(store, (agent, did));
+}
+
+/// The named agent accepts an owner's offer: only then does the line exist and can
+/// it borrow. The agent says which ME ID's offer it takes, so another owner's offer
+/// to the same address can't be slipped in.
+fn exec_accept_line(
+    deps: DepsMut,
+    env: Env,
+    info: MessageInfo,
+    did: String,
+) -> Result<Response, ContractError> {
+    no_funds(&info)?;
+    let cfg = CONFIG.load(deps.storage)?;
+    let agent = info.sender.clone();
+    let offer = OFFERS
+        .may_load(deps.storage, (&did, &agent))?
+        .ok_or(ContractError::LineNotFound {})?;
+    let now = env.block.time;
+    if now >= offer.accept_by {
+        return Err(ContractError::OfferExpired {});
+    }
+    if offer.expires_at.is_some_and(|e| e <= now) {
+        return Err(ContractError::LineInactive {});
+    }
+    // the offer stands only while its owner still holds that ME ID, verified
+    let owner_id = require_verified(&deps.querier, &offer.owner, cfg.min_kyc_level)?;
+    if owner_id.did != offer.did {
+        return Err(ContractError::LineInactive {});
+    }
+    // an address serves one owner at a time; it frees up once revoked and settled
+    if let Some(old) = LINES.may_load(deps.storage, &agent)? {
         if !old.revoked || !old.outstanding.is_zero() {
             return Err(ContractError::LineExists {});
         }
         LINES_BY_DID.remove(deps.storage, (&old.did, &agent));
     }
-    let active = LINES_BY_DID
-        .prefix(&owner_id.did)
-        .keys(deps.storage, None, None, Order::Ascending)
-        .filter_map(|k| k.ok())
-        .filter(|a| {
-            LINES
-                .may_load(deps.storage, a)
-                .ok()
-                .flatten()
-                .is_some_and(|l| !l.revoked)
-        })
-        .count() as u32;
-    if active >= cfg.max_agent_lines {
+    if live_lines(deps.storage, &did)? >= cfg.max_agent_lines {
         return Err(ContractError::TooManyLines {
             max: cfg.max_agent_lines,
         });
     }
     let line = AgentLine {
         agent: agent.clone(),
-        owner: info.sender.clone(),
-        did: owner_id.did.clone(),
-        cap,
+        owner: offer.owner.clone(),
+        did: did.clone(),
+        cap: offer.cap,
         outstanding: Uint128::zero(),
-        expires_at,
+        expires_at: offer.expires_at,
         revoked: false,
-        opened_at: env.block.time,
+        opened_at: now,
     };
     LINES.save(deps.storage, &agent, &line)?;
-    LINES_BY_DID.save(deps.storage, (&owner_id.did, &agent), &())?;
+    LINES_BY_DID.save(deps.storage, (&did, &agent), &())?;
+    drop_offer(deps.storage, &did, &agent);
     Ok(Response::new()
-        .add_attribute("action", "rillo/open_agent_line")
-        .add_attribute("did", owner_id.did)
-        .add_attribute("owner", info.sender)
+        .add_attribute("action", "rillo/accept_agent_line")
+        .add_attribute("did", did)
+        .add_attribute("owner", offer.owner)
         .add_attribute("agent", agent)
-        .add_attribute("cap", cap))
+        .add_attribute("cap", offer.cap))
+}
+
+/// The named agent turns an offer down.
+fn exec_reject_line(
+    deps: DepsMut,
+    info: MessageInfo,
+    did: String,
+) -> Result<Response, ContractError> {
+    no_funds(&info)?;
+    if !OFFERS.has(deps.storage, (&did, &info.sender)) {
+        return Err(ContractError::LineNotFound {});
+    }
+    drop_offer(deps.storage, &did, &info.sender);
+    Ok(Response::new()
+        .add_attribute("action", "rillo/reject_agent_line")
+        .add_attribute("did", did)
+        .add_attribute("agent", info.sender))
+}
+
+/// The owner withdraws its offer. "The owner" is whoever holds the offer's ME ID now,
+/// so a moved ME ID keeps control; the offer's slot is found through that ME ID.
+fn exec_cancel_line(
+    deps: DepsMut,
+    info: MessageInfo,
+    agent: String,
+) -> Result<Response, ContractError> {
+    no_funds(&info)?;
+    let agent = deps.api.addr_validate(&agent)?;
+    let id =
+        query_identity(&deps.querier, &info.sender).map_err(|_| ContractError::Unauthorized {})?;
+    if !OFFERS.has(deps.storage, (&id.did, &agent)) {
+        return Err(ContractError::LineNotFound {});
+    }
+    drop_offer(deps.storage, &id.did, &agent);
+    Ok(Response::new()
+        .add_attribute("action", "rillo/cancel_agent_line")
+        .add_attribute("did", id.did)
+        .add_attribute("agent", agent))
 }
 
 /// Who may act on a line: its owner; whoever holds the line's ME ID now (ME can move
@@ -1319,6 +1458,9 @@ fn exec_update_config(
     if let Some(v) = u.max_agent_lines {
         c.max_agent_lines = v;
     }
+    if let Some(v) = u.line_offer_secs {
+        c.line_offer_secs = v;
+    }
     if let Some(v) = u.commitment_denom {
         c.commitment_denom = v;
     }
@@ -1509,7 +1651,26 @@ pub fn query(deps: Deps, env: Env, msg: QueryMsg) -> StdResult<Binary> {
                 .iter()
                 .map(|a| LINES.load(deps.storage, a))
                 .collect::<StdResult<_>>()?;
-            to_json_binary(&AgentLinesResponse { lines })
+            let offers = OFFERS
+                .prefix(&did)
+                .range(deps.storage, None, None, Order::Ascending)
+                .take(MAX_PAGE as usize)
+                .map(|r| r.map(|(_, o)| o))
+                .collect::<StdResult<_>>()?;
+            to_json_binary(&AgentLinesResponse { lines, offers })
+        }
+        QueryMsg::AgentLineOffers { agent } => {
+            let a = deps.api.addr_validate(&agent)?;
+            let dids: Vec<String> = OFFERS_BY_AGENT
+                .prefix(&a)
+                .keys(deps.storage, None, None, Order::Ascending)
+                .take(MAX_PAGE as usize)
+                .collect::<StdResult<_>>()?;
+            let offers = dids
+                .iter()
+                .map(|d| OFFERS.load(deps.storage, (d, &a)))
+                .collect::<StdResult<_>>()?;
+            to_json_binary(&LineOffersResponse { offers })
         }
         QueryMsg::Lender { address } => {
             let a = deps.api.addr_validate(&address)?;

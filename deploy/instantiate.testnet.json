@@ -17,6 +17,7 @@
   "promotion_cooldown_secs": 604800,
   "max_active_loans": 2,
   "max_agent_lines": 3,
+  "line_offer_secs": 604800,
   "commitment_denom": "umec",
   "commitment_min_amount": "100000000"
 }

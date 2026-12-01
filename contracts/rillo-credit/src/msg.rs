@@ -2,7 +2,7 @@ use cosmwasm_schema::{cw_serde, QueryResponses};
 use cosmwasm_std::{Addr, Timestamp, Uint128};
 
 use crate::score::ScoreBreakdown;
-use crate::state::{AgentLine, Config, CreditRecord, Loan, Pool, Tranche};
+use crate::state::{AgentLine, Config, CreditRecord, LineOffer, Loan, Pool, Tranche};
 
 #[cw_serde]
 pub struct InstantiateMsg {
@@ -27,6 +27,8 @@ pub struct InstantiateMsg {
     pub promotion_cooldown_secs: u64,
     pub max_active_loans: u32,
     pub max_agent_lines: u32,
+    /// How long an offered agent line waits for the agent to accept it.
+    pub line_offer_secs: u64,
     pub commitment_denom: String,
     pub commitment_min_amount: Uint128,
 }
@@ -75,6 +77,18 @@ pub enum ExecuteMsg {
         expires_at: Option<Timestamp>,
     },
     RevokeAgentLine {
+        agent: String,
+    },
+    /// The agent accepts the pending offer from the ME ID `did`: the line goes live.
+    AcceptAgentLine {
+        did: String,
+    },
+    /// The agent turns down the pending offer from the ME ID `did`.
+    RejectAgentLine {
+        did: String,
+    },
+    /// The owner (whoever holds the ME ID now) withdraws its pending offer to `agent`.
+    CancelAgentLine {
         agent: String,
     },
     /// Top up your repayment vault. Vault funds can only repay your loans
@@ -145,6 +159,7 @@ pub struct ConfigUpdate {
     pub promotion_cooldown_secs: Option<u64>,
     pub max_active_loans: Option<u32>,
     pub max_agent_lines: Option<u32>,
+    pub line_offer_secs: Option<u64>,
     pub commitment_denom: Option<String>,
     pub commitment_min_amount: Option<Uint128>,
 }
@@ -179,6 +194,9 @@ pub enum QueryMsg {
     AgentLine { agent: String },
     #[returns(AgentLinesResponse)]
     AgentLinesByDid { did: String },
+    /// Pending offers made to an agent address, for the agent to accept or reject.
+    #[returns(LineOffersResponse)]
+    AgentLineOffers { agent: String },
     #[returns(LenderResponse)]
     Lender { address: String },
     #[returns(Uint128)]
@@ -218,6 +236,13 @@ pub struct LoansResponse {
 #[cw_serde]
 pub struct AgentLinesResponse {
     pub lines: Vec<AgentLine>,
+    /// Offers from this ME ID still waiting for their agent to accept.
+    pub offers: Vec<LineOffer>,
+}
+
+#[cw_serde]
+pub struct LineOffersResponse {
+    pub offers: Vec<LineOffer>,
 }
 
 #[cw_serde]
