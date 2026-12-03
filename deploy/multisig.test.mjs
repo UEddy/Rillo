@@ -4,7 +4,10 @@ import assert from "node:assert/strict";
 import { writeFileSync, mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { checkAdminConfig, multisigInstantiate, rilloCall, attrOf, verifyAdmins, readMultisigWasm, isContractAddress, handOver } from "./multisig.mjs";
+import { checkAdminConfig, multisigInstantiate, rilloCall, attrOf, verifyAdmins, readMultisigWasm, isContractAddress, handOver, MULTISIG_SHA256, RILLO_SHA256 } from "./multisig.mjs";
+import { readFileSync } from "node:fs";
+
+const RILLO_SHA = "5c".repeat(32);
 
 const S = ["me1az7pv0yzamscwveg3375433kmvaxm6cphnqxsw", "me145egs342rzej5v6czcm52yw2cyrrcuzt2nupfe", "me1gyjzh8aw2madfeh80hlr8jcc68plckplhfy6lc"];
 const DEPLOYER = "me1pyf505zafcp6qyg9tdn5xyxyhqgsjxzpft6nlz";
@@ -89,22 +92,26 @@ test("the multisig wasm must match the recorded sha256", () => {
   assert.throws(() => readMultisigWasm(f), /not the recorded/);
 });
 
-function chain({ cfgAdmin = MS, wasmAdmin = MS, msAdmin = undefined, weight = 2, total = 3, voters = S } = {}) {
+function chain({ cfgAdmin = MS, wasmAdmin = MS, msAdmin = undefined, weight = 2, total = 3, voters = S, weights = [1, 1, 1], msSha = MULTISIG_SHA256, rilloSha = RILLO_SHA } = {}) {
   return {
     async queryContractSmart(addr, q) {
       if (addr === RILLO && q.config) return { admin: cfgAdmin };
       if (addr === MS && q.threshold) return { absolute_count: { weight, total_weight: total } };
-      if (addr === MS && q.list_voters) return { voters: voters.map((addr) => ({ addr, weight: 1 })) };
+      if (addr === MS && q.list_voters) return { voters: voters.map((addr, i) => ({ addr, weight: weights[i] ?? 1 })) };
       throw new Error("unexpected query");
     },
     async getContract(addr) {
-      return { address: addr, admin: addr === RILLO ? wasmAdmin : msAdmin };
+      return { address: addr, codeId: addr === RILLO ? 3 : 7, admin: addr === RILLO ? wasmAdmin : msAdmin };
+    },
+    async getCodeDetails(id) {
+      return { id, checksum: id === 7 ? msSha : rilloSha };
     },
   };
 }
 
 test("verifyAdmins passes only when both admins are the 2-of-3 multisig", async () => {
   assert.deepEqual((await verifyAdmins(chain(), RILLO, MS, ADMIN)).problems, []);
+  assert.deepEqual((await verifyAdmins(chain(), RILLO, MS, ADMIN, { rilloSha256: RILLO_SHA })).problems, []);
 });
 
 test("verifyAdmins catches each way the deployer could keep power", async () => {
@@ -116,9 +123,13 @@ test("verifyAdmins catches each way the deployer could keep power", async () => 
     [{ weight: 1 }, /1-of-3, not 2-of-3/],
     [{ total: 2, voters: S.slice(0, 2) }, /2-of-2/],
     [{ voters: [S[0], S[1], DEPLOYER] }, /not the configured signers/],
+    [{ weights: [2, 1, 0] }, /each of weight 1/],
+    [{ voters: [...S, DEPLOYER], weights: [1, 1, 1, 0] }, /must be 3/],
+    [{ msSha: "ab".repeat(32) }, /not cw3-fixed-multisig v1\.1\.2/],
+    [{ rilloSha: "cd".repeat(32) }, /not the recorded/],
   ];
   for (const [c, re] of cases) {
-    const { problems } = await verifyAdmins(chain(c), RILLO, MS, ADMIN);
+    const { problems } = await verifyAdmins(chain(c), RILLO, MS, ADMIN, { rilloSha256: RILLO_SHA });
     assert.ok(problems.some((p) => re.test(p)), `${JSON.stringify(c)}: ${problems.join("; ")}`);
   }
 });
@@ -160,4 +171,17 @@ test("handOver stops if the proposal id is missing or a step fails", async () =>
   };
   await assert.rejects(handOver({ rillo: RILLO, multisig: MS, exec: failVote, updateAdmin: async () => (updated = true) }), /chain refused/);
   assert.equal(updated, false, "the wasm admin never moves after a failed step");
+});
+
+test("verifyAdmins refuses without the configured signers", async () => {
+  const { problems } = await verifyAdmins(chain(), RILLO, MS, null);
+  assert.ok(problems.some((p) => /no list of the 3 configured signers/.test(p)));
+});
+
+test("the pinned hashes are the ones DEPLOY.md records", () => {
+  const md = readFileSync(new URL("../DEPLOY.md", import.meta.url), "utf8");
+  assert.match(MULTISIG_SHA256, /^[0-9a-f]{64}$/);
+  assert.match(RILLO_SHA256, /^[0-9a-f]{64}$/);
+  assert.ok(md.includes(MULTISIG_SHA256), "DEPLOY.md lacks the multisig hash");
+  assert.ok(md.includes(RILLO_SHA256), "DEPLOY.md lacks the Rillo hash");
 });

@@ -32,6 +32,8 @@ const MIN_MIGRATE_FROM: (u64, u64, u64) = (0, 3, 0);
 const MAX_REASON_LEN: usize = 280;
 const DEFAULT_PAGE: u32 = 30;
 const MAX_PAGE: u32 = 100;
+/// How many offer entries one AgentLineOffers page may read, lapsed ones included.
+const MAX_OFFER_SCAN: usize = 1_000;
 /// Overdue loans summed at most per withdrawal; beyond this, every lent unit is
 /// treated as at risk (keeps the gas of a withdrawal bounded).
 const MAX_OVERDUE_SCAN: usize = 200;
@@ -1169,6 +1171,10 @@ fn exec_accept_line(
     if owner_id.did != offer.did {
         return Err(ContractError::LineInactive {});
     }
+    // and while that ME ID isn't frozen by an unpaid default
+    if load_record(deps.storage, &did, now)?.unresolved_defaults > 0 {
+        return Err(ContractError::Frozen {});
+    }
     // an address serves one owner at a time; it frees up once revoked and settled
     if let Some(old) = LINES.may_load(deps.storage, &agent)? {
         if !old.revoked || !old.outstanding.is_zero() {
@@ -1254,12 +1260,11 @@ fn load_line_for(
     let line = LINES
         .may_load(deps.storage, &agent)?
         .ok_or(ContractError::LineNotFound {})?;
-    if line.owner == info.sender {
-        return Ok((agent, line, true));
-    }
     if agent_may && info.sender == agent {
         return Ok((agent, line, false));
     }
+    // the owner side: whoever holds the line's ME ID now, checked on chain every time,
+    // so an address ME has re-bound away from the ME ID loses control (audit C3)
     match query_identity(&deps.querier, &info.sender) {
         Ok(id) if id.did == line.did => Ok((agent, line, true)),
         _ => Err(ContractError::Unauthorized {}),
@@ -1659,18 +1664,31 @@ pub fn query(deps: Deps, env: Env, msg: QueryMsg) -> StdResult<Binary> {
                 .collect::<StdResult<_>>()?;
             to_json_binary(&AgentLinesResponse { lines, offers })
         }
-        QueryMsg::AgentLineOffers { agent } => {
+        QueryMsg::AgentLineOffers { agent, start_after } => {
+            // open offers only (lapsed ones are skipped), at most MAX_PAGE, scanning at
+            // most MAX_OFFER_SCAN entries; page on with start_after = the last did seen.
+            // AgentLineOffer { did, agent } reads one offer directly (audit C4).
             let a = deps.api.addr_validate(&agent)?;
-            let dids: Vec<String> = OFFERS_BY_AGENT
+            let start = start_after.as_deref().map(Bound::exclusive);
+            let mut offers = vec![];
+            for d in OFFERS_BY_AGENT
                 .prefix(&a)
-                .keys(deps.storage, None, None, Order::Ascending)
-                .take(MAX_PAGE as usize)
-                .collect::<StdResult<_>>()?;
-            let offers = dids
-                .iter()
-                .map(|d| OFFERS.load(deps.storage, (d, &a)))
-                .collect::<StdResult<_>>()?;
+                .keys(deps.storage, start, None, Order::Ascending)
+                .take(MAX_OFFER_SCAN)
+            {
+                let o = OFFERS.load(deps.storage, (&d?, &a))?;
+                if env.block.time < o.accept_by {
+                    offers.push(o);
+                    if offers.len() >= MAX_PAGE as usize {
+                        break;
+                    }
+                }
+            }
             to_json_binary(&LineOffersResponse { offers })
+        }
+        QueryMsg::AgentLineOffer { did, agent } => {
+            let a = deps.api.addr_validate(&agent)?;
+            to_json_binary(&OFFERS.may_load(deps.storage, (&did, &a))?)
         }
         QueryMsg::Lender { address } => {
             let a = deps.api.addr_validate(&address)?;

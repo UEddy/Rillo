@@ -48,6 +48,7 @@ fn borrow(t: &mut T, agent: &str, amount: u128) -> Result<cosmwasm_std::Response
 
 fn offers_to(t: &T, agent: &str) -> Vec<String> {
     t.q::<LineOffersResponse>(QueryMsg::AgentLineOffers {
+        start_after: None,
         agent: agent.into(),
     })
     .offers

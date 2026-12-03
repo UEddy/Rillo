@@ -16,6 +16,20 @@ jobs:
       - run: cargo clippy --locked --all-targets -- -D warnings
       - run: cargo test --locked
 
+  deploy:
+    # The deploy checks: roles, the 2-of-3 admin config, the handover order and
+    # verifyAdmins (deploy/*.test.mjs).
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - run: npm ci
+        working-directory: deploy
+      - run: npm test
+        working-directory: deploy
+
   wasm:
     # ME Hub runs wasmvm v1.4.1. optimizer 0.16.1 ships Rust 1.81, which
     # does not emit the newer Wasm features that VM rejects.
@@ -33,7 +47,7 @@ jobs:
         run: |
           docker run --rm -v "$(pwd)":/code \
             --mount type=volume,source=registry_cache,target=/usr/local/cargo/registry \
-            cosmwasm/optimizer:0.16.1
+            cosmwasm/optimizer:0.16.1@sha256:b9c92b2900b7ebaab3499203615c1b8589592bc557355ed3432e48851ffde69e
       # Validate with the same cosmwasm-vm as the chain (1.4.1). Its lockfile
       # pins bnum 0.8.0, which needs Rust 1.83 (const copy_to_nonoverlapping).
       - uses: dtolnay/rust-toolchain@1.83.0

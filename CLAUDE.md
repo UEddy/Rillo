@@ -104,13 +104,15 @@ Target: first prize. Every judging criterion should land at 9+ out of 10.
   `scripts/build-multisig.sh` (one lockfile patch: bnum 0.8.0 → 0.8.1), checked in CI, no wasm
   admin. Both powers move to it: Rillo's admin (deployer proposes, the multisig accepts in a
   proposal) and the wasm admin (MsgUpdateAdmin). `deploy.mjs` ends by reading both back and fails
-  unless both are the multisig; `deploy.mjs --verify <rillo>` re-checks with no keys. In the demo
+  unless both are the multisig, the multisig runs the pinned cw3 code, and its 3 voters each weigh 1
+  (third audit C1/C2); `deploy.mjs --verify <rillo> <admin.json>` re-checks with no keys. In the demo
   every admin action is propose, vote, execute, plus one refused single-signer execute. On
   testnet Eddy holds all three signer keys (stated in SECURITY.md); mainnet would split them.
 - **Agent lines need the agent's acceptance** (contract 0.3.0, closes SECURITY.md F-14).
   `OpenAgentLine` is an offer; only the agent address can `AcceptAgentLine` within
   `line_offer_secs` (7 days real, 600 s demo). The agent can reject, the owner can cancel. The MCP
-  tool `rillo_accept_line` accepts with the agent key.
+  tool `rillo_accept_line` accepts with the agent key and requires the owner's ME ID (`did`), so a
+  stranger's offer is never picked (third audit C7).
 - **The landing page states the underwriter's rule in plain words with no amounts.** The on-chain
   reason, with the demo's MEC amounts, appears on the run page only.
 - **Claude Code is the documented MCP setup.** Claude Desktop is noted as testnet-only (its config
@@ -174,7 +176,7 @@ first. Rules the code now enforces (don't undo them):
   min_promotion_age_secs`; admin, underwriter and treasury distinct from each other's
   roles and from the contract. Unknown KYC numbers fail closed.
 - `migrate` refuses foreign state, downgrades and anything older than 0.3.0.
-- Tests: `cargo test` runs about 130 tests, including random action sequences
+- Tests: `cargo test` runs about 140 tests, including random action sequences
   (`PROPTEST_CASES` for more); the harness checks every invariant after every message.
 
 ## Open questions (answer from sources before building on them)

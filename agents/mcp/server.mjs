@@ -135,9 +135,9 @@ export function createRilloServer({ lcd, contract, sender, agent, sessionCap = n
     {
       title: "Accept a Rillo line offer",
       description:
-        "Accept a credit line an owner offered to this agent. A line goes live only when the agent itself accepts it, with this agent's own key; until then nobody can borrow on it. If several owners made offers, say which with did (the owner's ME ID, from rillo_line_status). Simulated first. Set preview to true to simulate without sending.",
+        "Accept a credit line an owner offered to this agent. A line goes live only when the agent itself accepts it, with this agent's own key; until then nobody can borrow on it. Name the owner with did (the owner's ME ID): anyone can make an offer, so only accept the one from the owner you work for. rillo_line_status lists the offers waiting. Simulated first. Set preview to true to simulate without sending.",
       inputSchema: z.object({
-        did: z.string().optional().describe("The offering owner's ME ID; needed only when more than one offer is waiting"),
+        did: z.string().min(1).describe("The ME ID of the owner whose offer to accept (the owner you work for); never accept an offer from someone you don't know"),
         preview: z.boolean().optional().describe("Simulate only; send nothing"),
       }),
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
@@ -145,12 +145,10 @@ export function createRilloServer({ lcd, contract, sender, agent, sessionCap = n
     async ({ did, preview }) => {
       const r = await read();
       if (r.line && !r.line.revoked) return fail(`Not sent: this agent already has a live line from ME ID ${r.line.did}. It must be revoked and settled before another can be accepted.`);
-      const offers = r.offers ?? (await liveOffers(r.now));
+      // read the named owner's offer directly, so other offers can't hide it (audit C4, C7)
       const d = r.cfg.denom;
-      const pick = did ? offers.filter((o) => o.did === did) : offers;
-      if (!pick.length) return fail(did ? `Not sent: no open offer from ME ID ${did}.` : "Not sent: no offer is waiting for this agent.", { offers: offers.length });
-      if (pick.length > 1) return fail(`Not sent: ${pick.length} offers are waiting; say which with did (${pick.map((o) => o.did).join(", ")}).`, { offers: pick.map((o) => o.did) });
-      const o = pick[0];
+      const o = await rillo.agentLineOffer(did, agent);
+      if (!o || secs(o.accept_by) <= r.now) return fail(`Not sent: no open offer from ME ID ${did}.`);
       const msgs = [execMsg(agent, contract, { accept_agent_line: { did: o.did } })];
       const res = await simulateAndSend(sender, msgs, "rillo mcp: accept_agent_line", { send: !preview });
       if (res.refused) return fail(`Not sent: the contract would refuse it (${res.refused}).`, { refused: res.refused });

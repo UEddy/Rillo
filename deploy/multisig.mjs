@@ -96,25 +96,52 @@ export async function handOver({ rillo, multisig, exec, updateAdmin }) {
   return id;
 }
 
+/** rillo_credit.wasm 0.3.0 with optimizer 0.16.1 (DEPLOY.md §1); --verify checks the chain's copy. */
+export const RILLO_SHA256 = "4b6ea16d2e347a028fe56c3676f402f3d2cb15e78bf1f74bde87327d247e6401";
+
+/** The sha256 (hex) of the code a contract runs, read from chain. */
+async function codeSha(client, codeId) {
+  const d = await client.getCodeDetails(codeId);
+  return String(d.checksum).toLowerCase();
+}
+
 /**
- * Reads both admins of `rillo` from chain and checks them against the multisig.
- * Returns a list of problems; empty means the deployer has no power left.
+ * Reads both admins of `rillo` from chain and checks them against the multisig and the
+ * configured signers. Returns {problems, ...}; empty problems means the deployer has no
+ * power left. Checks (audit C1, C2, C2b):
+ *   - Rillo's config.admin and its wasm admin are the multisig;
+ *   - the multisig runs the pinned cw3-fixed-multisig code and has no wasm admin;
+ *   - it is absolute_count 2 of 3, with exactly the three configured signers, each weight 1;
+ *   - Rillo runs `rilloSha256` (the recorded build), when given.
  */
-export async function verifyAdmins(client, rillo, multisig, admin) {
+export async function verifyAdmins(client, rillo, multisig, admin, { rilloSha256 } = {}) {
   const problems = [];
+  if (!Array.isArray(admin?.signers) || admin.signers.length !== 3) {
+    problems.push("no list of the 3 configured signers to check the multisig's voters against");
+  }
   const cfg = await client.queryContractSmart(rillo, { config: {} });
   if (cfg.admin !== multisig) problems.push(`Rillo's admin is ${cfg.admin}, not the multisig ${multisig}`);
   const info = await client.getContract(rillo);
   if (info.admin !== multisig) problems.push(`Rillo's wasm admin (migrate) is ${info.admin ?? "none"}, not the multisig ${multisig}`);
+  if (rilloSha256) {
+    const got = await codeSha(client, info.codeId);
+    if (got !== rilloSha256) problems.push(`Rillo runs code ${info.codeId} with sha256 ${got}, not the recorded ${rilloSha256}`);
+  }
   const ms = await client.getContract(multisig);
   if (ms.admin) problems.push(`the multisig itself has a wasm admin (${ms.admin}); it must have none`);
+  const msSha = await codeSha(client, ms.codeId);
+  if (msSha !== MULTISIG_SHA256) problems.push(`the multisig runs code ${ms.codeId} with sha256 ${msSha}, not cw3-fixed-multisig v1.1.2 (${MULTISIG_SHA256})`);
   const th = await client.queryContractSmart(multisig, { threshold: {} });
   const need = th.absolute_count?.weight;
   const total = th.absolute_count?.total_weight;
   if (need !== 2 || total !== 3) problems.push(`the multisig is ${need}-of-${total}, not 2-of-3`);
   const vs = await client.queryContractSmart(multisig, { list_voters: { limit: 30 } });
+  const heavy = vs.voters.filter((v) => v.weight !== 1);
+  if (vs.voters.length !== 3 || heavy.length) {
+    problems.push(`the multisig's voters must be 3, each of weight 1; it has ${vs.voters.map((v) => `${v.addr} (weight ${v.weight})`).join(", ")}`);
+  }
   const voters = vs.voters.map((v) => v.addr).sort();
-  if (admin && JSON.stringify(voters) !== JSON.stringify([...admin.signers].sort())) {
+  if (admin?.signers && JSON.stringify(voters) !== JSON.stringify([...admin.signers].sort())) {
     problems.push(`the multisig's voters (${voters.join(", ")}) are not the configured signers`);
   }
   return { problems, admin: cfg.admin, wasmAdmin: info.admin, need, total, voters };

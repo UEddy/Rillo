@@ -629,7 +629,10 @@ const ACT = {
     const { server } = createRilloServer({ lcd: agentLcd, contract: CONTRACT, sender: await agentSender("agent", s.id), agent: addrs.agent, log: agentLog });
     const mcp = await connectLocal(server, { clientName: "rillo-demo" });
     try {
-      const res = await mcp.call("rillo_accept_line", {});
+      // name the borrower's ME ID: a stranger's offer to the same agent is never picked (audit C7)
+      const owner = await meId(addrs.borrower);
+      if (!owner) throw new Error(`the borrower ${addrs.borrower} has no ME ID`);
+      const res = await mcp.call("rillo_accept_line", { did: owner.did });
       if (res.isError) throw new Error(`MCP rillo_accept_line: ${res.content[0].text}`);
       res.content[0].text.split("\n").forEach((x) => line(`     MCP: ${x}`));
       return { r: { hash: res.structuredContent.hash }, summary: "accepted by the agent: line live" };

@@ -141,6 +141,10 @@ export class Rillo {
   async agentLineOffers(agent) {
     return (await this.q({ agent_line_offers: { agent } })).offers;
   }
+  /** One offer, by the offering owner's ME ID; null if there is none. It may have lapsed: see accept_by. */
+  async agentLineOffer(did, agent) {
+    return this.q({ agent_line_offer: { did, agent } });
+  }
   async agentLinesByDid(did) {
     return (await this.q({ agent_lines_by_did: { did } })).lines;
   }

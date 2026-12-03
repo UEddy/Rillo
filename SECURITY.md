@@ -3,8 +3,9 @@
 Scope: `contracts/rillo-credit` (CosmWasm, cosmwasm-std 1.5, for ME Hub: wasmd v0.43,
 wasmvm 1.4.1), from main at `9b93f85` to version 0.2.0 on branch `harden-contract`
 (reviewed 2026-12-01), then 0.3.0 on branch `agent-accept-multisig`: the agent's accept
-step and the 2-of-3 multisig admin (reviewed 2026-12-03, §Version 0.3.0). **The contract is unaudited by any third party.** Nothing here is a
-substitute for a professional audit before mainnet money.
+step and the 2-of-3 multisig admin (reviewed 2026-12-03, §Version 0.3.0).
+**The contract is unaudited by any third party.** Nothing here is a substitute for a
+professional audit before mainnet money.
 
 ## How it was reviewed
 
@@ -19,6 +20,9 @@ substitute for a professional audit before mainnet money.
 3. **Second independent audit (B).** A fresh agent attacked the code after the first round
    of fixes, focused on the new accounting and on access control. File:
    `src/tests_audit2.rs`.
+   A third fresh agent (C) attacked only 0.3.0's accept step and admin handover, including
+   the deploy scripts. Files: `src/tests_audit3.rs`, `deploy/audit3.test.mjs`,
+   `agents/test/audit3.test.mjs`.
 4. **Invariants after every message.** The test harness (`src/tests.rs`,
    `check_invariant`) follows a simulated bank and checks ten invariants after every
    message in every test:
@@ -83,6 +87,14 @@ Severity:
 | A12 | Low | **A default stamped while the vault could pay.** A griefer could record a default even though the borrower's vault held enough to pay the loan. | `a12_mark_default_uses_a_funded_vault_first` | Fixed `6dae2dd`: MarkDefault spends the vault first and defaults only the rest. |
 | B3 | Low | **A12 bypassed by spending the vault on another loan first.** A griefer auto-repaid a later loan to empty the vault, then defaulted the overdue one. | `b3_stranger_cannot_reorder_vault_spending_to_force_a_default` | Fixed `fd2f4db`: AutoRepay refuses while a same-ME-ID loan is past grace (`EarlierLoanFirst`). |
 | A10 / F-08 | Low | **Agent address squatting.** Anyone with an ME ID could bind someone's agent address to their own line. | `a10_agent_address_cannot_be_squatted`, `an_agent_can_leave_a_line_it_never_asked_for` | Fixed `6dae2dd`: the agent may revoke its own line. |
+| C1 | **High** | **The handover check passed a single-key "2-of-3".** cw3-fixed-multisig accepts unequal weights: voters weighted 2/1/0 read back as `absolute_count` 2 of total 3 with the right three addresses, so `verifyAdmins` certified it, yet signer 1 alone passes every proposal. | `c1_unequal_weights_let_one_signer_act_so_verify_requires_weight_one`, `C1: verifyAdmins refuses a multisig whose voters don't all weigh 1` | Fixed: `verifyAdmins` requires exactly 3 voters, each of weight 1 (the demo runner too). |
+| C2 | **High** | **The handover check never looked at the multisig's code.** A contract that only answers `threshold` and `list_voters` like a 2-of-3 but obeys the deployer passed, and `MULTISIG_CODE_ID` skipped even the local hash check. | `c2_a_fake_multisig_that_answers_like_cw3_runs_other_code_so_verify_pins_the_code`, `C2: verifyAdmins refuses a multisig whose on-chain code is not the pinned cw3` | Fixed: the multisig's on-chain code checksum must equal the pinned cw3-fixed-multisig v1.1.2 hash, and Rillo's must equal the recorded 0.3.0 build; a given `CODE_ID`/`MULTISIG_CODE_ID` is checked before use. |
+| C2b | Low | `--verify` without the signers' file accepted any three voters. | `C2b: verify without the signer list does not certify arbitrary voters` | Fixed: the file is required and checked. |
+| C3 | Low | **An address ME re-bound away from an ME ID kept control of its agent lines** (it could revoke them or rewrite cap and expiry): the owner shortcut skipped the on-chain check. | `c3_the_old_address_keeps_control_of_its_lines_after_an_me_id_rebind` | Fixed: the owner side is whoever holds the line's ME ID now, checked on chain every time (`load_line_for`). |
+| C4 | Low | **Lapsed strangers' offers could hide a real offer** from `AgentLineOffers` (first 100 by ME ID, lapsed included), so the MCP tool reported "no open offer". | `c4_strangers_offers_hide_the_real_owners_offer_from_the_agent` | Fixed: the list skips lapsed offers and takes `start_after`; the new `AgentLineOffer { did, agent }` reads one offer directly, and the MCP tool uses it. |
+| C5 | Info | SECURITY.md said acceptance needs the owner "not frozen", but accept didn't check it (borrowing was refused anyway). | `c5_an_owner_frozen_by_an_unpaid_default_can_have_an_offer_accepted` | Fixed: accept refuses while the owner's ME ID is frozen (`Frozen`). |
+| C6 | Low | **The multisig build was pinned only at deploy time.** The build script printed the hash without comparing it; CI never ran the deploy tests; the optimizer was pinned by tag only. | `C6: the multisig build script and CI check the recorded sha256` | Fixed: the script fails on any other hash, CI has a `deploy` job running `npm test`, and the optimizer is pinned by digest. |
+| C7 | Low | **The agent could accept a stranger's offer.** `rillo_accept_line` without `did` took the only waiting offer whoever made it, and the demo's accept step could be blocked by one stranger's offer. | `C7a: a stranger's offer does not block the demo's accept step`, `C7b: rillo_accept_line without did does not accept a stranger's offer` | Fixed: `did` is required (the owner the agent works for); the demo passes the borrower's ME ID. |
 | F-14 | Low | **Squatting race (left open by A10's fix).** A stranger could open a line to someone's agent address first; the real owner's `OpenAgentLine` was then refused (`LineExists`) until the agent revoked it, and the line was live without the agent agreeing. | `squatting_an_agent_address_is_impossible` (failed first on 0.2.0: the owner's offer was refused) | Fixed in 0.3.0: `OpenAgentLine` is only an offer; a line exists only after the agent address itself sends `AcceptAgentLine` (§Version 0.3.0). |
 | F-09 | Low | **A moved ME ID loses control of its agent lines** (only the old address could revoke them). | `a_moved_me_id_keeps_control_of_its_agent_lines` | Fixed `6dae2dd`: whoever holds the ME ID now may update or revoke, and takes the line over. |
 | A11 | Low | **The commitment bonus accepted a deposit unlocking 1 s later.** | `a11_commitment_needs_a_deposit_that_stays_locked` | Fixed `6dae2dd`: the deposit must stay locked at least one more loan term. |
@@ -137,7 +149,8 @@ every message:
     `line_offer_secs` later, a config value of 1 s to 10 years (7 days with the real
     settings, 600 s in the demo copy);
   - the line's own expiry hasn't passed;
-  - the offering owner still holds the ME ID and is still verified and not frozen;
+  - the offering owner still holds the ME ID and is still verified, and the ME ID is not
+    frozen by an unpaid default (C5);
   - the agent has no other live line, or its old line is revoked with nothing owed;
   - the owner's live lines are still under `max_agent_lines`.
 - The agent can `RejectAgentLine`; the ME ID's current holder can `CancelAgentLine`.
@@ -153,14 +166,15 @@ every message:
 - The multisig is CosmWasm's own `cw3-fixed-multisig` from cw-plus tag `v1.1.2`, built
   unmodified (one lockfile patch release, DEPLOY.md §1), sha256 `68015cf2...`. Three signers
   of weight 1, threshold `absolute_count: 2`. It has no wasm admin, so its code and voters
-  can't be changed.
+  can't be changed. Built by a script that fails unless the result has the recorded hash.
 - Rillo's own `admin` (pause, config, write-offs, cap overrides) moves through Rillo's
   two-step handover: the deployer proposes, and the multisig accepts in a proposal that
   two signers pass. The wasm admin (`migrate`) moves by `MsgUpdateAdmin`.
 - `deploy.mjs` ends by reading both admins back from chain and fails unless both are the
-  multisig, the multisig has no admin, it is 2 of 3 and its voters are the configured
-  signers (`deploy/multisig.mjs verifyAdmins`; `node deploy.mjs --verify <rillo>` re-runs
-  it with no keys). It refuses a signer that is also the deployer, underwriter, keeper,
+  multisig, the multisig runs the pinned cw3-fixed-multisig code and has no admin, it is
+  2 of 3, and its voters are exactly the configured signers, each of weight 1; Rillo must
+  run the recorded build (`deploy/multisig.mjs verifyAdmins`, audit C1/C2;
+  `node deploy.mjs --verify <rillo> <admin.json>` re-runs it with no keys). It refuses a signer that is also the deployer, underwriter, keeper,
   agent, treasury or another signer.
 - Proofs, against the real cw3-fixed-multisig code in cw-multi-test 0.20.1
   (`tests_multisig.rs`):
@@ -228,6 +242,13 @@ every message:
   answer shapes follow me-hub's source and the live testnet LCD's JSON, and the re-bind
   behaviour (A7) was read in me-hub `1e9eff8`. None of it has been run as a transaction
   on chain yet: the contract isn't deployed.
+- **The deploy handover has not run on chain.** `deploy.mjs`'s order is tested with a
+  recorded fake client (`deploy/multisig.test.mjs`) and the contract side with the real
+  cw3-fixed-multisig in cw-multi-test; the first real run is Eddy's testnet deploy.
+- **Left as Info (third audit):** an empty `treasury` defaults to the deployer, which then
+  still receives protocol fees after the handover (income, not control; set a treasury key
+  to avoid it); Rillo's pending admin isn't queryable, so a later stale `ProposeAdmin` by
+  the multisig wouldn't show in `--verify` (it needs 2 of 3 to create).
 - **Gas costs** of the overdue scan and of `defaultable_sibling` on chain.
 - **Not reviewed:** the wasmd and me-hub code paths beyond those cited, and the
   optimizer's build reproducibility across machines (the CI artifact is the reference).
