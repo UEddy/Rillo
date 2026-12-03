@@ -94,12 +94,12 @@ No key here needs an ME ID. Borrowers do (see step 4).
 cd deploy
 npm ci
 node deploy.mjs instantiate.demo.json --check     # read-only preflight
-node deploy.mjs instantiate.demo.json             # demo copy, label rillo-credit-v0.2-demo
-node deploy.mjs instantiate.testnet.json          # real settings, label rillo-credit-v0.2-testnet
+node deploy.mjs instantiate.demo.json             # demo copy, label rillo-credit-v0.3-demo
+node deploy.mjs instantiate.testnet.json          # real settings, label rillo-credit-v0.3-testnet
 ```
 
 The config file is required, and each config gets its own contract label:
-`rillo-credit-v0.2-<name>`. The seed phrase is read at a hidden prompt.
+`rillo-credit-v0.3-<name>`. The seed phrase is read at a hidden prompt.
 
 The script:
 - checks the chain ID and VM version,

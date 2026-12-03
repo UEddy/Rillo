@@ -1,0 +1,124 @@
+// deploy/multisig.mjs: the 2-of-3 admin's settings, messages and the post-handover proof.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { writeFileSync, mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { checkAdminConfig, multisigInstantiate, rilloCall, attrOf, verifyAdmins, readMultisigWasm, isContractAddress } from "./multisig.mjs";
+
+const S = ["me1az7pv0yzamscwveg3375433kmvaxm6cphnqxsw", "me145egs342rzej5v6czcm52yw2cyrrcuzt2nupfe", "me1gyjzh8aw2madfeh80hlr8jcc68plckplhfy6lc"];
+const DEPLOYER = "me1pyf505zafcp6qyg9tdn5xyxyhqgsjxzpft6nlz";
+const UNDERWRITER = "me1h46k0aa5j90ttfd9rpdhfz0v50m76889hzyc8p";
+const KEEPER = "me1qz4gjsjjtdmre0njujs0h7asy7usnhvz3neh96";
+const AGENT = "me16nctck3fmcrt2y8e4fpg78hdh2fxqy44f8td6k";
+const TREASURY = "me1vmafl8f3s6uuzwnxkqz0eza47v6ecn0t6nw3af";
+const RILLO = "me19e7jcqaf2pawye0v7k6n26y955ee8gszn5jp89yewfj6rgj6alrqmamavf";
+const MS = "me177zu8nsatqxg7gkpmw9pfncjdrjyy70lt4rpxcwmh7h3n693z4uqd4lkmn";
+const ADMIN = { signers: S, threshold: 2, max_voting_period_secs: 3600 };
+const ROLES = { deployer: DEPLOYER, underwriter: UNDERWRITER, treasury: TREASURY, keeper: KEEPER, agent: AGENT };
+
+test("a 2-of-3 with separate keys passes", () => {
+  assert.equal(checkAdminConfig(ADMIN, ROLES), undefined);
+});
+
+test("the shipped admin files are templates that refuse until filled", async () => {
+  const { readFileSync } = await import("node:fs");
+  for (const f of ["admin.demo.json", "admin.testnet.json"]) {
+    const a = JSON.parse(readFileSync(new URL(f, import.meta.url), "utf8"));
+    assert.equal(a.threshold, 2, f);
+    assert.throws(() => checkAdminConfig(a, {}), /not an ME address/, f);
+    assert.doesNotThrow(() => checkAdminConfig({ ...a, signers: S }, ROLES), f);
+  }
+});
+
+test("wrong signer count, malformed or repeated signers are refused", () => {
+  assert.throws(() => checkAdminConfig({ ...ADMIN, signers: S.slice(0, 2) }, ROLES), /exactly 3/);
+  assert.throws(() => checkAdminConfig({ ...ADMIN, signers: [...S, DEPLOYER] }, ROLES), /exactly 3/);
+  assert.throws(() => checkAdminConfig({ ...ADMIN, signers: [S[0], S[1], S[1]] }, ROLES), /3 different/);
+  assert.throws(() => checkAdminConfig({ ...ADMIN, signers: [S[0], S[1], S[2].slice(0, -1) + "q"] }, ROLES), /not an ME address/);
+  assert.throws(() => checkAdminConfig({ ...ADMIN, signers: [S[0], S[1], RILLO] }, ROLES), /not an ME address/);
+  assert.throws(() => checkAdminConfig(undefined, ROLES), /exactly 3/);
+});
+
+test("any threshold but 2 is refused", () => {
+  for (const t of [1, 3, "2", 0]) assert.throws(() => checkAdminConfig({ ...ADMIN, threshold: t }, ROLES), /threshold must be 2/, String(t));
+});
+
+test("the voting period is bounded", () => {
+  for (const v of [0, 59, 30 * 86_400 + 1, 1.5, "3600"]) assert.throws(() => checkAdminConfig({ ...ADMIN, max_voting_period_secs: v }, ROLES), /60 s to 30 days/, String(v));
+  assert.doesNotThrow(() => checkAdminConfig({ ...ADMIN, max_voting_period_secs: 60 }, ROLES));
+});
+
+test("a signer that is any other role is refused", () => {
+  for (const [name, addr] of Object.entries(ROLES)) {
+    assert.throws(() => checkAdminConfig({ ...ADMIN, signers: [S[0], S[1], addr] }, ROLES), new RegExp(`the ${name} .* is also a multisig signer`), name);
+  }
+});
+
+test("the instantiate message matches cw3-fixed-multisig v1.1.2", () => {
+  assert.deepEqual(multisigInstantiate(ADMIN), {
+    voters: S.map((addr) => ({ addr, weight: 1 })),
+    threshold: { absolute_count: { weight: 2 } },
+    max_voting_period: { time: 3600 },
+  });
+});
+
+test("rilloCall wraps a Rillo message as a wasm execute", () => {
+  const c = rilloCall(RILLO, { pause: {} });
+  assert.equal(c.wasm.execute.contract_addr, RILLO);
+  assert.deepEqual(JSON.parse(Buffer.from(c.wasm.execute.msg, "base64").toString()), { pause: {} });
+  assert.deepEqual(c.wasm.execute.funds, []);
+});
+
+test("attrOf reads only wasm attributes", () => {
+  const ev = [{ type: "message", attributes: [{ key: "proposal_id", value: "x" }] }, { type: "wasm", attributes: [{ key: "action", value: "propose" }, { key: "proposal_id", value: "7" }] }];
+  assert.equal(attrOf(ev, "proposal_id"), "7");
+  assert.equal(attrOf(ev, "missing"), undefined);
+});
+
+test("isContractAddress takes only 32-byte addresses", () => {
+  assert.equal(isContractAddress(RILLO), true);
+  assert.equal(isContractAddress(S[0]), false);
+  assert.equal(isContractAddress(undefined), false);
+});
+
+test("the multisig wasm must match the recorded sha256", () => {
+  const dir = mkdtempSync(join(tmpdir(), "rillo-ms-"));
+  const f = join(dir, "x.wasm");
+  writeFileSync(f, "not the multisig");
+  assert.throws(() => readMultisigWasm(f), /not the recorded/);
+});
+
+function chain({ cfgAdmin = MS, wasmAdmin = MS, msAdmin = undefined, weight = 2, total = 3, voters = S } = {}) {
+  return {
+    async queryContractSmart(addr, q) {
+      if (addr === RILLO && q.config) return { admin: cfgAdmin };
+      if (addr === MS && q.threshold) return { absolute_count: { weight, total_weight: total } };
+      if (addr === MS && q.list_voters) return { voters: voters.map((addr) => ({ addr, weight: 1 })) };
+      throw new Error("unexpected query");
+    },
+    async getContract(addr) {
+      return { address: addr, admin: addr === RILLO ? wasmAdmin : msAdmin };
+    },
+  };
+}
+
+test("verifyAdmins passes only when both admins are the 2-of-3 multisig", async () => {
+  assert.deepEqual((await verifyAdmins(chain(), RILLO, MS, ADMIN)).problems, []);
+});
+
+test("verifyAdmins catches each way the deployer could keep power", async () => {
+  const cases = [
+    [{ cfgAdmin: DEPLOYER }, /Rillo's admin is me1pyf/],
+    [{ wasmAdmin: DEPLOYER }, /wasm admin \(migrate\) is me1pyf/],
+    [{ wasmAdmin: null }, /wasm admin \(migrate\) is none/],
+    [{ msAdmin: DEPLOYER }, /multisig itself has a wasm admin/],
+    [{ weight: 1 }, /1-of-3, not 2-of-3/],
+    [{ total: 2, voters: S.slice(0, 2) }, /2-of-2/],
+    [{ voters: [S[0], S[1], DEPLOYER] }, /not the configured signers/],
+  ];
+  for (const [c, re] of cases) {
+    const { problems } = await verifyAdmins(chain(c), RILLO, MS, ADMIN);
+    assert.ok(problems.some((p) => re.test(p)), `${JSON.stringify(c)}: ${problems.join("; ")}`);
+  }
+});

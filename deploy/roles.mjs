@@ -1,7 +1,9 @@
 // The roles a deploy sets, checked before anything is signed.
 //
-// Rillo runs with four separate keys (DEPLOY.md §2): the deployer (also the
-// contract's admin), the underwriter agent, the keeper agent and a test agent.
+// Rillo runs with seven separate keys (DEPLOY.md §2): the deployer (admin only
+// until it hands both admins to the 2-of-3 multisig), the three multisig signers,
+// the underwriter agent, the keeper agent and a test agent. The signers are
+// checked in multisig.mjs (checkAdminConfig).
 // The underwriter is never left to default: the underwriter agent refuses to run
 // with a key that is also the admin (agents/underwriter/run.mjs), so a contract
 // whose underwriter is the deployer could never be underwritten by the agent.
