@@ -51,6 +51,21 @@ export type ExecuteMsg =
       };
     }
   | {
+      accept_agent_line: {
+        did: string;
+      };
+    }
+  | {
+      reject_agent_line: {
+        did: string;
+      };
+    }
+  | {
+      cancel_agent_line: {
+        agent: string;
+      };
+    }
+  | {
       fund_vault: {};
     }
   | {
@@ -208,6 +223,11 @@ export type QueryMsg =
       };
     }
   | {
+      agent_line_offers: {
+        agent: string;
+      };
+    }
+  | {
       lender: {
         address: string;
       };
@@ -241,6 +261,7 @@ export interface RilloContract {
   instantiate?: InstantiateMsg;
   query?: QueryMsg;
   response_to_agent_line?: AgentLine;
+  response_to_agent_line_offers?: LineOffersResponse;
   response_to_agent_lines_by_did?: AgentLinesResponse;
   response_to_config?: Config;
   response_to_credit?: CreditResponse;
@@ -264,6 +285,7 @@ export interface ConfigUpdate {
   grace_secs?: number | null;
   junior_weight_bps?: number | null;
   limit_ladder?: Uint128[] | null;
+  line_offer_secs?: number | null;
   loan_term_secs?: number | null;
   max_active_loans?: number | null;
   max_agent_lines?: number | null;
@@ -290,6 +312,10 @@ export interface InstantiateMsg {
   grace_secs: number;
   junior_weight_bps: number;
   limit_ladder: Uint128[];
+  /**
+   * How long an offered agent line waits for the agent to accept it.
+   */
+  line_offer_secs: number;
   loan_term_secs: number;
   max_active_loans: number;
   max_agent_lines: number;
@@ -324,10 +350,42 @@ export interface AgentLine {
 }
 /**
  * This interface was referenced by `RilloContract`'s JSON-Schema
+ * via the `definition` "LineOffersResponse".
+ */
+export interface LineOffersResponse {
+  offers: LineOffer[];
+}
+/**
+ * A line an owner has offered to an agent, waiting for the agent to accept it. Only the named agent can accept, so an offer binds nobody: offers from several owners to the same address can sit side by side, and the agent chooses.
+ *
+ * This interface was referenced by `RilloContract`'s JSON-Schema
+ * via the `definition` "LineOffer".
+ */
+export interface LineOffer {
+  /**
+   * The agent must accept before this time.
+   */
+  accept_by: Timestamp;
+  agent: Addr;
+  cap: Uint128;
+  did: string;
+  /**
+   * When the line itself would expire once live (None: no expiry).
+   */
+  expires_at?: Timestamp | null;
+  offered_at: Timestamp;
+  owner: Addr;
+}
+/**
+ * This interface was referenced by `RilloContract`'s JSON-Schema
  * via the `definition` "AgentLinesResponse".
  */
 export interface AgentLinesResponse {
   lines: AgentLine[];
+  /**
+   * Offers from this ME ID still waiting for their agent to accept.
+   */
+  offers: LineOffer[];
 }
 /**
  * This interface was referenced by `RilloContract`'s JSON-Schema
@@ -361,6 +419,10 @@ export interface Config {
    * Credit limits by tier, ascending. Everyone starts at tier 0.
    */
   limit_ladder: Uint128[];
+  /**
+   * How long an offered agent line waits for the agent to accept it.
+   */
+  line_offer_secs: number;
   loan_term_secs: number;
   max_active_loans: number;
   max_agent_lines: number;

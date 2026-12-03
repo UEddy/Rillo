@@ -3,7 +3,7 @@
 import { RILLO_CONTRACT, DENOM, isMock } from "../config";
 import * as lcd from "../lib/lcd";
 import type { MeId, Block } from "../lib/lcd";
-import type { AgentLine, AgentLinesResponse, Config, CreditResponse, LenderResponse, Loan, LoansResponse, PoolResponse } from "./types";
+import type { AgentLine, AgentLinesResponse, Config, CreditResponse, LenderResponse, LineOffer, Loan, LoansResponse, PoolResponse } from "./types";
 import { stepById, memoStepId, type RunEntry } from "./run";
 import { mecNumber } from "../lib/format";
 import * as M from "./mock";
@@ -23,6 +23,12 @@ export interface LenderFlows {
   withdrawnFirst: bigint;
 }
 
+/** Who holds Rillo's admin: a cw3 multisig (with its threshold and signers), or one address. */
+export interface Admin {
+  address: string;
+  multisig: { threshold: number; voters: string[] } | null;
+}
+
 export interface Api {
   mock: boolean;
   contract: string;
@@ -35,6 +41,9 @@ export interface Api {
   lender(address: string): Promise<LenderResponse>;
   vault(did: string): Promise<string>;
   agentLinesByDid(did: string): Promise<AgentLine[]>;
+  /** Offers from this ME ID still waiting for their agent to accept. */
+  agentOffersByDid(did: string): Promise<LineOffer[]>;
+  admin(): Promise<Admin>;
   balance(address: string): Promise<bigint>;
   lenderFlows(address: string): Promise<LenderFlows>;
   block(): Promise<Block>;
@@ -59,6 +68,8 @@ const mockApi: Api = {
     ),
   vault: (d) => delay(M.mockVault[d] ?? "0"),
   agentLinesByDid: (d) => delay(M.mockLines[d] ?? []),
+  agentOffersByDid: () => delay([]),
+  admin: () => delay(M.mockAdmin),
   balance: (a) => delay(M.mockBalances[a] ?? 0n),
   lenderFlows: (a) =>
     delay(
@@ -94,8 +105,18 @@ function describe(id: string | null, t: lcd.TxResponse): string {
       return `Loss ${m("loss")}: first-loss paid ${mecNumber(a("first_loss_absorbed") ?? "0")}, senior paid ${mecNumber(a("senior_absorbed") ?? "0")}`;
     case "rillo/fund_vault":
       return `${m("amount")} into the vault`;
-    case "rillo/open_agent_line":
-      return `Cap ${m("cap")}`;
+    case "rillo/offer_agent_line":
+      return `Offered: cap ${m("cap")}, waiting for the agent`;
+    case "rillo/accept_agent_line":
+      return "Accepted by the agent: line live";
+    case "propose":
+      return `Proposal #${a("proposal_id")} opened: 1 of 2 votes`;
+    case "vote":
+      return `Proposal #${a("proposal_id")}: ${a("status") === "Passed" ? "2 of 2 votes, passed" : "vote counted"}`;
+    case "execute": {
+      const paused = a("paused");
+      return `Proposal #${a("proposal_id")} executed${paused === "true" ? ": Rillo paused" : paused === "false" ? ": Rillo unpaused" : ""}`;
+    }
     case "rillo/revoke_agent_line":
       return "Line closed";
     case "rillo/set_cap":
@@ -143,8 +164,25 @@ function liveApi(contract: string): Api {
       return f;
     },
     block: () => lcd.latestBlock(),
+    agentOffersByDid: async (d) => (await lcd.smart<AgentLinesResponse>(contract, { agent_lines_by_did: { did: d } })).offers,
+    admin: async () => {
+      const { admin } = await lcd.smart<Config>(contract, { config: {} });
+      try {
+        const th = await lcd.smart<{ absolute_count?: { weight: number } }>(admin, { threshold: {} });
+        const vs = await lcd.smart<{ voters: { addr: string }[] }>(admin, { list_voters: { limit: 30 } });
+        return { address: admin, multisig: { threshold: th.absolute_count?.weight ?? 0, voters: vs.voters.map((v) => v.addr) } };
+      } catch {
+        return { address: admin, multisig: null };
+      }
+    },
     run: async () => {
-      const txs = await lcd.contractTxs(contract, 200);
+      // the admin's proposals and votes are transactions on the multisig, not on Rillo
+      const { admin } = await lcd.smart<Config>(contract, { config: {} });
+      const [own, adm] = await Promise.all([lcd.contractTxs(contract, 200), admin === contract ? [] : lcd.contractTxs(admin, 100).catch(() => [])]);
+      const seen = new Set<string>();
+      const txs = [...own, ...adm]
+        .filter((t) => (seen.has(t.txhash) ? false : (seen.add(t.txhash), true)))
+        .sort((x, y) => Number(x.height) - Number(y.height));
       return txs
         .filter((t) => memoStepId(t.tx.body.memo))
         .map((t) => {

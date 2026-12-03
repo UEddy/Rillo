@@ -1,6 +1,6 @@
 import { api } from "../contract/api";
 import { DefaultMoment } from "../components/DefaultMoment";
-import { Loading, ReadError, Notice } from "../components/ui";
+import { Loading, ReadError, Notice, Addr } from "../components/ui";
 import { useAsync, href } from "../lib/hooks";
 import { mecNumber, pct } from "../lib/format";
 
@@ -13,8 +13,8 @@ const since = (price: string) => {
 export function Pool() {
   const a = api();
   const d = useAsync(async () => {
-    const [pool, cfg] = await Promise.all([a.pool(), a.config()]);
-    return { pool, cfg };
+    const [pool, cfg, admin] = await Promise.all([a.pool(), a.config(), a.admin().catch(() => null)]);
+    return { pool, cfg, admin };
   }, []);
 
   return (
@@ -36,7 +36,7 @@ export function Pool() {
           {d.state === "error" && <ReadError error={d.error} retry={d.reload} what="the pool" />}
           {d.state === "ok" &&
             (() => {
-              const { pool, cfg } = d.data;
+              const { pool, cfg, admin } = d.data;
               return (
                 <div class="stack" style={{ "--gap": "72px" } as never}>
                   {!pool.new_loans_open && (
@@ -89,6 +89,42 @@ export function Pool() {
                     </li>
                   </ul>
                   <p class="small muted">Returns are since launch. Only money that isn't lent out can be withdrawn.</p>
+                  {admin && (
+                    <section aria-labelledby="h-admin">
+                      <h2 id="h-admin">Who can change the rules</h2>
+                      {admin.multisig ? (
+                        <>
+                          <p class="lead" style={{ marginTop: 12 }}>
+                            A {admin.multisig.threshold}-of-{admin.multisig.voters.length} multisig. Pausing new loans, changing the settings, writing off a
+                            loss or upgrading the contract each needs {admin.multisig.threshold} of these {admin.multisig.voters.length} keys to agree.
+                          </p>
+                          <ul class="rows" aria-label="Multisig signers" style={{ marginTop: 16 }}>
+                            <li>
+                              <span class="k">Multisig</span>
+                              <span class="v">
+                                <Addr value={admin.address} />
+                              </span>
+                            </li>
+                            {admin.multisig.voters.map((v, i) => (
+                              <li>
+                                <span class="k">Signer {i + 1}</span>
+                                <span class="v">
+                                  <Addr value={v} />
+                                </span>
+                              </li>
+                            ))}
+                          </ul>
+                          <p class="small muted" style={{ marginTop: 8 }}>
+                            Read from the chain. On testnet one person holds all three keys; with real money they would sit with separate people.
+                          </p>
+                        </>
+                      ) : (
+                        <p class="lead" style={{ marginTop: 12 }}>
+                          One key: <Addr value={admin.address} />.
+                        </p>
+                      )}
+                    </section>
+                  )}
                 </div>
               );
             })()}

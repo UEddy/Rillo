@@ -1643,6 +1643,14 @@ fn demo_lifecycle_runs_with_demo_timings() {
     let mut t = T::with_config(shipped_config(DEMO_JSON));
     let me = "did:me:alice";
 
+    // 0. the admin pauses, a borrow is refused, the admin unpauses. On testnet the
+    //    admin is the 2-of-3 multisig, so each is a proposal, a vote and an execute,
+    //    and a single signer's execute is refused (tests_multisig.rs runs that path
+    //    with the real cw3-fixed-multisig); here the admin acts directly.
+    t.exec("deployer", 0, ExecuteMsg::SetPaused { paused: true }).unwrap();
+    assert_eq!(t.borrow("alice", 1_000_000).unwrap_err(), ContractError::Paused {});
+    t.exec("deployer", 0, ExecuteMsg::SetPaused { paused: false }).unwrap();
+
     // 1. lender funds both layers: 0.05 MEC each
     t.fund_pool(5_000_000, 5_000_000);
 

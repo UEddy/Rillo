@@ -1,0 +1,7 @@
+{
+  "signers": ["", "", ""],
+  "threshold": 2,
+  "max_voting_period_secs": 3600,
+  "keeper": "",
+  "agent": ""
+}

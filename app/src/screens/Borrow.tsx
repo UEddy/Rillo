@@ -1,6 +1,6 @@
 import { useState } from "preact/hooks";
 import { api } from "../contract/api";
-import type { AgentLine, Config, CreditResponse, Loan } from "../contract/types";
+import type { AgentLine, Config, CreditResponse, LineOffer, Loan } from "../contract/types";
 import { useWallet, Connect, WhoBar, Action, type Built, type WalletState } from "../wallet/flow";
 import { useAsync, href } from "../lib/hooks";
 import { mecNumber, parseMec, when, relative, duration, isMeAddress, tsToMs } from "../lib/format";
@@ -17,6 +17,7 @@ interface Account {
   loans: Loan[];
   vault: string;
   lines: AgentLine[];
+  offers: LineOffer[];
   balance: bigint;
 }
 
@@ -24,13 +25,14 @@ async function loadAccount(address: string): Promise<Account> {
   const a = api();
   // credit_by_address resolves the ME ID itself, so it joins the first round
   const [me, cfg, balance, credit] = await Promise.all([a.meId(address), a.config(), a.balance(address), a.creditByAddress(address).catch(() => undefined)]);
-  if (!me) return { me, cfg, loans: [], vault: "0", lines: [], balance };
-  const [loans, vault, lines] = await Promise.all([
+  if (!me) return { me, cfg, loans: [], vault: "0", lines: [], offers: [], balance };
+  const [loans, vault, lines, offers] = await Promise.all([
     a.loansByDid(me.did),
     a.vault(me.did).catch(() => "0"),
     a.agentLinesByDid(me.did).catch(() => []),
+    a.agentOffersByDid(me.did).catch(() => []),
   ]);
-  return { me, cfg, credit, loans, vault, lines, balance };
+  return { me, cfg, credit, loans, vault, lines, offers, balance };
 }
 
 const TABS = ["Borrow", "Repay", "More"] as const;
@@ -381,12 +383,15 @@ function VaultPanel({ w, d, onDone }: { w: WalletState; d: Account; onDone: () =
 
 function AgentsPanel({ w, d, onDone }: { w: WalletState; d: Account; onDone: () => void }) {
   const live = d.lines.filter((l) => !l.revoked);
+  const waiting = d.offers.filter((o) => tsToMs(o.accept_by) > Date.now());
+  const [cancelling, setCancelling] = useState<string | null>(null);
   const [agent, setAgent] = useState("");
   const [cap, setCap] = useState("");
   const [editing, setEditing] = useState<string | null>(null);
   const target = editing ?? agent.trim();
-  const build = (kind: "open" | "update" | "revoke") => (): Built | { invalid: string } => {
+  const build = (kind: "open" | "update" | "revoke" | "cancel") => (): Built | { invalid: string } => {
     if (kind === "revoke") return { msg: { revoke_agent_line: { agent: target } }, funds: [], memo: memo("revoke agent line") };
+    if (kind === "cancel") return { msg: { cancel_agent_line: { agent: cancelling ?? "" } }, funds: [], memo: memo("cancel agent line offer") };
     if (!isMeAddress(target)) return { invalid: "Enter the agent's ME address (me1…, 41 characters)." };
     const c = parseMec(cap);
     if (c === null || c <= 0n) return { invalid: "Enter the most the agent may owe at once, like 0.05." };
@@ -396,8 +401,42 @@ function AgentsPanel({ w, d, onDone }: { w: WalletState; d: Account; onDone: () 
   return (
     <>
       <p>
-        An AI agent borrows for you, up to a cap. It gets the money; you owe it, on your limit. Close it any time.
+        An AI agent borrows for you, up to a cap. It gets the money; you owe it, on your limit. You offer the line; it goes live when the agent
+        accepts it with its own key. Close it any time.
       </p>
+      {waiting.length > 0 && (
+        <ul class="rows" aria-label="Offers waiting for their agent">
+          {waiting.map((o) => (
+            <li>
+              <span class="k">
+                <Addr value={o.agent} />
+                <br />
+                <span class="small">waiting for the agent to accept, until {when(tsToMs(o.accept_by))}</span>
+              </span>
+              <span class="v">
+                cap {mecNumber(o.cap)} MEC
+                <small>
+                  <button class="linkbtn small" onClick={() => setCancelling(o.agent)}>
+                    Cancel offer
+                  </button>
+                </small>
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+      {cancelling && (
+        <Action
+          w={w}
+          contract={api().contract}
+          build={build("cancel")}
+          check="Check cancelling this offer"
+          confirm="Cancel in wallet"
+          onDone={() => (setCancelling(null), onDone())}
+          describe={() => <P>The offer is withdrawn: the agent can no longer accept it.</P>}
+          mockPreview={() => <P>The offer is withdrawn: the agent can no longer accept it.</P>}
+        />
+      )}
       {live.length > 0 && (
         <ul class="rows" aria-label="Your agent lines">
           {live.map((l) => (
@@ -445,17 +484,24 @@ function AgentsPanel({ w, d, onDone }: { w: WalletState; d: Account; onDone: () 
         w={w}
         contract={api().contract}
         build={build(editing ? "update" : "open")}
-        check={editing ? "Check the new cap" : "Check this line"}
-        confirm={editing ? "Change in wallet" : "Open in wallet"}
+        check={editing ? "Check the new cap" : "Check this offer"}
+        confirm={editing ? "Change in wallet" : "Offer in wallet"}
         risk="Only give a line to an agent you control. Anything it borrows, you owe."
         onDone={onDone}
-        describe={(ev) => (
-          <P>
-            The agent can borrow up to {mecNumber(wasmAttr(ev, "cap") ?? "0")} MEC at once. Each loan counts against your own limit and is due from
-            you.
-          </P>
-        )}
-        mockPreview={() => <P>The agent can borrow up to {cap || "the cap"} MEC at once, owed by you.</P>}
+        describe={(ev) =>
+          editing ? (
+            <P>
+              The agent can borrow up to {mecNumber(wasmAttr(ev, "cap") ?? "0")} MEC at once. Each loan counts against your own limit and is due
+              from you.
+            </P>
+          ) : (
+            <P>
+              Offered: once the agent accepts with its own key, it can borrow up to {mecNumber(wasmAttr(ev, "cap") ?? "0")} MEC at once, owed by
+              you. Until then nothing can be borrowed.
+            </P>
+          )
+        }
+        mockPreview={() => <P>Once the agent accepts, it can borrow up to {cap || "the cap"} MEC at once, owed by you.</P>}
       />
       {editing && (
         <div style={{ marginTop: 12 }}>

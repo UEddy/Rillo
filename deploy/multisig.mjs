@@ -1,0 +1,94 @@
+// Rillo's admin: a 2-of-3 cw3-fixed-multisig (cw-plus v1.1.2, unmodified; built by
+// scripts/build-multisig.sh). Both admin powers go to it:
+//   - Rillo's own admin (pause, config, write-offs, caps): through Rillo's two-step
+//     handover, the deployer proposes and the multisig accepts in a proposal;
+//   - the wasm admin (migrate): MsgUpdateAdmin from the deployer.
+// After that the deployer key has no power, and verifyAdmins proves it from chain.
+
+import { readFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { isMeAddress } from "./roles.mjs";
+
+/** cw3_fixed_multisig.wasm from cw-plus v1.1.2 with optimizer 0.16.1 (DEPLOY.md). */
+export const MULTISIG_SHA256 = "68015cf277f57333eede863a01f757d9a3b1278886a53b23ac2d06f27846b8d7";
+
+/** A contract address on ME Hub: bech32 "me", 32-byte hash. */
+export function isContractAddress(a) {
+  return typeof a === "string" && /^me1[02-9ac-hj-np-z]{58}$/.test(a);
+}
+
+/**
+ * Checks the admin settings and every role against each other. Throws a plain message.
+ * `roles` are the other keys of the deployment: deployer, underwriter, treasury,
+ * keeper and agent. Every signer must be its own key.
+ */
+export function checkAdminConfig(admin, roles) {
+  const { signers, threshold, max_voting_period_secs } = admin ?? {};
+  if (!Array.isArray(signers) || signers.length !== 3) throw new Error("admin config needs exactly 3 signers");
+  for (const s of signers) if (!isMeAddress(s)) throw new Error(`signer "${s}" is not an ME address (me1..., 20-byte account)`);
+  if (new Set(signers).size !== 3) throw new Error("the 3 signers must be 3 different keys");
+  if (threshold !== 2) throw new Error("threshold must be 2 (2 of 3)");
+  if (!Number.isInteger(max_voting_period_secs) || max_voting_period_secs < 60 || max_voting_period_secs > 30 * 86_400) {
+    throw new Error("max_voting_period_secs must be 60 s to 30 days");
+  }
+  for (const [name, addr] of Object.entries(roles)) {
+    if (!addr) continue;
+    if (signers.includes(addr)) throw new Error(`the ${name} (${addr}) is also a multisig signer; each signer must be a separate key`);
+  }
+}
+
+/** cw3-fixed-multisig's InstantiateMsg (contracts/cw3-fixed-multisig/src/msg.rs at v1.1.2). */
+export function multisigInstantiate(admin) {
+  return {
+    voters: admin.signers.map((addr) => ({ addr, weight: 1 })),
+    threshold: { absolute_count: { weight: admin.threshold } },
+    max_voting_period: { time: admin.max_voting_period_secs },
+  };
+}
+
+export function readMultisigWasm(path) {
+  const wasm = readFileSync(path);
+  const sha = createHash("sha256").update(wasm).digest("hex");
+  if (sha !== MULTISIG_SHA256) {
+    throw new Error(`${path} has sha256 ${sha}, not the recorded ${MULTISIG_SHA256}; rebuild with scripts/build-multisig.sh`);
+  }
+  return wasm;
+}
+
+/** A Rillo ExecuteMsg wrapped as a CosmosMsg for a multisig proposal. */
+export const rilloCall = (contract, msg) => ({
+  wasm: { execute: { contract_addr: contract, msg: Buffer.from(JSON.stringify(msg)).toString("base64"), funds: [] } },
+});
+
+/** The wasm attribute `key` from a tx's events. */
+export function attrOf(events, key) {
+  for (const e of events ?? []) {
+    if (e.type !== "wasm") continue;
+    for (const a of e.attributes) if (a.key === key) return a.value;
+  }
+  return undefined;
+}
+
+/**
+ * Reads both admins of `rillo` from chain and checks them against the multisig.
+ * Returns a list of problems; empty means the deployer has no power left.
+ */
+export async function verifyAdmins(client, rillo, multisig, admin) {
+  const problems = [];
+  const cfg = await client.queryContractSmart(rillo, { config: {} });
+  if (cfg.admin !== multisig) problems.push(`Rillo's admin is ${cfg.admin}, not the multisig ${multisig}`);
+  const info = await client.getContract(rillo);
+  if (info.admin !== multisig) problems.push(`Rillo's wasm admin (migrate) is ${info.admin ?? "none"}, not the multisig ${multisig}`);
+  const ms = await client.getContract(multisig);
+  if (ms.admin) problems.push(`the multisig itself has a wasm admin (${ms.admin}); it must have none`);
+  const th = await client.queryContractSmart(multisig, { threshold: {} });
+  const need = th.absolute_count?.weight;
+  const total = th.absolute_count?.total_weight;
+  if (need !== 2 || total !== 3) problems.push(`the multisig is ${need}-of-${total}, not 2-of-3`);
+  const vs = await client.queryContractSmart(multisig, { list_voters: { limit: 30 } });
+  const voters = vs.voters.map((v) => v.addr).sort();
+  if (admin && JSON.stringify(voters) !== JSON.stringify([...admin.signers].sort())) {
+    problems.push(`the multisig's voters (${voters.join(", ")}) are not the configured signers`);
+  }
+  return { problems, admin: cfg.admin, wasmAdmin: info.admin, need, total, voters };
+}
