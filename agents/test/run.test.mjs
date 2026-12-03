@@ -46,6 +46,14 @@ test("full simulated run: underwriter, keeper and MCP server on the mock chain",
 
   // ----- the agent uses its line through the MCP server
   const { tools } = createRilloServer({ lcd, contract, sender: chain.sender(ADDR.agent), agent: ADDR.agent, log });
+  // the line is only an offer until the agent accepts it: nothing can be borrowed yet
+  const pending = await tools.rillo_line_status({});
+  assert.match(pending.content[0].text, /Offers waiting for it to accept/);
+  assert.ok((await tools.rillo_borrow({ amount: "0.01" })).isError);
+  const acc = await tools.rillo_accept_line({});
+  assert.ok(!acc.isError, acc.content[0].text);
+  assert.match(acc.content[0].text, /^Accepted\. The line from ME ID/);
+  assert.ok((await tools.rillo_accept_line({})).isError, "a live line can't be accepted again");
   const status = await tools.rillo_line_status({});
   assert.equal(status.structuredContent.available, MEC(0.05), "available = the line's room (owner and pool have more)");
   assert.match(status.content[0].text, /Available to borrow now: 0\.05 MEC/);
@@ -194,6 +202,7 @@ test("MCP session spend cap refuses before the chain", async (t) => {
   await call(ADDR.lender, { deposit: { tranche: "senior" } }, umec(MEC(0.5)));
   await call(ADDR.lender, { deposit: { tranche: "first_loss" } }, umec(MEC(0.5)));
   await call(ADDR.borrower, { open_agent_line: { agent: ADDR.agent, cap: MEC(0.05), expires_at: null } });
+  await call(ADDR.agent, { accept_agent_line: { did: DID } });
   const { tools } = createRilloServer({ lcd, contract: chain.contract, sender: chain.sender(ADDR.agent), agent: ADDR.agent, sessionCap: parse("0.015", "umec"), log });
   assert.ok(!(await tools.rillo_borrow({ amount: "0.01" })).isError);
   const n = chain.broadcasts;

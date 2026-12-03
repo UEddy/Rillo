@@ -44,6 +44,7 @@ test("the mock chain answers with the contract's exact query shapes", async (t) 
   await call(ADDR.lender, { deposit: { tranche: "senior" } }, umec(MEC(0.5)));
   await call(ADDR.lender, { deposit: { tranche: "first_loss" } }, umec(MEC(0.5)));
   await call(ADDR.borrower, { open_agent_line: { agent: ADDR.agent, cap: MEC(0.05), expires_at: null } });
+  await call(ADDR.agent, { accept_agent_line: { did: DID } });
   await call(ADDR.borrower, { borrow: { amount: MEC(0.01) } });
   await call(ADDR.borrower, { repay: { loan_id: 1 } }, umec(MEC(0.0101)));
   sameShape(shape(chain.query({ config: {} })), shape(mockConfig));
@@ -56,13 +57,14 @@ test("the mock chain answers with the contract's exact query shapes", async (t) 
   assert.equal(typeof chain.query({ vault: { did: DID } }), "string", "Uint128 serialises as a string");
 });
 
-test("MCP over stdio: initialize, list the four tools, call one", async (t) => {
+test("MCP over stdio: initialize, list the five tools, call one", async (t) => {
   const f = await fixture();
   t.after(() => f.close());
   const { chain, lcd, log, call, umec } = f;
   await call(ADDR.lender, { deposit: { tranche: "senior" } }, umec(MEC(0.5)));
   await call(ADDR.lender, { deposit: { tranche: "first_loss" } }, umec(MEC(0.5)));
   await call(ADDR.borrower, { open_agent_line: { agent: ADDR.agent, cap: MEC(0.05), expires_at: null } });
+  await call(ADDR.agent, { accept_agent_line: { did: DID } });
 
   const stdin = new PassThrough();
   const stdout = new PassThrough();
@@ -98,7 +100,7 @@ test("MCP over stdio: initialize, list the four tools, call one", async (t) => {
 
   const list = await rpc("tools/list", {});
   const names = list.result.tools.map((x) => x.name).sort();
-  assert.deepEqual(names, ["rillo_borrow", "rillo_line_status", "rillo_loans", "rillo_repay"]);
+  assert.deepEqual(names, ["rillo_accept_line", "rillo_borrow", "rillo_line_status", "rillo_loans", "rillo_repay"]);
   const borrow = list.result.tools.find((x) => x.name === "rillo_borrow");
   assert.deepEqual(borrow.inputSchema.required, ["amount"]);
   assert.equal(list.result.tools.find((x) => x.name === "rillo_line_status").annotations.readOnlyHint, true);

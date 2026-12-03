@@ -15,13 +15,15 @@ export const MOCK = {
   agent: "me1wxnx9g8xdfq249jk60ugjrd7qjm5fmx8klnzml",
   keeper: "me12gpmekq59wtmkjgxl9xs7tr0ydtd2zcqu2k40t",
   underwriter: "me1h46k0aa5j90ttfd9rpdhfz0v50m76889hzyc8p",
+  multisig: "me1fcl5m9kx03v5wemlu963qfuze03xklakc5nku95z0kjmavypa87qsew57x",
+  signers: ["me1gp87qktvqr88x3qk82n3mac9cjnmvsn5anx3ur", "me1w9mv0qfnhg3tu4hkewvy40msxk9nuldn9q3fkd", "me15f3qj7kp54753cusstwc3w37pqvjky22806455"],
 };
 
 const T0 = Date.now();
 const ns = (ms: number) => (BigInt(Math.floor(ms)) * 1_000_000n).toString();
 
 export const mockConfig: Config = {
-  admin: MOCK.keeper,
+  admin: MOCK.multisig,
   denom: "umec",
   underwriter: MOCK.underwriter,
   treasury: MOCK.keeper,
@@ -38,6 +40,7 @@ export const mockConfig: Config = {
   min_promotion_age_secs: 60,
   promotion_cooldown_secs: 60,
   max_active_loans: 2,
+  line_offer_secs: 600,
   max_agent_lines: 3,
   commitment_denom: "umec",
   commitment_min_amount: "4000000",
@@ -229,13 +232,25 @@ export const mockBalances: Record<string, bigint> = {
 // What agents/underwriter writes for this step (its template; checked by agents/test/reason.test.mjs's validator)
 export const MOCK_REASON = "Cap lowered to 0.25 MEC from 0.5 MEC: 3 loans opened in 10 minutes.";
 
+/** The admin as read from chain: the 2-of-3 multisig and its signers. */
+export const mockAdmin = { address: MOCK.multisig, multisig: { threshold: 2, voters: MOCK.signers } };
+
 const DETAIL: Record<string, string> = {
+  ms_pause_propose: "Proposal #1 opened: 1 of 2 votes",
+  ms_pause_vote: "Proposal #1: 2 of 2 votes, passed",
+  ms_pause_execute: "Proposal #1 executed: Rillo paused",
+  refused_paused: "Refused: borrowing is paused",
+  ms_unpause_propose: "Proposal #2 opened: 1 of 2 votes",
+  refused_single_signer: "Refused: proposal must have passed",
+  ms_unpause_vote: "Proposal #2: 2 of 2 votes, passed",
+  ms_unpause_execute: "Proposal #2 executed: Rillo unpaused",
+  accept_agent_line: "Accepted by the agent: line live",
   deposit_senior: "0.05 MEC into senior",
   deposit_first_loss: "0.05 MEC into first-loss",
   borrow_on_time: "Loan #1: 0.10 MEC, owes 0.101 MEC",
   repay_on_time: "On time after 66 s: moved up to tier 1",
   borrow_late: "Loan #2: 0.05 MEC",
-  open_agent_line: "Cap 0.05 MEC",
+  open_agent_line: "Offered: cap 0.05 MEC, waiting for the agent",
   agent_borrow: "Loan #3: 0.05 MEC to the agent, owed by the borrower",
   underwriter_lower: "Cap 0.25 MEC",
   fund_vault: "0.0505 MEC into the vault",
@@ -249,10 +264,13 @@ const DETAIL: Record<string, string> = {
   revoke_agent_line: "Line closed",
 };
 const OFFSET_S: Record<string, number> = {
-  deposit_senior: 0, deposit_first_loss: 6, borrow_on_time: 12, repay_on_time: 78, borrow_late: 84, open_agent_line: 90,
-  agent_borrow: 96, underwriter_lower: 102, fund_vault: 108, auto_repay: 582, borrow_default: 588, repay_late: 690, mark_default: 1494,
-  refused_frozen: 1500, refused_second_wallet: 1500, recover: 1506, revoke_agent_line: 1512,
+  ms_pause_propose: 0, ms_pause_vote: 6, ms_pause_execute: 12, refused_paused: 18, ms_unpause_propose: 24, refused_single_signer: 30,
+  ms_unpause_vote: 36, ms_unpause_execute: 42,
+  deposit_senior: 48, deposit_first_loss: 54, borrow_on_time: 60, repay_on_time: 126, borrow_late: 132, open_agent_line: 138, accept_agent_line: 144,
+  agent_borrow: 150, underwriter_lower: 156, fund_vault: 162, auto_repay: 636, borrow_default: 642, repay_late: 744, mark_default: 1548,
+  refused_frozen: 1554, refused_second_wallet: 1554, recover: 1560, revoke_agent_line: 1566,
 };
+const SIGNER: Record<string, number> = { ms_pause_propose: 0, ms_pause_vote: 1, ms_pause_execute: 2, ms_unpause_propose: 0, refused_single_signer: 0, ms_unpause_vote: 1, ms_unpause_execute: 2 };
 
 // demo/run.mjs skips step 14 unless a second wallet really holds the borrower's
 // ME ID (only ME can arrange that on testnet), so the mock leaves it out too.
@@ -260,7 +278,7 @@ export const mockRun: RunEntry[] = STEPS.filter((s) => s.id !== "refused_second_
   step,
   memo: `rillo demo: ${step.id}`,
   hash: "MOCK" + String(i + 1).padStart(2, "0"),
-  signer: step.actor === "borrower" ? MOCK.borrower : step.actor === "agent" ? MOCK.agent : step.actor === "lender" ? MOCK.lender : step.actor === "underwriter" ? MOCK.underwriter : MOCK.keeper,
+  signer: step.actor === "signer" ? MOCK.signers[SIGNER[step.id] ?? 0] : step.actor === "borrower" ? MOCK.borrower : step.actor === "agent" ? MOCK.agent : step.actor === "lender" ? MOCK.lender : step.actor === "underwriter" ? MOCK.underwriter : MOCK.keeper,
   timeMs: RUN0 + OFFSET_S[step.id] * 1000,
   height: 5_600_000 + Math.round(OFFSET_S[step.id] / 5),
   ok: !step.refused,

@@ -2,7 +2,7 @@
 // each transaction's memo, so the app can rebuild the recorded run straight
 // from the chain. Keep these ids in sync with STEPS in demo/run.mjs.
 
-export type Actor = "lender" | "borrower" | "agent" | "keeper" | "underwriter" | "second";
+export type Actor = "lender" | "borrower" | "agent" | "keeper" | "underwriter" | "signer" | "second";
 
 export interface StepDef {
   id: string;
@@ -15,12 +15,21 @@ export interface StepDef {
 }
 
 export const STEPS: StepDef[] = [
+  { id: "ms_pause_propose", actor: "signer", title: "Admin signer 1 proposes pausing new loans", why: "Rillo's admin is a 2-of-3 multisig: an admin action starts as a proposal, and the proposer's vote is one of two." },
+  { id: "ms_pause_vote", actor: "signer", title: "Admin signer 2 votes yes", why: "Two of three signers agree, so the proposal passes." },
+  { id: "ms_pause_execute", actor: "signer", title: "The proposal runs: Rillo pauses", why: "Only the multisig can pause, and only after two signers agree." },
+  { id: "refused_paused", actor: "borrower", title: "A loan is asked for while paused", why: "Refused: pause stops new loans. Repaying and withdrawing keep working.", refused: true },
+  { id: "ms_unpause_propose", actor: "signer", title: "Admin signer 1 proposes unpausing", why: "One vote of the two needed." },
+  { id: "refused_single_signer", actor: "signer", title: "Signer 1 tries to run its own proposal alone", why: "Refused: one signer can't act alone.", refused: true },
+  { id: "ms_unpause_vote", actor: "signer", title: "Admin signer 2 votes yes", why: "Now two of three have agreed." },
+  { id: "ms_unpause_execute", actor: "signer", title: "The proposal runs: Rillo unpauses", why: "New loans are open again." },
   { id: "deposit_senior", actor: "lender", title: "Lender funds the senior layer", why: "Senior capital is protected by the first-loss layer below it." },
   { id: "deposit_first_loss", actor: "lender", title: "Lender funds the first-loss layer", why: "First-loss takes defaults first, so it earns 3 times the fee share per MEC." },
   { id: "borrow_on_time", actor: "borrower", title: "Borrower takes a first loan at tier 0", why: "Anyone with an advanced ME ID starts here. Half the limit is the smallest loan that can earn a promotion." },
   { id: "repay_on_time", actor: "borrower", title: "Repays on time and moves up a tier", why: "The loan was held long enough and used enough of the limit, so the tier went up." },
   { id: "borrow_late", actor: "borrower", title: "Borrows again (this one will be late)", why: "Shows what lateness costs." },
-  { id: "open_agent_line", actor: "borrower", title: "Gives an AI agent a capped credit line", why: "The agent can borrow, but only up to the cap, and the debt stays on the human's ME ID." },
+  { id: "open_agent_line", actor: "borrower", title: "Offers an AI agent a capped credit line", why: "The agent can borrow up to the cap, and the debt stays on the human's ME ID. The line waits for the agent to accept." },
+  { id: "accept_agent_line", actor: "agent", title: "The agent accepts the line through the Rillo MCP server", why: "A line goes live only when its agent accepts it with its own key, so nobody can claim someone else's agent." },
   { id: "agent_borrow", actor: "agent", title: "The agent borrows through the Rillo MCP server", why: "The money goes to the agent; the obligation stays with the person who vouched for it." },
   { id: "underwriter_lower", actor: "underwriter", title: "The underwriting agent lowers the cap", why: "Three loans in one term trip a hard rule. The agent can only lower a cap, and it writes its reason on chain." },
   { id: "fund_vault", actor: "borrower", title: "Borrower tops up the repayment vault", why: "Prefunding lets a keeper repay on time automatically." },
@@ -42,6 +51,7 @@ export const ACTOR_LABEL: Record<Actor, string> = {
   agent: "Agent",
   keeper: "Keeper",
   underwriter: "Underwriter",
+  signer: "Admin signer",
   second: "Second wallet",
 };
 

@@ -30,6 +30,7 @@ export class MockChain {
     this.loans = new Map();
     this.seq = 0;
     this.lines = new Map();
+    this.offers = new Map(); // `${did}|${agent}` -> offer
     this.vaults = new Map();
     this.meIds = new Map(Object.entries(meIds));
     this.balances = new Map(Object.entries(balances).map(([k, v]) => [k, B(v)]));
@@ -329,16 +330,48 @@ export class MockChain {
         rec.cap = a.cap === null || a.cap === undefined ? null : B(a.cap);
         return attrs({ action: "rillo/set_cap", did: a.did, cap: rec.cap === null ? "none" : rec.cap, effective_limit: this.limit(rec), by: sender, reason: [...String(a.reason)].slice(0, 280).join("") });
       }
+      // contract.rs 0.3: a line starts as an offer; only the named agent makes it live
       case "open_agent_line": {
         const owner = this.verified(sender);
         if (a.agent === sender || a.agent === this.contract) throw new ContractError("an agent cannot be its owner");
         if (B(a.cap) === 0n) throw new ContractError("amount must be greater than zero");
         const old = this.lines.get(a.agent);
+        if (old && old.did === owner.did && (!old.revoked || old.outstanding > 0n)) throw new ContractError("this address already has an agent line");
+        const live = [...this.lines.values()].filter((l) => l.did === owner.did && !l.revoked).length;
+        const pending = [...this.offers.values()].filter((o) => o.did === owner.did && o.agent !== a.agent && now < Number(BigInt(o.accept_by) / 1_000_000_000n)).length;
+        if (live + pending >= cfg.max_agent_lines) throw new ContractError(`too many agent lines for this ME ID (max ${cfg.max_agent_lines})`);
+        const accept_by = ns(now + Number(cfg.line_offer_secs));
+        this.offers.set(`${owner.did}|${a.agent}`, { agent: a.agent, owner: sender, did: owner.did, cap: B(a.cap), expires_at: a.expires_at ?? null, offered_at: ns(now), accept_by });
+        return attrs({ action: "rillo/offer_agent_line", did: owner.did, owner: sender, agent: a.agent, cap: a.cap, accept_by: now + Number(cfg.line_offer_secs) });
+      }
+      case "accept_agent_line": {
+        const key = `${a.did}|${sender}`;
+        const o = this.offers.get(key);
+        if (!o) throw new ContractError("agent line not found");
+        if (now >= Number(BigInt(o.accept_by) / 1_000_000_000n)) throw new ContractError("this line offer has expired; the owner can offer it again");
+        const ownerId = this.verified(o.owner);
+        if (ownerId.did !== o.did) throw new ContractError("agent line is revoked or expired");
+        const old = this.lines.get(sender);
         if (old && (!old.revoked || old.outstanding > 0n)) throw new ContractError("this address already has an agent line");
-        const active = [...this.lines.values()].filter((l) => l.did === owner.did && !l.revoked).length;
-        if (active >= cfg.max_agent_lines) throw new ContractError(`too many agent lines for this ME ID (max ${cfg.max_agent_lines})`);
-        this.lines.set(a.agent, { agent: a.agent, owner: sender, did: owner.did, cap: B(a.cap), outstanding: 0n, expires_at: a.expires_at ?? null, revoked: false, opened_at: ns(now) });
-        return attrs({ action: "rillo/open_agent_line", did: owner.did, owner: sender, agent: a.agent, cap: a.cap });
+        const live = [...this.lines.values()].filter((l) => l.did === o.did && !l.revoked).length;
+        if (live >= cfg.max_agent_lines) throw new ContractError(`too many agent lines for this ME ID (max ${cfg.max_agent_lines})`);
+        this.lines.set(sender, { agent: sender, owner: o.owner, did: o.did, cap: o.cap, outstanding: 0n, expires_at: o.expires_at, revoked: false, opened_at: ns(now) });
+        this.offers.delete(key);
+        return attrs({ action: "rillo/accept_agent_line", did: o.did, owner: o.owner, agent: sender, cap: o.cap });
+      }
+      case "reject_agent_line": {
+        const key = `${a.did}|${sender}`;
+        if (!this.offers.has(key)) throw new ContractError("agent line not found");
+        this.offers.delete(key);
+        return attrs({ action: "rillo/reject_agent_line", did: a.did, agent: sender });
+      }
+      case "cancel_agent_line": {
+        const id = this.meIds.get(sender);
+        if (!id) throw new ContractError("unauthorized");
+        const key = `${id.did}|${a.agent}`;
+        if (!this.offers.has(key)) throw new ContractError("agent line not found");
+        this.offers.delete(key);
+        return attrs({ action: "rillo/cancel_agent_line", did: id.did, agent: a.agent });
       }
       case "revoke_agent_line": {
         const line = this.lines.get(a.agent);
@@ -416,7 +449,12 @@ export class MockChain {
         return S(l);
       }
       case "agent_lines_by_did":
-        return { lines: [...this.lines.values()].filter((l) => l.did === a.did).sort((x, y) => (x.agent < y.agent ? -1 : 1)).map(S) };
+        return {
+          lines: [...this.lines.values()].filter((l) => l.did === a.did).sort((x, y) => (x.agent < y.agent ? -1 : 1)).map(S),
+          offers: [...this.offers.values()].filter((o) => o.did === a.did).sort((x, y) => (x.agent < y.agent ? -1 : 1)).map(S),
+        };
+      case "agent_line_offers":
+        return { offers: [...this.offers.values()].filter((o) => o.agent === a.agent).sort((x, y) => (x.did < y.did ? -1 : 1)).map(S) };
       case "vault":
         return (this.vaults.get(a.did) ?? 0n).toString();
       default:
@@ -451,7 +489,7 @@ export class MockChain {
   snapshot() {
     return structuredClone({
       cfg: this.cfg, pool: this.pool, senior: this.senior, junior: this.junior, records: this.records, loans: this.loans, seq: this.seq,
-      lines: this.lines, vaults: this.vaults, balances: this.balances,
+      lines: this.lines, offers: this.offers, vaults: this.vaults, balances: this.balances,
     });
   }
 

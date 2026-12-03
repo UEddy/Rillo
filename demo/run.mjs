@@ -1,6 +1,7 @@
 // Rillo lifecycle runner for the testnet demo copy of the contract.
 //
-//   node demo/run.mjs <contract> --dry-run [--lender me1.. --borrower me1.. --agent me1.. --keeper me1.. --second me1..]
+//   node demo/run.mjs <contract> --dry-run [--lender me1.. --borrower me1.. --agent me1.. --keeper me1.. --underwriter me1..
+//                                           --signer1 me1.. --signer2 me1.. --signer3 me1.. --second me1..]
 //   node demo/run.mjs <contract>
 //
 // --dry-run prints the plan and checks the contract, balances and ME IDs.
@@ -72,25 +73,39 @@ const MARGIN_S = 6; // seconds past a chain-time boundary before acting (blocks 
 // 1.4 x simulated gas, 10000 umec): about 10000 umec for these txs.
 const FEE_BUDGET = 20_000n;
 
-const ACTORS = ["lender", "borrower", "agent", "keeper", "underwriter", "second"];
+const ACTORS = ["lender", "borrower", "agent", "keeper", "underwriter", "signer1", "signer2", "signer3", "second"];
 const ROLE = {
   lender: "Lender (funds both pool layers)",
   borrower: "Borrower (needs an advanced testnet ME ID)",
   agent: "Agent (AI agent wallet; no ME ID needed)",
   keeper: "Keeper (triggers auto-repay and default; no ME ID needed)",
   underwriter: "Underwriter (the contract's underwriter key; no ME ID needed)",
+  signer1: "Admin signer 1 (one of the 3 keys of the 2-of-3 admin multisig)",
+  signer2: "Admin signer 2",
+  signer3: "Admin signer 3",
   second: "Second wallet holding the borrower's ME ID (Enter to skip)",
 };
 
 // Each step: who signs, what moves (umec, + received / - sent, fees excluded),
 // and whether it is meant to be refused by the contract.
 const STEPS = [
+  // the admin is a 2-of-3 multisig (DEPLOY.md): every admin action is a proposal, a
+  // second signer's vote, and an execute, each its own transaction
+  { id: "ms_pause_propose", by: "signer1", flow: {}, about: "Admin signer 1 proposes pausing new loans (its proposal counts as its vote)" },
+  { id: "ms_pause_vote", by: "signer2", flow: {}, about: "Admin signer 2 votes yes: 2 of 3, the proposal passes" },
+  { id: "ms_pause_execute", by: "signer3", flow: {}, about: "The passed proposal is executed: the multisig pauses Rillo" },
+  { id: "refused_paused", by: "borrower", flow: {}, refused: true, about: "Borrower asks for a loan while paused: refused" },
+  { id: "ms_unpause_propose", by: "signer1", flow: {}, about: "Admin signer 1 proposes unpausing" },
+  { id: "refused_single_signer", by: "signer1", flow: {}, refused: true, about: "Signer 1 tries to execute its own proposal alone: refused (1 of 2 votes)" },
+  { id: "ms_unpause_vote", by: "signer2", flow: {}, about: "Admin signer 2 votes yes: the proposal passes" },
+  { id: "ms_unpause_execute", by: "signer3", flow: {}, about: "Executed: the multisig unpauses Rillo" },
   { id: "deposit_senior", by: "lender", flow: { lender: -A.senior }, about: "Lender deposits 0.05 MEC into the senior layer" },
   { id: "deposit_first_loss", by: "lender", flow: { lender: -A.firstLoss }, about: "Lender deposits 0.05 MEC into the first-loss layer" },
   { id: "borrow_on_time", by: "borrower", flow: { borrower: A.onTime }, about: "Borrower borrows 0.1 MEC at tier 0 (limit 0.2 MEC)" },
   { id: "repay_on_time", by: "borrower", flow: { borrower: -(A.onTime + feeOf(A.onTime)) }, wait: "60 s promotion age and any running cooldown", about: "Borrower repays on time after holding the loan 60 s: tier 0 -> 1 (limit 0.5 MEC)" },
   { id: "borrow_late", by: "borrower", flow: { borrower: A.late }, about: "Borrower borrows 0.05 MEC (will repay late)" },
-  { id: "open_agent_line", by: "borrower", flow: {}, about: "Borrower opens a 0.05 MEC credit line for the agent" },
+  { id: "open_agent_line", by: "borrower", flow: {}, about: "Borrower offers the agent a 0.05 MEC credit line (pending until the agent accepts)" },
+  { id: "accept_agent_line", by: "agent", flow: {}, about: "Agent accepts the line through the Rillo MCP server; only the named agent can" },
   { id: "agent_borrow", by: "agent", flow: { agent: A.agent }, about: "Agent borrows 0.05 MEC through the Rillo MCP server; the debt sits on the borrower's ME ID" },
   { id: "underwriter_lower", by: "underwriter", flow: {}, about: "Underwriting agent sees 3 loans opened inside one term and lowers the cap, with its reason on chain" },
   { id: "fund_vault", by: "borrower", flow: { borrower: -VAULT }, about: "Borrower tops up the repayment vault with what the agent loan owes" },
@@ -146,6 +161,18 @@ for (let i = 0; i < args.length; i++) {
   }
 }
 if (CONTRACT && !/^me1[02-9ac-hj-np-z]{38,58}$/.test(CONTRACT)) throw new Error(`${CONTRACT} is not an me1... contract address`);
+
+/** The admin as a cw3 multisig: its voters and threshold, or null if it isn't one. */
+async function adminMultisig(client, admin) {
+  try {
+    const th = await client.queryContractSmart(admin, { threshold: {} });
+    const vs = await client.queryContractSmart(admin, { list_voters: { limit: 30 } });
+    const need = th.absolute_count?.weight ?? null;
+    return { need, voters: vs.voters.map((v) => v.addr) };
+  } catch {
+    return null;
+  }
+}
 
 const KYC = { KYC_LEVEL_NONE: 0, KYC_LEVEL_ONE: 1, KYC_LEVEL_TWO: 2, KYC_LEVEL_THREE: 3, KYC_LEVEL_FOUR: 4, KYC_LEVEL_FIVE: 5 };
 
@@ -205,7 +232,7 @@ async function checkContract(client) {
         "  The plan's amounts and waits assume deploy/instantiate.demo.json. Deploy that with: node deploy/deploy.mjs deploy/instantiate.demo.json",
     );
   }
-  if (cfg.paused) throw new Error("contract is paused; the admin must unpause it first");
+  // a fresh run starts unpaused (its first steps pause and unpause); a resumed run may be mid-pause
   const pool = await client.queryContractSmart(CONTRACT, { pool: {} });
   return { cfg, pool };
 }
@@ -220,6 +247,20 @@ async function checkActors(client, addrs, cfg, resume) {
     seen.set(addrs[a], a);
   }
 
+  if (CONTRACT && !resume && cfg.paused) problems.push("the contract is paused; the run's own first steps pause and unpause it, so it must start unpaused");
+  // the admin must be the 2-of-3 multisig, and the three signers its voters
+  if (CONTRACT) {
+    const ms = await adminMultisig(client, cfg.admin);
+    if (!ms) {
+      problems.push(`the contract's admin ${cfg.admin} is not a cw3 multisig; deploy with deploy.mjs, which hands both admins to the 2-of-3 multisig`);
+    } else {
+      notes.push(`admin: ${cfg.admin}, a ${ms.need}-of-${ms.voters.length} multisig`);
+      if (ms.need !== 2 || ms.voters.length !== 3) problems.push(`the admin multisig is ${ms.need}-of-${ms.voters.length}; the demo expects 2-of-3`);
+      for (const k of ["signer1", "signer2", "signer3"]) {
+        if (addrs[k] && !ms.voters.includes(addrs[k])) problems.push(`${k} ${addrs[k]} is not a voter of the admin multisig`);
+      }
+    }
+  }
   if (CONTRACT && addrs.underwriter && addrs.underwriter !== cfg.underwriter) {
     problems.push(`underwriter ${addrs.underwriter} is not this contract's underwriter (${cfg.underwriter}); the underwriting step needs that key`);
   }
@@ -290,7 +331,7 @@ function printPlan(skipSecond, done = {}) {
     const wait = s.wait ? `  (waits for the ${s.wait})` : "";
     line(`  ${String(i + 1).padStart(2)}. [${s.by}] ${s.about}${wait}${skip}`);
   });
-  line("  About 25 minutes end to end, almost all of it waiting on chain time.");
+  line("  About 27 minutes end to end, almost all of it waiting on chain time.");
 }
 
 function printBudget(addrs, need, balances) {
@@ -388,7 +429,7 @@ if (DRY) {
     line(`  ${a.padEnd(9)} ${addrs[a]}`);
   }
 }
-const missing = ["lender", "borrower", "agent", "keeper", "underwriter"].filter((a) => !addrs[a]);
+const missing = ["lender", "borrower", "agent", "keeper", "underwriter", "signer1", "signer2", "signer3"].filter((a) => !addrs[a]);
 if (missing.length) {
   printPlan(true);
   line(`\nmissing addresses for: ${missing.join(", ")}; nothing else checked.`);
@@ -453,10 +494,10 @@ if (st) {
 saveState(st);
 
 /** Send one contract call, print its hash and link, record it. */
-async function send(step, msg, funds = [], expectError) {
+async function send(step, msg, funds = [], expectError, target = CONTRACT) {
   const who = step.by;
   const signer = addrs[who];
-  const m = executeMsg(signer, CONTRACT, msg, funds);
+  const m = executeMsg(signer, target, msg, funds);
   let fee;
   if (expectError) {
     // Confirm the contract refuses it, then put the refusal on chain as a record.
@@ -510,7 +551,47 @@ async function keeperPass(step, loanId, kind) {
   return { hash: hit.hash, events: hit.events };
 }
 
+// ----- the admin multisig: propose, vote, execute (cw3-fixed-multisig v1.1.2)
+const MULTISIG = cfg.admin;
+const rilloCall = (msg) => ({ wasm: { execute: { contract_addr: CONTRACT, msg: Buffer.from(JSON.stringify(msg)).toString("base64"), funds: [] } } });
+async function propose(s, title, msg) {
+  const r = await send(s, { propose: { title, description: `Rillo demo: ${title}`, msgs: [rilloCall(msg)], latest: null } }, [], undefined, MULTISIG);
+  const id = wasmAttr(r.events, "proposal_id");
+  if (!id) throw new Error("the multisig returned no proposal id");
+  return { r, id };
+}
+const vote = (s, id) => send(s, { vote: { proposal_id: Number(id), vote: "yes" } }, [], undefined, MULTISIG);
+const execute = (s, id) => send(s, { execute: { proposal_id: Number(id) } }, [], undefined, MULTISIG);
+const paused = async () => (await q({ config: {} })).paused;
+
 const ACT = {
+  ms_pause_propose: async (s) => {
+    const { r, id } = await propose(s, "pause new loans", { set_paused: { paused: true } });
+    st.props = { ...(st.props ?? {}), pause: id };
+    return { r, summary: `proposal ${id}: 1 of 2 votes` };
+  },
+  ms_pause_vote: async (s) => ({ r: await vote(s, st.props.pause), summary: `proposal ${st.props.pause}: 2 of 2 votes, passed` }),
+  ms_pause_execute: async (s) => {
+    const r = await execute(s, st.props.pause);
+    if (!(await paused())) throw new Error("executed, but Rillo is not paused");
+    return { r, summary: "Rillo paused by the multisig" };
+  },
+  refused_paused: async (s) => ({ r: await send(s, { borrow: { amount: String(A.refused) } }, [], "borrowing is paused"), summary: "refused: borrowing is paused" }),
+  ms_unpause_propose: async (s) => {
+    const { r, id } = await propose(s, "unpause new loans", { set_paused: { paused: false } });
+    st.props = { ...(st.props ?? {}), unpause: id };
+    return { r, summary: `proposal ${id}: 1 of 2 votes` };
+  },
+  refused_single_signer: async (s) => ({
+    r: await send(s, { execute: { proposal_id: Number(st.props.unpause) } }, [], "Proposal must have passed", MULTISIG),
+    summary: "refused: one signer can't execute alone",
+  }),
+  ms_unpause_vote: async (s) => ({ r: await vote(s, st.props.unpause), summary: `proposal ${st.props.unpause}: 2 of 2 votes, passed` }),
+  ms_unpause_execute: async (s) => {
+    const r = await execute(s, st.props.unpause);
+    if (await paused()) throw new Error("executed, but Rillo is still paused");
+    return { r, summary: "Rillo unpaused by the multisig" };
+  },
   deposit_senior: async (s) => ({ r: await send(s, { deposit: { tranche: "senior" } }, [{ denom: cfg.denom, amount: String(A.senior) }]), summary: "deposited" }),
   deposit_first_loss: async (s) => ({ r: await send(s, { deposit: { tranche: "first_loss" } }, [{ denom: cfg.denom, amount: String(A.firstLoss) }]), summary: "deposited" }),
   borrow_on_time: async (s) => {
@@ -542,7 +623,20 @@ const ACT = {
     line(`     loan ${l.id} due at chain time ${new Date(secs(l.due_at) * 1000).toISOString()}`);
     return { r, summary: `loan ${st.loans.late}` };
   },
-  open_agent_line: async (s) => ({ r: await send(s, { open_agent_line: { agent: addrs.agent, cap: String(A.agentCap), expires_at: null } }), summary: "line open" }),
+  open_agent_line: async (s) => ({ r: await send(s, { open_agent_line: { agent: addrs.agent, cap: String(A.agentCap), expires_at: null } }), summary: "offered: pending until the agent accepts" }),
+  accept_agent_line: async (s) => {
+    // the agent's key accepts its own line, through the Rillo MCP server
+    const { server } = createRilloServer({ lcd: agentLcd, contract: CONTRACT, sender: await agentSender("agent", s.id), agent: addrs.agent, log: agentLog });
+    const mcp = await connectLocal(server, { clientName: "rillo-demo" });
+    try {
+      const res = await mcp.call("rillo_accept_line", {});
+      if (res.isError) throw new Error(`MCP rillo_accept_line: ${res.content[0].text}`);
+      res.content[0].text.split("\n").forEach((x) => line(`     MCP: ${x}`));
+      return { r: { hash: res.structuredContent.hash }, summary: "accepted by the agent: line live" };
+    } finally {
+      await mcp.close();
+    }
+  },
   agent_borrow: async (s) => {
     // the agent's side goes through the Rillo MCP server, over the MCP protocol,
     // exactly as an AI client would call it (the calls here are scripted)

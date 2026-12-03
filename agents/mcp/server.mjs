@@ -1,7 +1,9 @@
 #!/usr/bin/env node
-// Rillo MCP server: gives an AI agent its Rillo agent line as four tools.
+// Rillo MCP server: gives an AI agent its Rillo agent line as five tools.
 //
 //   rillo_line_status   cap, outstanding, available, expiry, and the owner's ME ID status
+//                       (or, before the line is live, the offers waiting for this agent)
+//   rillo_accept_line   accept an owner's offer: a line goes live only when its agent accepts
 //   rillo_borrow        borrow on the line (amount in display units, e.g. "0.05")
 //   rillo_repay         repay one of this agent's loans from the agent's own balance
 //   rillo_loans         the loans this agent has taken on the line
@@ -46,7 +48,7 @@ export function createRilloServer({ lcd, contract, sender, agent, sessionCap = n
 
   async function read() {
     const [cfg, pool, line, { t: now }] = await Promise.all([rillo.config(), rillo.pool(), rillo.agentLine(agent), lcd.now()]);
-    if (!line) return { cfg, pool, line: null, now, st: lineStatus({ line: null }) };
+    if (!line) return { cfg, pool, line: null, now, st: lineStatus({ line: null }), offers: await liveOffers(now) };
     const [credit, ownerId] = await Promise.all([rillo.credit(line.did), lcd.meId(line.owner)]);
     const st = lineStatus({ line, credit, cfg, pool, ownerId, now, sessionCap, sessionSpent: spent });
     return { cfg, pool, line, credit, ownerId, now, st };
@@ -55,9 +57,20 @@ export function createRilloServer({ lcd, contract, sender, agent, sessionCap = n
   const text = (s, data) => ({ content: [{ type: "text", text: s }], structuredContent: data });
   const fail = (s, data = {}) => ({ content: [{ type: "text", text: s }], structuredContent: { ok: false, ...data }, isError: true });
 
+  async function liveOffers(now) {
+    return (await rillo.agentLineOffers(agent)).filter((o) => secs(o.accept_by) > now);
+  }
+
   function statusWords(r) {
     const d = r.cfg.denom;
-    if (!r.line) return `This agent (${agent}) has no Rillo line on ${contract}. The owner opens one with OpenAgentLine.`;
+    if (!r.line) {
+      const offers = r.offers ?? [];
+      if (!offers.length) return `This agent (${agent}) has no Rillo line on ${contract}. An owner offers one with OpenAgentLine; the agent then accepts it with rillo_accept_line.`;
+      return [
+        `This agent (${agent}) has no live Rillo line yet. Offers waiting for it to accept (rillo_accept_line):`,
+        ...offers.map((o) => `- from ME ID ${o.did} (owner ${o.owner}): cap ${show(o.cap, d)}, ${o.expires_at ? `line expires ${iso(secs(o.expires_at))}` : "no expiry"}; accept before ${iso(secs(o.accept_by))}`),
+      ].join("\n");
+    }
     const l = r.line;
     const p = r.st.parts;
     const lines = [
@@ -114,6 +127,46 @@ export function createRilloServer({ lcd, contract, sender, agent, sessionCap = n
     async () => {
       const r = await read();
       return text(statusWords(r), statusData(r));
+    },
+  );
+
+  register(
+    "rillo_accept_line",
+    {
+      title: "Accept a Rillo line offer",
+      description:
+        "Accept a credit line an owner offered to this agent. A line goes live only when the agent itself accepts it, with this agent's own key; until then nobody can borrow on it. If several owners made offers, say which with did (the owner's ME ID, from rillo_line_status). Simulated first. Set preview to true to simulate without sending.",
+      inputSchema: z.object({
+        did: z.string().optional().describe("The offering owner's ME ID; needed only when more than one offer is waiting"),
+        preview: z.boolean().optional().describe("Simulate only; send nothing"),
+      }),
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
+    },
+    async ({ did, preview }) => {
+      const r = await read();
+      if (r.line && !r.line.revoked) return fail(`Not sent: this agent already has a live line from ME ID ${r.line.did}. It must be revoked and settled before another can be accepted.`);
+      const offers = r.offers ?? (await liveOffers(r.now));
+      const d = r.cfg.denom;
+      const pick = did ? offers.filter((o) => o.did === did) : offers;
+      if (!pick.length) return fail(did ? `Not sent: no open offer from ME ID ${did}.` : "Not sent: no offer is waiting for this agent.", { offers: offers.length });
+      if (pick.length > 1) return fail(`Not sent: ${pick.length} offers are waiting; say which with did (${pick.map((o) => o.did).join(", ")}).`, { offers: pick.map((o) => o.did) });
+      const o = pick[0];
+      const msgs = [execMsg(agent, contract, { accept_agent_line: { did: o.did } })];
+      const res = await simulateAndSend(sender, msgs, "rillo mcp: accept_agent_line", { send: !preview });
+      if (res.refused) return fail(`Not sent: the contract would refuse it (${res.refused}).`, { refused: res.refused });
+      if (preview) return text(`Preview only, nothing sent. Accepting the offer from ME ID ${o.did} would succeed: cap ${show(o.cap, d)}.`, { ok: true, preview: true, did: o.did });
+      if (res.pending) return fail(`Sent, but not yet included in a block: ${txLink(res.hash)}. Check rillo_line_status before accepting again.`, { hash: res.hash, pending: true });
+      if (res.code !== 0) return fail(`Sent, but it failed on chain (code ${res.code}): ${res.rawLog}. ${txLink(res.hash)}`, { hash: res.hash });
+      log.info(`accepted the line from ${o.did}: ${res.hash}`);
+      const after = await read();
+      return text(
+        [
+          `Accepted. The line from ME ID ${o.did} is live: cap ${show(o.cap, d)}, ${o.expires_at ? `expires ${iso(secs(o.expires_at))}` : "no expiry"}.`,
+          `Available to borrow now: ${show(after.st.available, d)}. The debt of anything borrowed sits on the owner's ME ID.`,
+          `Transaction: ${txLink(res.hash)}`,
+        ].join("\n"),
+        { ok: true, did: o.did, cap: o.cap, hash: res.hash },
+      );
     },
   );
 

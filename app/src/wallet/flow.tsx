@@ -35,7 +35,7 @@ export interface WalletState {
 
 let remembered: Signer | null = null;
 
-export function useWallet(sample: keyof typeof MOCK = "borrower"): WalletState {
+export function useWallet(sample: "borrower" | "lender" | "agent" = "borrower"): WalletState {
   const mock = api().mock;
   const [signer, setSigner] = useState<Signer | null>(remembered);
   const [connecting, setConnecting] = useState<WalletKind | null>(null);

@@ -137,6 +137,10 @@ export class Rillo {
       throw e;
     });
   }
+  /** Pending line offers made to this agent, waiting for it to accept or reject. */
+  async agentLineOffers(agent) {
+    return (await this.q({ agent_line_offers: { agent } })).offers;
+  }
   async agentLinesByDid(did) {
     return (await this.q({ agent_lines_by_did: { did } })).lines;
   }
