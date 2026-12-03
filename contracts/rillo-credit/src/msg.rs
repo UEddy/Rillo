@@ -194,9 +194,17 @@ pub enum QueryMsg {
     AgentLine { agent: String },
     #[returns(AgentLinesResponse)]
     AgentLinesByDid { did: String },
-    /// Pending offers made to an agent address, for the agent to accept or reject.
+    /// Open (not lapsed) offers made to an agent address, for the agent to accept or
+    /// reject; ordered by ME ID, at most 100, page on with `start_after` (an ME ID).
     #[returns(LineOffersResponse)]
-    AgentLineOffers { agent: String },
+    AgentLineOffers {
+        agent: String,
+        start_after: Option<String>,
+    },
+    /// One offer, by the offering ME ID and the agent; null if there is none (it may
+    /// have lapsed: compare `accept_by` with the block time).
+    #[returns(Option<LineOffer>)]
+    AgentLineOffer { did: String, agent: String },
     #[returns(LenderResponse)]
     Lender { address: String },
     #[returns(Uint128)]

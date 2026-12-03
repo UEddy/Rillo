@@ -27,7 +27,7 @@ scripts/build-multisig.sh    # cw3-fixed-multisig v1.1.2 -> artifacts/cw3_fixed_
 
 docker run --rm -v "$(pwd)":/code \
   --mount type=volume,source=registry_cache,target=/usr/local/cargo/registry \
-  cosmwasm/optimizer:0.16.1
+  cosmwasm/optimizer:0.16.1@sha256:b9c92b2900b7ebaab3499203615c1b8589592bc557355ed3432e48851ffde69e
 
 cargo +1.83.0 install cosmwasm-check --version 1.4.1 --locked
 cosmwasm-check --available-capabilities \
@@ -44,17 +44,18 @@ cosmwasm-check --available-capabilities \
   `CARGO_HTTP_CAINFO` and `HTTPS_PROXY` on the `docker run`
   (`DOCKER_EXTRA` for `build-multisig.sh`).
 
-Reference builds (`artifacts/checksums.txt`, built 2026-12-03 with `cosmwasm/optimizer:0.16.1`;
+Reference builds (`artifacts/checksums.txt`, built 2026-12-03 with `cosmwasm/optimizer:0.16.1` pinned by digest;
 both pass `cosmwasm-check 1.4.1` with the chain's capabilities):
 
 | File | sha256 | Bytes | Source |
 |---|---|---|---|
-| `rillo_credit.wasm` 0.3.0 | `5c4e6a93dd3d43bafdb10d1d79731b822f71f2c2936a6a7026f77114d3e6fdfd` | 499,507 (164,367 gzip -9) | this repo, commit `667bab2` |
+| `rillo_credit.wasm` 0.3.0 | `4b6ea16d2e347a028fe56c3676f402f3d2cb15e78bf1f74bde87327d247e6401` | 504,342 (164,747 gzip -9) | this repo, commit COMMIT_TBD |
 | `cw3_fixed_multisig.wasm` v1.1.2 | `68015cf277f57333eede863a01f757d9a3b1278886a53b23ac2d06f27846b8d7` | 277,967 | cw-plus tag `v1.1.2`, unmodified |
 
 The CI job's `rillo-credit-wasm` artifact should give the same hashes; if it doesn't, use
 the CI one and record it here. 0.2.0 (`6071dbdd...`) and 0.1 (`5e62ad2a...`) are
-superseded: don't deploy them. `migrate` refuses anything older than 0.3.0.
+superseded: don't deploy them, nor the first 0.3.0 build (`5c4e6a93...`, before the third
+audit's fixes). `migrate` refuses anything older than 0.3.0.
 
 **The multisig build.** `scripts/build-multisig.sh` clones cw-plus at tag `v1.1.2`, checks
 the tag's commit, and changes one line of its `Cargo.lock`: `bnum` 0.8.0 → 0.8.1
@@ -161,12 +162,19 @@ phrases. It then sends, in this order (each tx link is printed):
 11. **Verify** (`verifyAdmins` in `deploy/multisig.mjs`), read back from chain:
     - Rillo's `config.admin` is the multisig,
     - Rillo's wasm admin is the multisig,
+    - Rillo's on-chain code checksum is the wasm just uploaded,
+    - the multisig's on-chain code checksum is the pinned cw3-fixed-multisig v1.1.2 (a
+      contract that only answers like a multisig is refused; SECURITY.md C2),
     - the multisig has no wasm admin,
-    - it is 2 of 3,
-    - its voters are exactly the configured signers.
+    - it is `absolute_count` 2 of a total weight of 3,
+    - its voters are exactly the three configured signers, **each of weight 1** (weights
+      2/1/0 also read as "2 of 3" but let one key act alone; SECURITY.md C1).
 
-    Any mismatch prints `NOT HANDED OVER` and exits 1. `--verify` runs the same check later,
-    read-only, with no keys.
+    Any mismatch prints `NOT HANDED OVER` and exits 1. `--verify <rillo> admin.<name>.json`
+    runs the same check later, read-only, with no keys; the signers' file is required, and
+    Rillo's code must be the recorded 0.3.0 build above (`RILLO_SHA256` in
+    `deploy/multisig.mjs`). A `CODE_ID` or `MULTISIG_CODE_ID` given to skip an upload is
+    checked against the same hashes before anything is instantiated.
 
 After step 11 the deployer can't pause, change config, write off or migrate:
 `tests_multisig.rs` proves each of these against the real cw3-fixed-multisig code in

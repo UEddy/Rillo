@@ -2,7 +2,7 @@
 //
 //   node deploy.mjs <config.json> --check     read-only: chain, VM, gas price, both wasm files, config, roles
 //   node deploy.mjs <config.json>             deploy: asks for the deployer's and two signers' seed phrases (hidden)
-//   node deploy.mjs --verify <rillo> [config] read-only: both admins of a deployed Rillo are the 2-of-3 multisig
+//   node deploy.mjs --verify <rillo> <admin.json>  read-only: both admins of a deployed Rillo are the 2-of-3 multisig
 //
 //   node deploy.mjs instantiate.demo.json      demo copy (10-minute terms), label rillo-credit-v0.3-demo
 //   node deploy.mjs instantiate.testnet.json   real settings (14-day terms), label rillo-credit-v0.3-testnet
@@ -55,7 +55,7 @@ import {
   mec,
 } from "./lib.mjs";
 import { checkRoles } from "./roles.mjs";
-import { checkAdminConfig, multisigInstantiate, readMultisigWasm, handOver, verifyAdmins, isContractAddress } from "./multisig.mjs";
+import { checkAdminConfig, multisigInstantiate, readMultisigWasm, handOver, verifyAdmins, isContractAddress, MULTISIG_SHA256, RILLO_SHA256 } from "./multisig.mjs";
 
 const WASM = process.env.WASM ?? new URL("../artifacts/rillo_credit.wasm", import.meta.url).pathname;
 const MULTISIG_WASM = process.env.MULTISIG_WASM ?? new URL("../artifacts/cw3_fixed_multisig.wasm", import.meta.url).pathname;
@@ -67,15 +67,22 @@ const check = args.includes("--check");
 // ----- read-only: verify a deployed Rillo's admins
 if (args[0] === "--verify") {
   const rillo = args[1];
-  if (!isContractAddress(rillo)) {
-    console.error("usage: node deploy.mjs --verify <rillo contract> [admin.json]");
+  if (!isContractAddress(rillo) || !args[2]) {
+    console.error("usage: node deploy.mjs --verify <rillo contract> <admin.json>   (the signers' file the deploy used)");
     process.exit(2);
   }
-  const admin = args[2] ? JSON.parse(readFileSync(resolve(args[2]), "utf8")) : null;
+  // the configured signers are required: without them any three voters would pass (audit C2b)
+  const admin = JSON.parse(readFileSync(resolve(args[2]), "utf8"));
+  try {
+    checkAdminConfig(admin, {});
+  } catch (e) {
+    console.error(`refused: ${e.message}`);
+    process.exit(2);
+  }
   const client = await CosmWasmClient.connect(RPC);
   if ((await client.getChainId()) !== CHAIN_ID) throw new Error("RPC is not on " + CHAIN_ID);
   const { admin: ms } = await client.queryContractSmart(rillo, { config: {} });
-  const v = await verifyAdmins(client, rillo, ms, admin).catch((e) => ({ problems: [`the admin ${ms} is not a cw3 multisig (${e.message})`] }));
+  const v = await verifyAdmins(client, rillo, ms, admin, { rilloSha256: RILLO_SHA256 }).catch((e) => ({ problems: [`the admin ${ms} is not a cw3 multisig (${e.message})`] }));
   report(v, rillo, ms);
   process.exit(v.problems.length ? 1 : 0);
 }
@@ -156,10 +163,10 @@ async function preflight() {
   console.log(`fee       ${msg.fee_bps} bps per loan; promotion needs a loan held ${msg.min_promotion_age_secs}s, at most one per ${msg.promotion_cooldown_secs}s`);
   // Node reports e.g. 0.020000000000000000umec; GAS_PRICE overrides it.
   const price = GasPrice.fromString(process.env.GAS_PRICE ?? minimum_gas_price);
-  return { wasm, msWasm, price, msg, admin };
+  return { wasm, hash, msWasm, price, msg, admin };
 }
 
-const { wasm, msWasm, price, msg, admin } = await preflight().catch((e) => {
+const { wasm, hash, msWasm, price, msg, admin } = await preflight().catch((e) => {
   console.error(`refused: ${e.message}`);
   process.exit(1);
 });
@@ -214,6 +221,9 @@ if (!msCode) {
   msCode = up.codeId;
   console.log(`stored    multisig code_id ${msCode}  ${txLink(up.transactionHash)}`);
 }
+// a given MULTISIG_CODE_ID must be the pinned build too (audit C2)
+const msOnChain = String((await client.getCodeDetails(msCode)).checksum).toLowerCase();
+if (msOnChain !== MULTISIG_SHA256) throw new Error(`multisig code ${msCode} has sha256 ${msOnChain}, not cw3-fixed-multisig v1.1.2 (${MULTISIG_SHA256})`);
 const msMsg = multisigInstantiate(admin);
 const msFee = await estimateFee(client, address, [instantiateMsg(address, msCode, msMsg, MS_LABEL, undefined)], price);
 // no wasm admin: nobody can swap the multisig's code
@@ -230,6 +240,8 @@ if (!codeId) {
   console.log(`stored    code_id ${codeId}  gas ${up.gasUsed}`);
   console.log(`          ${txLink(up.transactionHash)}`);
 }
+const rilloOnChain = String((await client.getCodeDetails(codeId)).checksum).toLowerCase();
+if (rilloOnChain !== hash) throw new Error(`Rillo code ${codeId} has sha256 ${rilloOnChain}, not the local wasm's ${hash}`);
 // Simulate + 1.4x, with the chain's 10000umec fee floor (see lib.mjs).
 const instFee = await estimateFee(client, address, [instantiateMsg(address, codeId, msg, LABEL, address)], price);
 const inst = await client.instantiate(address, codeId, msg, LABEL, instFee, { admin: address });
@@ -257,7 +269,7 @@ await handOver({
 });
 
 // 6. prove the deployer has no power left
-const v = await verifyAdmins(client, RILLO, MULTISIG, admin);
+const v = await verifyAdmins(client, RILLO, MULTISIG, admin, { rilloSha256: hash });
 report(v, RILLO, MULTISIG);
 if (v.problems.length) process.exit(1);
 const cfg = await client.queryContractSmart(RILLO, { config: {} });

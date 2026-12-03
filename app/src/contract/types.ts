@@ -225,6 +225,13 @@ export type QueryMsg =
   | {
       agent_line_offers: {
         agent: string;
+        start_after?: string | null;
+      };
+    }
+  | {
+      agent_line_offer: {
+        agent: string;
+        did: string;
       };
     }
   | {
@@ -252,6 +259,11 @@ export type QueryMsg =
 export type Addr = string;
 /**
  * This interface was referenced by `RilloContract`'s JSON-Schema
+ * via the `definition` "Nullable_LineOffer".
+ */
+export type Nullable_LineOffer = LineOffer | null;
+/**
+ * This interface was referenced by `RilloContract`'s JSON-Schema
  * via the `definition` "LoanStatus".
  */
 export type LoanStatus = ("active" | "repaid" | "defaulted") | "recovered";
@@ -261,6 +273,7 @@ export interface RilloContract {
   instantiate?: InstantiateMsg;
   query?: QueryMsg;
   response_to_agent_line?: AgentLine;
+  response_to_agent_line_offer?: Nullable_LineOffer;
   response_to_agent_line_offers?: LineOffersResponse;
   response_to_agent_lines_by_did?: AgentLinesResponse;
   response_to_config?: Config;
@@ -349,13 +362,6 @@ export interface AgentLine {
   revoked: boolean;
 }
 /**
- * This interface was referenced by `RilloContract`'s JSON-Schema
- * via the `definition` "LineOffersResponse".
- */
-export interface LineOffersResponse {
-  offers: LineOffer[];
-}
-/**
  * A line an owner has offered to an agent, waiting for the agent to accept it. Only the named agent can accept, so an offer binds nobody: offers from several owners to the same address can sit side by side, and the agent chooses.
  *
  * This interface was referenced by `RilloContract`'s JSON-Schema
@@ -375,6 +381,13 @@ export interface LineOffer {
   expires_at?: Timestamp | null;
   offered_at: Timestamp;
   owner: Addr;
+}
+/**
+ * This interface was referenced by `RilloContract`'s JSON-Schema
+ * via the `definition` "LineOffersResponse".
+ */
+export interface LineOffersResponse {
+  offers: LineOffer[];
 }
 /**
  * This interface was referenced by `RilloContract`'s JSON-Schema

@@ -453,8 +453,13 @@ export class MockChain {
           lines: [...this.lines.values()].filter((l) => l.did === a.did).sort((x, y) => (x.agent < y.agent ? -1 : 1)).map(S),
           offers: [...this.offers.values()].filter((o) => o.did === a.did).sort((x, y) => (x.agent < y.agent ? -1 : 1)).map(S),
         };
+      // contract.rs: open offers only (lapsed ones skipped), ordered by ME ID
       case "agent_line_offers":
-        return { offers: [...this.offers.values()].filter((o) => o.agent === a.agent).sort((x, y) => (x.did < y.did ? -1 : 1)).map(S) };
+        return { offers: [...this.offers.values()].filter((o) => o.agent === a.agent && this.time < Number(BigInt(o.accept_by) / 1_000_000_000n)).sort((x, y) => (x.did < y.did ? -1 : 1)).map(S) };
+      case "agent_line_offer": {
+        const o = this.offers.get(`${a.did}|${a.agent}`);
+        return o ? S(o) : null;
+      }
       case "vault":
         return (this.vaults.get(a.did) ?? 0n).toString();
       default:

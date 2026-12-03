@@ -50,10 +50,10 @@ test("full simulated run: underwriter, keeper and MCP server on the mock chain",
   const pending = await tools.rillo_line_status({});
   assert.match(pending.content[0].text, /Offers waiting for it to accept/);
   assert.ok((await tools.rillo_borrow({ amount: "0.01" })).isError);
-  const acc = await tools.rillo_accept_line({});
+  const acc = await tools.rillo_accept_line({ did: DID });
   assert.ok(!acc.isError, acc.content[0].text);
   assert.match(acc.content[0].text, /^Accepted\. The line from ME ID/);
-  assert.ok((await tools.rillo_accept_line({})).isError, "a live line can't be accepted again");
+  assert.ok((await tools.rillo_accept_line({ did: DID })).isError, "a live line can't be accepted again");
   const status = await tools.rillo_line_status({});
   assert.equal(status.structuredContent.available, MEC(0.05), "available = the line's room (owner and pool have more)");
   assert.match(status.content[0].text, /Available to borrow now: 0\.05 MEC/);
