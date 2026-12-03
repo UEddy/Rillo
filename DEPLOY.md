@@ -20,7 +20,10 @@ gas that is at most 0.006 MEC per upload.
 ## 1. Build and check
 
 ```sh
-cargo test --locked          # 112 tests (SECURITY.md), incl. 2 property tests x 512 sequences
+# machine: any Linux box with Docker and Rust 1.81 + 1.83 (CI does the same)
+cargo test --locked          # 132 tests (SECURITY.md), incl. 2 property tests x 512 sequences
+
+scripts/build-multisig.sh    # cw3-fixed-multisig v1.1.2 -> artifacts/cw3_fixed_multisig.wasm
 
 docker run --rm -v "$(pwd)":/code \
   --mount type=volume,source=registry_cache,target=/usr/local/cargo/registry \
@@ -29,7 +32,7 @@ docker run --rm -v "$(pwd)":/code \
 cargo +1.83.0 install cosmwasm-check --version 1.4.1 --locked
 cosmwasm-check --available-capabilities \
   iterator,staking,stargate,cosmwasm_1_1,cosmwasm_1_2,cosmwasm_1_3,cosmwasm_1_4 \
-  artifacts/rillo_credit.wasm
+  artifacts/rillo_credit.wasm artifacts/cw3_fixed_multisig.wasm
 ```
 
 - Keep optimizer 0.16.1 (Rust 1.81). Newer Rust emits Wasm features that
@@ -38,84 +41,152 @@ cosmwasm-check --available-capabilities \
   1.81: its locked `bnum 0.8.0` needs Rust 1.83.
 - If the optimizer cannot reach crates.io from behind a TLS-intercepting
   proxy, add `--network host`, mount the proxy CA and set
-  `CARGO_HTTP_CAINFO` and `HTTPS_PROXY` on the `docker run`.
+  `CARGO_HTTP_CAINFO` and `HTTPS_PROXY` on the `docker run`
+  (`DOCKER_EXTRA` for `build-multisig.sh`).
 
-Reference build, contract 0.2.0 (`artifacts/checksums.txt`, built 2026-12-01 with
-`cosmwasm/optimizer:0.16.1` from commit `fd2f4db`):
-`6071dbdde432ae48ed17f8d475a39ea0c8f64cfa1952d9b016fcfab5887cea6b  rillo_credit.wasm`
-(466,035 bytes; 156,589 bytes after a level-9 gzip). It has every fix in SECURITY.md and
-passes `cosmwasm-check 1.4.1` with the chain's capabilities. The CI job's
-`rillo-credit-wasm` artifact should give the same hash; if it doesn't, use the CI one and
-record it here. The 0.1 build (`5e62ad2a...`, 434,921 bytes) is superseded: don't deploy it.
+Reference builds (`artifacts/checksums.txt`, built 2026-12-03 with `cosmwasm/optimizer:0.16.1`;
+both pass `cosmwasm-check 1.4.1` with the chain's capabilities):
+
+| File | sha256 | Bytes | Source |
+|---|---|---|---|
+| `rillo_credit.wasm` 0.3.0 | `5c4e6a93dd3d43bafdb10d1d79731b822f71f2c2936a6a7026f77114d3e6fdfd` | 499,507 (164,367 gzip -9) | this repo, commit `667bab2` |
+| `cw3_fixed_multisig.wasm` v1.1.2 | `68015cf277f57333eede863a01f757d9a3b1278886a53b23ac2d06f27846b8d7` | 277,967 | cw-plus tag `v1.1.2`, unmodified |
+
+The CI job's `rillo-credit-wasm` artifact should give the same hashes; if it doesn't, use
+the CI one and record it here. 0.2.0 (`6071dbdd...`) and 0.1 (`5e62ad2a...`) are
+superseded: don't deploy them. `migrate` refuses anything older than 0.3.0.
+
+**The multisig build.** `scripts/build-multisig.sh` clones cw-plus at tag `v1.1.2`, checks
+the tag's commit, and changes one line of its `Cargo.lock`: `bnum` 0.8.0 → 0.8.1
+(`cargo +1.81.0 update -p bnum --precise 0.8.1`). bnum 0.8.0 does not compile on the
+optimizer's Rust 1.81; 0.8.1 is the same crate's patch release. The script asserts that the
+lockfile diff is that version and its checksum only, and touches no source. v1.1.2 uses
+cosmwasm-std 1.4 (the chain supports up to `cosmwasm_1_4`); v2.0.0 needs std 2.x and won't
+run here. `deploy/multisig.mjs` refuses a multisig wasm whose sha256 is not the one above.
 
 Config rules the contract enforces at instantiate and on every config change
 (`validate_config`, SECURITY.md):
-- `loan_term_secs` 1 to 10 years; `grace_secs` and `autorepay_window_secs` at most 10 years;
+- `loan_term_secs` 1 to 10 years; `grace_secs`, `autorepay_window_secs` and
+  `line_offer_secs` at most 10 years (`line_offer_secs` at least 1);
 - `autorepay_window_secs <= loan_term_secs - min_promotion_age_secs`;
 - `underwriter` different from `admin`; none of admin, underwriter, treasury is the contract.
 
-## 2. Keys: four, all separate
+## 2. Keys: seven, all separate
 
-Rillo runs with four keys. Each is its own seed phrase, holds testnet MEC only, and
+Rillo runs with seven keys. Each is its own seed phrase, holds testnet MEC only, and
 is never an ME Pass phrase or a wallet used for anything else.
 
 | Key | Role | In the config | Needs an ME ID | Funds |
 |---|---|---|---|---|
-| Deployer | uploads, instantiates, and is the contract's `admin` (pause, migrate, SetCap override) | `admin`, left empty = the deployer | no | upload + instantiate fees |
+| Deployer | uploads and instantiates both contracts, then hands both admins to the multisig. **No power after the deploy.** | none (`admin` must be left empty) | no | uploads, instantiates, handover; tops up the signers |
+| Signer A | multisig voter; proposes and executes | `admin.<name>.json` `signers` | no | ~0.01 MEC |
+| Signer B | multisig voter; votes | `admin.<name>.json` `signers` | no | ~0.01 MEC |
+| Signer C | multisig voter (spare: any 2 of 3 can act) | `admin.<name>.json` `signers` | no | ~0.01 MEC |
 | Underwriter agent | sends `set_cap` (agents/underwriter) | `underwriter`, **required** | no | fees |
-| Keeper agent | sends `auto_repay` and `mark_default` (agents/keeper) | none: anyone may send these | no | fees |
-| Test agent | the AI agent's line, used through the MCP server (agents/mcp) | none: the owner opens its line on chain | no | fees + its repayments |
+| Keeper agent | sends `auto_repay` and `mark_default` (agents/keeper) | `admin.<name>.json` `keeper` (role check only) | no | fees |
+| Test agent | the AI agent; accepts its own line, then borrows through the MCP server (agents/mcp) | `admin.<name>.json` `agent` (role check only) | no | fees + its repayments |
+
+The multisig (cw3-fixed-multisig, 2 of 3, weight 1 each) holds both admin powers:
+Rillo's `admin` (pause, config changes, write-offs, cap overrides) and the wasm admin
+(`migrate`). The longest a proposal stays open is `max_voting_period_secs` in
+`deploy/admin.<name>.json`: 1 hour for the demo, 3 days for the real settings.
 
 Checklist, before `deploy.mjs` runs for real:
-- [ ] Four seed phrases made, one per row above, each written down offline.
-- [ ] Each address funded from the faucet (2 MEC per address per day).
+- [ ] Seven seed phrases made, one per row above, each written down offline.
+- [ ] The deployer funded from the faucet (2 MEC per address per day). The signers need
+  only fees: `deploy.mjs` offers to send each signer holding under 0.01 MEC the
+  difference from the deployer (a plain `MsgSend`), so they need no faucet claim.
+  The agents are funded from the faucet or by a `MsgSend` from the deployer.
+- [ ] `deploy/admin.<name>.json` has the three signer addresses, and the keeper's and
+  test agent's addresses (used only to check that no key holds two roles).
 - [ ] The underwriter agent's address is in the config's `"underwriter"`.
   `deploy.mjs` refuses an empty underwriter, a malformed one, and one equal to the
-  admin (`deploy/roles.mjs`, tested in `deploy/roles.test.mjs`). It checks this in
-  `--check` too, before any key is asked for.
+  admin (`deploy/roles.mjs`, tested in `deploy/roles.test.mjs`). It refuses any signer
+  that is another signer, the deployer, the underwriter, the keeper, the agent or the
+  treasury (`deploy/multisig.mjs`, tested in `deploy/multisig.test.mjs`). It checks this in
+  `--check` too, before any key is asked for, and again once the deployer key is known.
 - [ ] `node deploy.mjs <config> --check` passes.
-- [ ] After instantiate: `node agents/underwriter/run.mjs --check --contract <addr>`
-  and the same for the keeper. The underwriter's dry run then confirms its key
-  equals the contract's `underwriter` and is not the admin.
+- [ ] After the deploy: `node deploy.mjs --verify <rillo> admin.<name>.json` prints
+  `verified`, and `node agents/underwriter/run.mjs --check --contract <addr>` and the
+  same for the keeper pass.
 
-### The deployer key
+**On testnet one person (Eddy) holds all three signer keys.** That proves the mechanism
+(no single key can act, and the deployer has nothing left), not separation of people.
+On mainnet the three signers would be separate people or separate devices.
 
-Use a plain Cosmos `secp256k1` key (HD path `m/44'/118'/0'/0/0`). The chain
+### Key type
+
+Use plain Cosmos `secp256k1` keys (HD path `m/44'/118'/0'/0/0`). The chain
 accepts both `/cosmos.crypto.secp256k1.PubKey` and ethermint `ethsecp256k1`
-accounts. The script signs with the former, so a MetaMask-style
-(coin type 60) mnemonic gives a different address. Fund that `me1...`
-address with testnet MEC before deploying.
+accounts. The scripts sign with the former, so a MetaMask-style
+(coin type 60) mnemonic gives a different address.
 
 No key here needs an ME ID. Borrowers do (see step 4).
 
-## 3. Upload and instantiate
+## 3. Deploy and hand over
 
 ```sh
+# machine: Eddy's computer (the only place the seed phrases are typed)
 cd deploy
 npm ci
-node deploy.mjs instantiate.demo.json --check     # read-only preflight
+npm test                                          # role and multisig checks
+node deploy.mjs instantiate.demo.json --check     # read-only preflight, no keys
 node deploy.mjs instantiate.demo.json             # demo copy, label rillo-credit-v0.3-demo
-node deploy.mjs instantiate.testnet.json          # real settings, label rillo-credit-v0.3-testnet
+node deploy.mjs --verify <rillo address> admin.demo.json
 ```
 
-The config file is required, and each config gets its own contract label:
-`rillo-credit-v0.3-<name>`. The seed phrase is read at a hidden prompt.
+`instantiate.testnet.json` (label `rillo-credit-v0.3-testnet`) with `admin.testnet.json`
+works the same way. Each config's admin file sits beside it: `instantiate.<name>.json`
+uses `admin.<name>.json`.
 
-The script:
-- checks the chain ID and VM version,
-- uses the node's minimum gas price,
-- simulates gas for each tx,
-- sets the deployer as the wasm admin, so `migrate` works later,
-- queries `config` on the new contract.
+`deploy.mjs` asks, at hidden prompts, for the deployer's phrase and then two signers'
+phrases. It then sends, in this order (each tx link is printed):
+
+1. **Fund the signers** (only if one holds under 0.01 MEC, and only after a yes):
+   `MsgSend` deployer → signer.
+2. **Upload the multisig** (`MsgStoreCode`; `MULTISIG_CODE_ID=<id>` skips it).
+3. **Instantiate the multisig** with the three signers, threshold
+   `{"absolute_count":{"weight":2}}`, `max_voting_period: {"time": <secs>}` and **no wasm
+   admin**, so nobody can change the multisig's code. Label `rillo-admin-2of3-v0.3-<name>`.
+4. **Upload Rillo** (`CODE_ID=<id>` skips it).
+5. **Instantiate Rillo** with the deployer as `admin` and as wasm admin, for now.
+6. **`propose_admin { admin: <multisig> }`** from the deployer (Rillo's two-step handover).
+7. **Multisig `propose`**, from signer A: a proposal whose one message is Rillo's
+   `accept_admin {}`. The proposer's yes vote counts, so it stands at 1 of 2.
+8. **Multisig `vote` yes** from signer B: 2 of 2, the proposal passes.
+9. **Multisig `execute`** from signer A: the multisig calls `accept_admin`, and Rillo's
+   admin is now the multisig.
+10. **`MsgUpdateAdmin`** from the deployer: the wasm admin (`migrate`) moves to the
+    multisig.
+11. **Verify** (`verifyAdmins` in `deploy/multisig.mjs`), read back from chain:
+    - Rillo's `config.admin` is the multisig,
+    - Rillo's wasm admin is the multisig,
+    - the multisig has no wasm admin,
+    - it is 2 of 3,
+    - its voters are exactly the configured signers.
+
+    Any mismatch prints `NOT HANDED OVER` and exits 1. `--verify` runs the same check later,
+    read-only, with no keys.
+
+After step 11 the deployer can't pause, change config, write off or migrate:
+`tests_multisig.rs` proves each of these against the real cw3-fixed-multisig code in
+cw-multi-test.
 
 Every tx pays at least 10,000 umec. me-hub rejects lower fees in CheckTx
 (`app/ante/fee_deduct.go:27`), and CosmJS's own "auto" fee for a small wasm tx
-comes out below that. `CODE_ID=<id>` skips the upload. The demo copy and its
-lifecycle runner are described in DEMO.md.
+comes out below that. The demo copy and its lifecycle runner, in which every admin action
+is a multisig propose, vote and execute, are described in DEMO.md.
 
-`deploy/instantiate.testnet.json` holds the real settings. Empty `admin` and
-`treasury` become the deployer; `underwriter` must be filled in (§2). Two values
-are different from the unit tests:
+**Admin actions after the handover** (pause, config, write-off) are a multisig proposal:
+signer A sends `{"propose":{"title":..,"description":..,"msgs":[<wasm execute on Rillo>],"latest":null}}`
+to the multisig, signer B sends `{"vote":{"proposal_id":N,"vote":"yes"}}`, and either sends
+`{"execute":{"proposal_id":N}}`. `demo/run.mjs` does exactly this; `rilloCall` in
+`deploy/multisig.mjs` builds the wasm execute. A `migrate` is the same with a
+`{"wasm":{"migrate":{"contract_addr":..,"new_code_id":..,"msg":..}}}` message.
+
+`deploy/instantiate.testnet.json` holds the real settings. `admin` must be empty (the
+deployer, until the handover) and empty `treasury` becomes the deployer; `underwriter`
+must be filled in (§2). Two values are different from the unit tests:
 
 - **`denom` is `umec`.** The testnet has no USDT. Its bank supply holds only
   `umec` and one IBC token (`transfer/channel-1/urax`). Switch to the USDT
@@ -150,3 +221,9 @@ Loans are blocked until first-loss capital is in the pool
 2. `{"deposit":{"tranche":"senior"}}` from lenders.
 3. `{"borrow":{"amount":"500000000"}}` from a KYC level 2+ address. This is
    tier 0 (5 MEC).
+4. Agent lines: the owner (a KYC level 2+ address) sends
+   `{"open_agent_line":{"agent":"me1...","cap":"...","expires_at":...}}`. That is only an
+   offer: the line is Pending until the agent address itself sends
+   `{"accept_agent_line":{"did":"<owner's ME ID>"}}` within `line_offer_secs`, through the
+   MCP tool `rillo_accept_line`. The agent can `reject_agent_line` and the owner can
+   `cancel_agent_line` while it is pending. Only an accepted line can borrow.

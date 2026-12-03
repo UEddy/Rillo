@@ -95,8 +95,22 @@ Target: first prize. Every judging criterion should land at 9+ out of 10.
   (`deploy/instantiate.testnet.json`). The demo copy is described as a shortened copy,
   never as the product's terms.
 
-- **Four separate keys** (deployer/admin, underwriter, keeper, test agent). `deploy.mjs` refuses an
-  empty, malformed or admin-equal underwriter (`deploy/roles.mjs`); DEPLOY.md §2 has the checklist.
+- **Seven separate keys** (deployer, three multisig signers, underwriter, keeper, test agent).
+  `deploy.mjs` refuses an empty, malformed or admin-equal underwriter (`deploy/roles.mjs`) and any
+  signer that is another signer or another role (`deploy/multisig.mjs`); DEPLOY.md §2 has the
+  checklist.
+- **Admin is a 2-of-3 multisig, on testnet too** (contract 0.3.0). CosmWasm's own
+  cw3-fixed-multisig from cw-plus tag v1.1.2 (std 1.4; v2.0.0 needs std 2.x), built unmodified by
+  `scripts/build-multisig.sh` (one lockfile patch: bnum 0.8.0 → 0.8.1), checked in CI, no wasm
+  admin. Both powers move to it: Rillo's admin (deployer proposes, the multisig accepts in a
+  proposal) and the wasm admin (MsgUpdateAdmin). `deploy.mjs` ends by reading both back and fails
+  unless both are the multisig; `deploy.mjs --verify <rillo>` re-checks with no keys. In the demo
+  every admin action is propose, vote, execute, plus one refused single-signer execute. On
+  testnet Eddy holds all three signer keys (stated in SECURITY.md); mainnet would split them.
+- **Agent lines need the agent's acceptance** (contract 0.3.0, closes SECURITY.md F-14).
+  `OpenAgentLine` is an offer; only the agent address can `AcceptAgentLine` within
+  `line_offer_secs` (7 days real, 600 s demo). The agent can reject, the owner can cancel. The MCP
+  tool `rillo_accept_line` accepts with the agent key.
 - **The landing page states the underwriter's rule in plain words with no amounts.** The on-chain
   reason, with the demo's MEC amounts, appears on the run page only.
 - **Claude Code is the documented MCP setup.** Claude Desktop is noted as testnet-only (its config
@@ -141,7 +155,7 @@ More rules:
   `cooldown_blocks_a_second_promotion_inside_its_window`,
   `commitment_bonus_starts_the_cooldown`.
 
-## Security (SECURITY.md, contract 0.2.0)
+## Security (SECURITY.md, contract 0.3.0)
 
 Two independent hostile audits plus an attack list; every finding has a test that failed
 first. Rules the code now enforces (don't undo them):
@@ -159,8 +173,8 @@ first. Rules the code now enforces (don't undo them):
 - Config: durations at most 10 years; `autorepay_window_secs <= loan_term_secs -
   min_promotion_age_secs`; admin, underwriter and treasury distinct from each other's
   roles and from the contract. Unknown KYC numbers fail closed.
-- `migrate` refuses foreign state, downgrades and anything older than 0.2.0.
-- Tests: `cargo test` runs about 110 tests, including random action sequences
+- `migrate` refuses foreign state, downgrades and anything older than 0.3.0.
+- Tests: `cargo test` runs about 130 tests, including random action sequences
   (`PROPTEST_CASES` for more); the harness checks every invariant after every message.
 
 ## Open questions (answer from sources before building on them)
@@ -493,9 +507,11 @@ separate admin key that can pause (pause blocks new loans only) and migrate.
 
 ## Layout
 
-- `deploy/`: `deploy.mjs <config.json>` (upload + instantiate), `lib.mjs` (shared chain
-  settings, hidden key prompt, fee floor), `instantiate.demo.json` and
-  `instantiate.testnet.json`.
+- `deploy/`: `deploy.mjs <config.json>` (multisig + Rillo upload and instantiate, admin
+  handover, verify; `--verify <rillo>` read-only), `multisig.mjs` (admin checks, handover,
+  verifyAdmins), `lib.mjs` (shared chain settings, hidden key prompt, fee floor),
+  `instantiate.{demo,testnet}.json` and `admin.{demo,testnet}.json` (signers, threshold 2, voting
+  period). `scripts/build-multisig.sh` builds the multisig wasm.
 - `demo/run.mjs`: the testnet lifecycle runner; run records go to `demo/runs/`.
 - `app/`: the public web app (Vite, Preact, TypeScript; BRAND.md for the brand, Eddy's four design
   principles and the four motifs, DESIGN.md for the research, README.md for checks). Every
@@ -514,15 +530,17 @@ separate admin key that can pause (pause blocks new loans only) and migrate.
 - `agents/`: the underwriting agent (hard rules decide; a model only words the reason, and a
   validator rejects any number not in its input), the keeper (not AI: AutoRepay and
   MarkDefault, journalled, simulated first) and the MCP server (stdio; `rillo_line_status`,
-  `rillo_borrow`, `rillo_repay`, `rillo_loans`; agent key only; refuses over-limit before the
+  `rillo_accept_line`, `rillo_borrow`, `rillo_repay`, `rillo_loans`; agent key only; refuses over-limit before the
   chain). One key per agent, testnet only; secrets from a hidden prompt or a role variable,
   redacted from every log. `npm test` runs a full simulated run against a mock LCD built on the
   app's typed mock; `--check` reads the live testnet LCD. RESEARCH.md: free model tiers,
   GitHub Actions, MCP SDK v2 (`@modelcontextprotocol/server` 2.4.0). `demo/run.mjs` runs the
-  agents for steps 7, 8, 10 and 13. `.github/workflows/agents.yml` is off until the repo
+  agents for steps 15, 16, 17, 19 and 22. `.github/workflows/agents.yml` is off until the repo
   variable `RILLO_AGENTS_ENABLED` is true.
 - `contracts/rillo-credit`: the contract. `meid.rs` (ME queries), `pool.rs`
   (senior/first-loss accounting), `score.rs` (score and limits), `contract.rs`. Tests:
   `tests.rs` (harness: mock ME Hub, simulated bank, invariants), `tests_attacks.rs`,
-  `tests_audit.rs`, `tests_audit2.rs`, `tests_lifecycle.rs`, `tests_props.rs` (proptest).
+  `tests_audit.rs`, `tests_audit2.rs`, `tests_lifecycle.rs`, `tests_props.rs` (proptest),
+  `tests_accept.rs` (agent acceptance), `tests_multisig.rs` (cw-multi-test 0.20.1 with the real
+  cw3-fixed-multisig).
   SECURITY.md has every finding, its test and its fix.

@@ -70,6 +70,33 @@ export function attrOf(events, key) {
 }
 
 /**
+ * Moves both of Rillo's admin powers from the deployer to the multisig, in order:
+ *   1. deployer: Rillo propose_admin { admin: multisig };
+ *   2. signer a: multisig propose [Rillo accept_admin] (its own yes vote counts);
+ *   3. signer b: multisig vote yes on that proposal (2 of 2 needed: passed);
+ *   4. signer a: multisig execute: Rillo's admin is now the multisig;
+ *   5. deployer: MsgUpdateAdmin, the wasm admin (migrate) to the multisig.
+ * `exec(who, contract, msg, memo)` sends a wasm execute as "deployer", "a" or "b" and
+ * returns the tx result; `updateAdmin(memo)` sends step 5. Throws if a step fails or the
+ * proposal id is missing, so a half-done handover never reports success.
+ */
+export async function handOver({ rillo, multisig, exec, updateAdmin }) {
+  await exec("deployer", rillo, { propose_admin: { admin: multisig } }, "rillo deploy: propose multisig as admin");
+  const prop = await exec(
+    "a",
+    multisig,
+    { propose: { title: "Accept Rillo admin", description: `accept_admin on ${rillo}`, msgs: [rilloCall(rillo, { accept_admin: {} })], latest: null } },
+    "rillo deploy: multisig proposes accepting admin",
+  );
+  const id = Number(attrOf(prop.events, "proposal_id"));
+  if (!Number.isSafeInteger(id) || id < 1) throw new Error("the multisig's propose returned no proposal_id");
+  await exec("b", multisig, { vote: { proposal_id: id, vote: "yes" } }, "rillo deploy: second signer votes yes");
+  await exec("a", multisig, { execute: { proposal_id: id } }, "rillo deploy: multisig executes accept_admin");
+  await updateAdmin("rillo deploy: wasm admin to multisig");
+  return id;
+}
+
+/**
  * Reads both admins of `rillo` from chain and checks them against the multisig.
  * Returns a list of problems; empty means the deployer has no power left.
  */
