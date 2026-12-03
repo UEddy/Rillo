@@ -26,38 +26,63 @@ second.
 
 ## What the run shows
 
-`demo/run.mjs` sends 17 steps and prints every tx hash with an explorer link. Those
+`demo/run.mjs` sends 26 steps and prints every tx hash with an explorer link. Those
 links are the run records for the submission.
 
-1. The lender deposits 0.05 MEC into the senior layer.
-2. The lender deposits 0.05 MEC into the first-loss layer.
-3. The borrower borrows 0.1 MEC at tier 0, where the limit is 0.2 MEC.
-4. The borrower repays on time after holding the loan at least 60 s, and the tier goes
-   from 0 to 1 (limit 0.5 MEC). The runner waits out the 60 s minimum loan age, and any
-   cooldown left from an earlier run, before sending this repayment. It stops if the
-   contract doesn't report `promotion=promoted`.
-5. The borrower borrows 0.05 MEC, to be repaid late.
-6. The borrower opens a 0.05 MEC credit line for the agent.
-7. The agent borrows 0.05 MEC on that line **through the Rillo MCP server**
-   (`agents/mcp`). The debt is recorded on the borrower's ME ID.
-8. **The underwriting agent** (`agents/underwriter`) sees three loans opened inside one
-   600 s term. It lowers the borrower's cap from 0.5 to 0.25 MEC and writes its reason on
-   chain, for example "Cap lowered to 0.25 MEC from 0.5 MEC: 3 loans opened in 10
-   minutes."
-9. The borrower tops up the repayment vault with what the agent loan owes (0.0505 MEC).
-10. **The keeper agent** (`agents/keeper`) repays the agent loan from the vault. It waits
+**The admin is a 2-of-3 multisig** (DEPLOY.md §3). Every admin action in the run is a
+proposal, a second signer's vote and an execute, each its own tx, and one shows that a
+single signer can't act alone:
+
+1. Signer 1 proposes pausing new loans. Its proposal counts as its own yes vote.
+2. Signer 2 votes yes: 2 of 3, the proposal passes.
+3. Signer 3 executes the passed proposal: the multisig pauses Rillo.
+4. The borrower asks for a loan while paused and is refused (recorded as a failed tx).
+5. Signer 1 proposes unpausing.
+6. Signer 1 tries to execute that proposal alone and is refused: 1 vote of the 2 needed.
+7. Signer 2 votes yes: the proposal passes.
+8. Signer 3 executes: the multisig unpauses Rillo.
+
+Then the credit story:
+
+9. The lender deposits 0.05 MEC into the senior layer.
+10. The lender deposits 0.05 MEC into the first-loss layer.
+11. The borrower borrows 0.1 MEC at tier 0, where the limit is 0.2 MEC.
+12. The borrower repays on time after holding the loan at least 60 s, and the tier goes
+    from 0 to 1 (limit 0.5 MEC). The runner waits out the 60 s minimum loan age, and any
+    cooldown left from an earlier run, before sending this repayment. It stops if the
+    contract doesn't report `promotion=promoted`.
+13. The borrower borrows 0.05 MEC, to be repaid late.
+14. The borrower offers the agent a 0.05 MEC credit line. It is pending: nothing can borrow
+    on it yet.
+15. **The agent accepts the line itself, through the Rillo MCP server**
+    (`rillo_accept_line`). Only the named agent address can do this, so nobody can tie an
+    agent to a line it didn't agree to (SECURITY.md F-14).
+16. The agent borrows 0.05 MEC on that line **through the Rillo MCP server**
+    (`agents/mcp`). The debt is recorded on the borrower's ME ID.
+17. **The underwriting agent** (`agents/underwriter`) sees three loans opened inside one
+    600 s term. It lowers the borrower's cap from 0.5 to 0.25 MEC and writes its reason on
+    chain, for example "Cap lowered to 0.25 MEC from 0.5 MEC: 3 loans opened in 10
+    minutes."
+18. The borrower tops up the repayment vault with what the agent loan owes (0.0505 MEC).
+19. **The keeper agent** (`agents/keeper`) repays the agent loan from the vault. It waits
     until 120 s before the due time.
-11. The borrower borrows 0.05 MEC and doesn't repay it.
-12. The borrower repays loan 5 after its due time, inside the 300 s grace. It counts as
-    late, and the tier drops from 1 to 0.
-13. **The keeper agent** marks loan 11 defaulted once its grace period ends. First-loss
-    absorbs all 0.05 MEC, senior absorbs 0, and the ME ID is frozen.
-14. The borrower asks for 0.01 MEC and is refused because the ME ID is frozen. The
+20. The borrower borrows 0.05 MEC and doesn't repay it.
+21. The borrower repays the late loan after its due time, inside the 300 s grace. It
+    counts as late, and the tier drops from 1 to 0.
+22. **The keeper agent** marks the unpaid loan defaulted once its grace period ends.
+    First-loss absorbs all 0.05 MEC, senior absorbs 0, and the ME ID is frozen.
+23. The borrower asks for 0.01 MEC and is refused because the ME ID is frozen. The
     refusal is recorded on chain as a failed tx.
-15. A second wallet holding the same ME ID is refused too. See the limitation below.
-16. The borrower repays the defaulted debt. The loan is recovered, the ME ID is
+24. A second wallet holding the same ME ID is refused too. See the limitation below.
+25. The borrower repays the defaulted debt. The loan is recovered, the ME ID is
     unfrozen, and the default stays on the record.
-17. The borrower revokes the agent line, so the contract is ready for another run.
+26. The borrower revokes the agent line, so the contract is ready for another run.
+
+**Why the run has no write-off.** `WriteOff` is the other admin action. After a write-off,
+money repaid on that loan is shared as income by both layers (SECURITY.md B1), so step 25
+would no longer show "recovered". The run shows recovery instead, and the write-off
+through the multisig is proven in `tests_multisig.rs`
+(`an_admin_action_through_the_multisig_works`, `the_deployer_has_no_power_after_handover`).
 
 Why these amounts:
 - **On-time loan (0.1 MEC):** exactly 50% of the tier-0 limit. That is the smallest
@@ -65,26 +90,29 @@ Why these amounts:
   `contract.rs`). With the 1% fee it owes 0.101 MEC, inside the 0.2 MEC limit.
 - **First-loss deposit (0.05 MEC):** covers the whole defaulted principal, so senior
   takes nothing.
-- **The 0.25 MEC cap** (step 8) leaves room for everything after it: at most 0.101 MEC is
+- **The 0.25 MEC cap** (step 17) leaves room for everything after it: at most 0.101 MEC is
   owed at once from then on.
 - **Liquidity:** at most 0.1 MEC is ever out at once, and at most 2 loans are active,
   which is the limit (`max_active_loans` 2). That is why 0.05 + 0.05 is enough pool.
 
 ## Before the run
 
-**Keys.** Use six separate testnet-only keys: plain Cosmos secp256k1, coin type 118.
+**Keys.** Use nine separate testnet-only keys: plain Cosmos secp256k1, coin type 118.
 Never use an ME Pass wallet phrase.
 
 | Role | Needs | Why |
 |---|---|---|
 | lender | MEC | funds both layers |
 | borrower | MEC + an **advanced** testnet ME ID (KYC level 2) | `min_kyc_level` 2 |
-| agent | a little MEC for fees | the agent signs its own borrow |
+| agent | a little MEC for fees | the agent accepts its own line and signs its own borrow |
 | keeper | a little MEC for fees | anyone may trigger auto-repay and default |
 | underwriter | a little MEC for fees | must be the contract's `underwriter`: put its address in `deploy/instantiate.demo.json` before deploying. `deploy.mjs` refuses an empty or admin-equal underwriter (DEPLOY.md §2) |
+| signer 1, 2, 3 | a little MEC for fees | the three keys of the 2-of-3 admin multisig, the same ones given to `deploy.mjs` (`deploy/admin.demo.json`) |
 | second (optional) | the borrower's ME ID | see the limitation below |
 
-The deployer, who is also the admin, is a seventh key. It can be any funded key.
+The deployer is one more key. After the deploy it has no power over the contract
+(DEPLOY.md §3), and the run never uses it. The runner checks that the contract's admin is
+a 2-of-3 multisig whose voters are the three signers you give it.
 
 **ME ID for the borrower.** Go to https://www.mec.me/en-US/faucet, open the
 "Testnet ME ID" tab and apply for Advanced Verification for the borrower address. ME's
@@ -101,23 +129,26 @@ Real fees are 10,000 umec for these txs, because me-hub has a 10,000 umec fee fl
 | Actor | Smallest balance | Txs |
 |---|---|---|
 | lender | 10,040,000 umec = 0.1004 MEC | 2 |
-| borrower | 5,450,000 umec = 0.0545 MEC | 10 |
-| agent | 20,000 umec = 0.0002 MEC | 1 |
+| borrower | 5,470,000 umec = 0.0547 MEC | 11 |
+| agent | 40,000 umec = 0.0004 MEC | 2 |
 | keeper | 40,000 umec = 0.0004 MEC | 2 |
 | underwriter | 20,000 umec = 0.0002 MEC | 1 |
+| signer 1 | 60,000 umec = 0.0006 MEC | 3 |
+| signer 2 | 40,000 umec = 0.0004 MEC | 2 |
+| signer 3 | 40,000 umec = 0.0004 MEC | 2 |
 | second (if used) | 20,000 umec = 0.0002 MEC | 1 |
-| **run total** | **15,590,000 umec = 0.1559 MEC** | 17 |
-| deployer | about 364,000 umec = 0.0036 MEC | upload (about 16.0M gas on testnet) + instantiate |
+| **run total** | **15,770,000 umec = 0.1577 MEC** | 26 |
+| deployer | about 0.01 MEC (estimate) | two uploads, two instantiates, the handover, and up to 0.03 MEC sent to the signers |
 
-The borrower's 0.0545 MEC is the four 1% loan fees (0.0025 MEC), plus the 0.05 MEC it
+The borrower's 0.0547 MEC is the four 1% loan fees (0.0025 MEC), plus the 0.05 MEC it
 puts in the vault (the agent keeps the 0.05 MEC it borrowed), plus tx fees. The runner
 computes these figures from `fee_bps` in `instantiate.demo.json`, so `--dry-run` always
 shows the current ones.
 
-**One faucet claim (2 MEC) covers everything, about 12 times over.** Claim once for the
+**One faucet claim (2 MEC) covers the run, about 12 times over.** Claim once for the
 lender address. When the run starts, `run.mjs` offers to send each short actor exactly
-its shortfall from the lender (it asks y/N first). Claim for the deployer separately, or
-send it 0.01 MEC from the lender.
+its shortfall from the lender (it asks y/N first). Claim for the deployer separately (it
+pays the deploy and tops up the signers; DEPLOY.md §2).
 
 ## Commands
 
@@ -127,14 +158,17 @@ Run these on Eddy's machine. Node 22, from the repo root:
 cd deploy && npm ci && cd ..                      # once
 cd agents && npm ci && cd ..                      # once: the run uses the agents' own code
 node deploy/deploy.mjs deploy/instantiate.demo.json --check
-node deploy/deploy.mjs deploy/instantiate.demo.json          # hidden prompt: deployer phrase
-node demo/run.mjs <contract> --dry-run --lender me1.. --borrower me1.. --agent me1.. --keeper me1.. --underwriter me1..
+node deploy/deploy.mjs deploy/instantiate.demo.json          # hidden prompts: deployer + 2 signers
+node deploy/deploy.mjs --verify <contract> deploy/admin.demo.json
+node demo/run.mjs <contract> --dry-run --lender me1.. --borrower me1.. --agent me1.. --keeper me1.. --underwriter me1.. \
+  --signer1 me1.. --signer2 me1.. --signer3 me1..
 node demo/run.mjs <contract>                                  # hidden prompt per actor
 ```
 
 `--dry-run` takes addresses only and sends nothing. It:
 - prints the plan,
-- checks that the contract is the demo copy and isn't paused,
+- checks that the contract is the demo copy, and that its admin is a 2-of-3 multisig whose
+  voters are the three signers,
 - checks the borrower's ME ID and that it has no open history on this contract,
 - checks that the agent has no open line,
 - checks every balance against the table above.
@@ -156,28 +190,29 @@ sending a tx that would show something else. For example, past the grace period 
 
 ## The agents in the run
 
-Steps 7, 8, 10 and 13 run the agents' own code (`agents/`), with this run's keys, so
+Steps 15, 16, 17, 19 and 22 run the agents' own code (`agents/`), with this run's keys, so
 the run records are the agents' transactions:
-- **Step 7, the MCP server.** The runner connects to the Rillo MCP server over the MCP
-  protocol and calls `rillo_line_status`, then `rillo_borrow`. The calls are scripted:
+- **Steps 15 and 16, the MCP server.** The runner connects to the Rillo MCP server over the
+  MCP protocol with the agent's key and calls `rillo_accept_line`, then `rillo_line_status`
+  and `rillo_borrow`. The calls are scripted:
   the runner stands in for an AI client such as Claude. The server's checks, simulation
   and plain-words report are the real ones.
-- **Step 8, the underwriter.** If `RILLO_MODEL_PROVIDER`, `RILLO_MODEL` and
+- **Step 17, the underwriter.** If `RILLO_MODEL_PROVIDER`, `RILLO_MODEL` and
   `RILLO_MODEL_API_KEY` are set, a model words the reason and the validator checks it.
   Otherwise the template writes it. The run summary says which.
-- **Keeper scope (steps 10 and 13).** Each keeper step runs one keeper pass scoped to the
+- **Keeper scope (steps 19 and 22).** Each keeper step runs one keeper pass scoped to the
   step's loan (`--loan`).
 
-  Why scope step 10: the borrower's late loan (step 5) falls due 12 s before the agent
+  Why scope step 19: the borrower's late loan (step 13) falls due 12 s before the agent
   loan, so it is inside the auto-repay window too. An unscoped keeper pays vault money
   to loans in due-date order, and would spend the vault on the late loan. That loan
-  would then be repaid on time, and step 12 couldn't show a late repayment.
+  would then be repaid on time, and step 21 couldn't show a late repayment.
 
   The scope keeps the story as scripted. The unscoped behaviour is tested in
   `agents/test/keeper.test.mjs`.
 - **Each tx carries its step's memo** (`rillo demo: <step>`), so the app rebuilds the run
   from chain as before.
-- **Re-runs.** The cap from step 8 stays on the borrower's record after the run. The
+- **Re-runs.** The cap from step 17 stays on the borrower's record after the run. The
   dry run reports it. The underwriter clears its own cap one quiet loan term (600 s)
   later (`node agents/underwriter/run.mjs --contract <contract>`), or deploy a fresh
   demo copy.
@@ -197,7 +232,7 @@ On testnet, Eddy can't put an existing ME ID on a second address himself:
   the Did query doesn't resolve sub-accounts (`x/did/keeper/grpc_query.go:17-39`). It
   would be refused for having no ME ID, not for being frozen.
 
-So step 14 only runs if the second wallet really resolves to the borrower's ME ID. The
+So step 24 only runs if the second wallet really resolves to the borrower's ME ID. The
 runner checks this and otherwise skips the step with that reason. The behaviour itself
 is covered by the contract tests: `default_hits_first_loss_freezes_the_me_id_and_survives_a_new_wallet`
 and `demo_lifecycle_runs_with_demo_timings`. In the video, show the test, or show the

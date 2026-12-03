@@ -7,7 +7,7 @@ uses it for words, never for decisions.
 |---|---|---|
 | **Underwriter** (`underwriter/`) | Reads every borrower's record and loans, and lowers a cap when hard rules say so | **Partly.** Fixed rules decide. A language model, if one is configured, only writes the one-line reason, and a validator checks it |
 | **Keeper** (`keeper/`) | Repays loans from their owners' vaults in the auto-repay window, and marks loans past their grace period as defaulted | **No.** Fixed rules that mirror the contract's own conditions |
-| **MCP server** (`mcp/`) | Gives any AI agent its Rillo credit line as four tools | **No.** It is the bridge an AI uses; the AI is whatever client calls it (Claude, for example) |
+| **MCP server** (`mcp/`) | Gives any AI agent its Rillo credit line as five tools | **No.** It is the bridge an AI uses; the AI is whatever client calls it (Claude, for example) |
 
 All three run on ME testnet (`mechain_400-1`) only. They refuse any other chain at
 startup.
@@ -143,11 +143,14 @@ boundaries:
 
 ## The MCP server
 
-It gives an AI agent its line as four tools.
+It gives an AI agent its line as five tools. A line starts as the owner's offer and goes
+live only when the agent itself accepts it (contract 0.3.0, SECURITY.md F-14), so the agent
+key accepts its own line with `rillo_accept_line` before it can borrow.
 
 | Tool | Does |
 |---|---|
-| `rillo_line_status` | Shows the cap, what's outstanding, what's available now, the expiry, and whether the owner's ME ID is still verified (or frozen) |
+| `rillo_line_status` | Shows the cap, what's outstanding, what's available now, the expiry, and whether the owner's ME ID is still verified (or frozen). Before the line is live, lists the offers waiting for this agent and their accept-by time |
+| `rillo_accept_line` | Optional `did` (the offering owner's ME ID, needed only when several offers wait) and `preview`; accepts the offer with the agent's own key, simulated first |
 | `rillo_borrow` | `amount` in display units (`"0.05"`), optional `preview` |
 | `rillo_repay` | `loan_id`, `amount`, optional `preview`; repays from the agent's own balance, and only loans this agent took |
 | `rillo_loans` | Lists this agent's loans on the line: borrowed, owed, due, status |

@@ -55,7 +55,7 @@ import {
   mec,
 } from "./lib.mjs";
 import { checkRoles } from "./roles.mjs";
-import { checkAdminConfig, multisigInstantiate, readMultisigWasm, rilloCall, attrOf, verifyAdmins, isContractAddress } from "./multisig.mjs";
+import { checkAdminConfig, multisigInstantiate, readMultisigWasm, handOver, verifyAdmins, isContractAddress } from "./multisig.mjs";
 
 const WASM = process.env.WASM ?? new URL("../artifacts/rillo_credit.wasm", import.meta.url).pathname;
 const MULTISIG_WASM = process.env.MULTISIG_WASM ?? new URL("../artifacts/cw3_fixed_multisig.wasm", import.meta.url).pathname;
@@ -171,6 +171,8 @@ const client = await SigningCosmWasmClient.connectWithSigner(RPC, wallet, { gasP
 if ((await client.getChainId()) !== CHAIN_ID) throw new Error("RPC is not on " + CHAIN_ID);
 const bal = await client.getBalance(address, price.denom);
 console.log(`deployer  ${address}  balance ${bal.amount}${bal.denom}`);
+// the deployer is admin only until step 3-4 hand it to the multisig
+msg.admin = address;
 if (!msg.treasury) msg.treasury = address;
 try {
   checkRoles(msg, address);
@@ -235,31 +237,24 @@ const RILLO = inst.contractAddress;
 console.log(`contract  ${RILLO}  gas ${inst.gasUsed}`);
 console.log(`          ${txLink(inst.transactionHash)}`);
 
-// 3. the deployer proposes the multisig as Rillo's admin
+// 3-5. the handover (multisig.mjs handOver: propose, multisig propose + vote + execute, wasm admin)
 async function exec(c, sender, contract, m, memo) {
   const fee = await estimateFee(c, sender, [executeMsg(sender, contract, m)], price);
   const r = await c.execute(sender, contract, m, fee, memo);
   console.log(`          ${memo}: ${txLink(r.transactionHash)}`);
   return r;
 }
-await exec(client, address, RILLO, { propose_admin: { admin: MULTISIG } }, "rillo deploy: propose multisig as admin");
-
-// 4. the multisig accepts: one signer proposes (its vote counts), the second votes, then execute
-const [a, b] = await Promise.all(signers.map((x) => SigningCosmWasmClient.connectWithSigner(RPC, x.wallet, { gasPrice: price })));
-const prop = await exec(
-  a,
-  signers[0].address,
-  MULTISIG,
-  { propose: { title: "Accept Rillo admin", description: `AcceptAdmin on ${RILLO}`, msgs: [rilloCall(RILLO, { accept_admin: {} })], latest: null } },
-  "rillo deploy: multisig proposes accepting admin",
-);
-const pid = Number(attrOf(prop.events, "proposal_id"));
-await exec(b, signers[1].address, MULTISIG, { vote: { proposal_id: pid, vote: "yes" } }, "rillo deploy: second signer votes yes");
-await exec(a, signers[0].address, MULTISIG, { execute: { proposal_id: pid } }, "rillo deploy: multisig executes AcceptAdmin");
-
-// 5. the wasm admin (migrate) moves to the multisig
-const ua = await client.updateAdmin(address, RILLO, MULTISIG, feeFor(300_000, price), "rillo deploy: wasm admin to multisig");
-console.log(`          wasm admin -> multisig: ${txLink(ua.transactionHash)}`);
+const [ca, cb] = await Promise.all(signers.map((x) => SigningCosmWasmClient.connectWithSigner(RPC, x.wallet, { gasPrice: price })));
+const as = { deployer: [client, address], a: [ca, signers[0].address], b: [cb, signers[1].address] };
+await handOver({
+  rillo: RILLO,
+  multisig: MULTISIG,
+  exec: (who, contract, m, memo) => exec(as[who][0], as[who][1], contract, m, memo),
+  updateAdmin: async (memo) => {
+    const r = await client.updateAdmin(address, RILLO, MULTISIG, feeFor(300_000, price), memo);
+    console.log(`          ${memo}: ${txLink(r.transactionHash)}`);
+  },
+});
 
 // 6. prove the deployer has no power left
 const v = await verifyAdmins(client, RILLO, MULTISIG, admin);

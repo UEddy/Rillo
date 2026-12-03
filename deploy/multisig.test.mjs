@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { writeFileSync, mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { checkAdminConfig, multisigInstantiate, rilloCall, attrOf, verifyAdmins, readMultisigWasm, isContractAddress } from "./multisig.mjs";
+import { checkAdminConfig, multisigInstantiate, rilloCall, attrOf, verifyAdmins, readMultisigWasm, isContractAddress, handOver } from "./multisig.mjs";
 
 const S = ["me1az7pv0yzamscwveg3375433kmvaxm6cphnqxsw", "me145egs342rzej5v6czcm52yw2cyrrcuzt2nupfe", "me1gyjzh8aw2madfeh80hlr8jcc68plckplhfy6lc"];
 const DEPLOYER = "me1pyf505zafcp6qyg9tdn5xyxyhqgsjxzpft6nlz";
@@ -121,4 +121,43 @@ test("verifyAdmins catches each way the deployer could keep power", async () => 
     const { problems } = await verifyAdmins(chain(c), RILLO, MS, ADMIN);
     assert.ok(problems.some((p) => re.test(p)), `${JSON.stringify(c)}: ${problems.join("; ")}`);
   }
+});
+
+test("handOver sends the five steps in order, from the right keys", async () => {
+  const log = [];
+  const exec = async (who, contract, msg, memo) => {
+    log.push([who, contract, Object.keys(msg)[0]]);
+    if (msg.propose) {
+      const inner = msg.propose.msgs[0].wasm.execute;
+      assert.equal(inner.contract_addr, RILLO);
+      assert.deepEqual(JSON.parse(Buffer.from(inner.msg, "base64").toString()), { accept_admin: {} });
+      return { events: [{ type: "wasm", attributes: [{ key: "proposal_id", value: "4" }] }] };
+    }
+    if (msg.vote) assert.deepEqual(msg.vote, { proposal_id: 4, vote: "yes" });
+    if (msg.execute) assert.deepEqual(msg.execute, { proposal_id: 4 });
+    if (msg.propose_admin) assert.deepEqual(msg.propose_admin, { admin: MS });
+    assert.ok(memo);
+    return { events: [] };
+  };
+  const id = await handOver({ rillo: RILLO, multisig: MS, exec, updateAdmin: async () => log.push(["deployer", RILLO, "update_admin"]) });
+  assert.equal(id, 4);
+  assert.deepEqual(log, [
+    ["deployer", RILLO, "propose_admin"],
+    ["a", MS, "propose"],
+    ["b", MS, "vote"],
+    ["a", MS, "execute"],
+    ["deployer", RILLO, "update_admin"],
+  ]);
+});
+
+test("handOver stops if the proposal id is missing or a step fails", async () => {
+  const noId = async () => ({ events: [] });
+  let updated = false;
+  await assert.rejects(handOver({ rillo: RILLO, multisig: MS, exec: noId, updateAdmin: async () => (updated = true) }), /no proposal_id/);
+  const failVote = async (who, c, msg) => {
+    if (msg.vote) throw new Error("chain refused");
+    return { events: [{ type: "wasm", attributes: [{ key: "proposal_id", value: "1" }] }] };
+  };
+  await assert.rejects(handOver({ rillo: RILLO, multisig: MS, exec: failVote, updateAdmin: async () => (updated = true) }), /chain refused/);
+  assert.equal(updated, false, "the wasm admin never moves after a failed step");
 });

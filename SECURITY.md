@@ -1,8 +1,9 @@
 # Rillo credit contract: security review
 
 Scope: `contracts/rillo-credit` (CosmWasm, cosmwasm-std 1.5, for ME Hub: wasmd v0.43,
-wasmvm 1.4.1), from main at `9b93f85` to version 0.2.0 on branch `harden-contract`.
-Reviewed 2026-12-01. **The contract is unaudited by any third party.** Nothing here is a
+wasmvm 1.4.1), from main at `9b93f85` to version 0.2.0 on branch `harden-contract`
+(reviewed 2026-12-01), then 0.3.0 on branch `agent-accept-multisig`: the agent's accept
+step and the 2-of-3 multisig admin (reviewed 2026-12-03, §Version 0.3.0). **The contract is unaudited by any third party.** Nothing here is a
 substitute for a professional audit before mainnet money.
 
 ## How it was reviewed
@@ -82,6 +83,7 @@ Severity:
 | A12 | Low | **A default stamped while the vault could pay.** A griefer could record a default even though the borrower's vault held enough to pay the loan. | `a12_mark_default_uses_a_funded_vault_first` | Fixed `6dae2dd`: MarkDefault spends the vault first and defaults only the rest. |
 | B3 | Low | **A12 bypassed by spending the vault on another loan first.** A griefer auto-repaid a later loan to empty the vault, then defaulted the overdue one. | `b3_stranger_cannot_reorder_vault_spending_to_force_a_default` | Fixed `fd2f4db`: AutoRepay refuses while a same-ME-ID loan is past grace (`EarlierLoanFirst`). |
 | A10 / F-08 | Low | **Agent address squatting.** Anyone with an ME ID could bind someone's agent address to their own line. | `a10_agent_address_cannot_be_squatted`, `an_agent_can_leave_a_line_it_never_asked_for` | Fixed `6dae2dd`: the agent may revoke its own line. |
+| F-14 | Low | **Squatting race (left open by A10's fix).** A stranger could open a line to someone's agent address first; the real owner's `OpenAgentLine` was then refused (`LineExists`) until the agent revoked it, and the line was live without the agent agreeing. | `squatting_an_agent_address_is_impossible` (failed first on 0.2.0: the owner's offer was refused) | Fixed in 0.3.0: `OpenAgentLine` is only an offer; a line exists only after the agent address itself sends `AcceptAgentLine` (§Version 0.3.0). |
 | F-09 | Low | **A moved ME ID loses control of its agent lines** (only the old address could revoke them). | `a_moved_me_id_keeps_control_of_its_agent_lines` | Fixed `6dae2dd`: whoever holds the ME ID now may update or revoke, and takes the line over. |
 | A11 | Low | **The commitment bonus accepted a deposit unlocking 1 s later.** | `a11_commitment_needs_a_deposit_that_stays_locked` | Fixed `6dae2dd`: the deposit must stay locked at least one more loan term. |
 | A6 / F-03 | Low | **Coins sent with AutoRepay, MarkDefault or ClaimProtocolFees were stranded.** | `a6_nonpayable_actions_reject_attached_funds`, `messages_that_take_no_funds_refuse_them` | Fixed `6dae2dd`: these messages refuse funds. |
@@ -121,6 +123,59 @@ every message:
 - queries carry no personal data (only ME IDs and on-chain amounts; nothing from ME's
   identity service beyond the ME ID).
 
+## Version 0.3.0: agent consent and the multisig admin
+
+### Agent lines need the agent's acceptance (closes F-14)
+
+- `OpenAgentLine` from the owner's ME ID stores a **pending offer** under (ME ID, agent).
+  Offers from different owners to the same agent sit side by side, so a squatter's offer
+  blocks nobody.
+- Only the agent address itself can turn an offer into a line: `AcceptAgentLine { did }`
+  from `info.sender == offer.agent`. Until then nothing can borrow on it.
+- At acceptance the contract checks again:
+  - the offer isn't past `accept_by` (`OfferExpired`); the deadline is set at offer time to
+    `line_offer_secs` later, a config value of 1 s to 10 years (7 days with the real
+    settings, 600 s in the demo copy);
+  - the line's own expiry hasn't passed;
+  - the offering owner still holds the ME ID and is still verified and not frozen;
+  - the agent has no other live line, or its old line is revoked with nothing owed;
+  - the owner's live lines are still under `max_agent_lines`.
+- The agent can `RejectAgentLine`; the ME ID's current holder can `CancelAgentLine`.
+  Re-offering to an agent that already holds a live line from the same ME ID is refused.
+- Tests: `tests_accept.rs` (14). The invariant harness checks after every message that
+  every offer is stored under its own key and indexed both ways, and that no ME ID holds
+  more live lines than the cap. The
+  property test's action set includes accept, accept by a stranger, reject, cancel and
+  expiry (time steps past `accept_by`).
+
+### Both admin powers are held by a 2-of-3 multisig
+
+- The multisig is CosmWasm's own `cw3-fixed-multisig` from cw-plus tag `v1.1.2`, built
+  unmodified (one lockfile patch release, DEPLOY.md §1), sha256 `68015cf2...`. Three signers
+  of weight 1, threshold `absolute_count: 2`. It has no wasm admin, so its code and voters
+  can't be changed.
+- Rillo's own `admin` (pause, config, write-offs, cap overrides) moves through Rillo's
+  two-step handover: the deployer proposes, and the multisig accepts in a proposal that
+  two signers pass. The wasm admin (`migrate`) moves by `MsgUpdateAdmin`.
+- `deploy.mjs` ends by reading both admins back from chain and fails unless both are the
+  multisig, the multisig has no admin, it is 2 of 3 and its voters are the configured
+  signers (`deploy/multisig.mjs verifyAdmins`; `node deploy.mjs --verify <rillo>` re-runs
+  it with no keys). It refuses a signer that is also the deployer, underwriter, keeper,
+  agent, treasury or another signer.
+- Proofs, against the real cw3-fixed-multisig code in cw-multi-test 0.20.1
+  (`tests_multisig.rs`):
+  - `handover_moves_both_admins_to_the_multisig`
+  - `an_admin_action_through_the_multisig_works`
+  - `a_single_signer_cannot_act_alone` (one signer's proposal can't execute)
+  - `the_deployer_has_no_power_after_handover` (pause, config, write-off, migrate,
+    update the wasm admin, propose a new admin: all refused)
+  - `migrate_only_by_the_multisig`
+  - `before_handover_the_multisig_has_no_power`
+- **Honest limit: on testnet one person (Eddy) holds all three signer keys.** That shows
+  the mechanism works (no single key acts, the deployer keeps nothing), not that the
+  powers are split between people. On mainnet the three keys would go to separate people
+  or separate devices.
+
 ## Known limits (accepted, with reasoning)
 
 1. **Admin trust.** The admin can:
@@ -131,9 +186,9 @@ every message:
    - set caps that only lower limits;
    - write loans off.
 
-   The wasm admin can migrate. Mitigations: two-step handover, separate keys (DEPLOY.md
-   §2), and validated config bounds. For real money, the admin should be a multisig; Eddy
-   decides.
+   The wasm admin can migrate. Mitigations: since 0.3.0 both powers are held by a 2-of-3
+   multisig (§Version 0.3.0), plus the two-step handover, separate keys (DEPLOY.md §2) and
+   validated config bounds. Any two signers together still have all these powers.
 2. **Impaired layers wait for recovery or a write-off.** A layer with unrecovered losses
    takes no new deposits. This is the A1 fix, and it is the conservative choice. If the
    borrower never repays, only the admin's `WriteOff` reopens the layer.
@@ -153,9 +208,10 @@ every message:
    top-up. Lenders who want staggered unlocks can use separate addresses.
 6. **Exits during an overdue period are marked down.** If the overdue loan is later
    repaid, the lenders who stayed get the difference. That is the leaver's choice.
-7. **Squatting race.** An agent can leave a line it never asked for. But a squatter can
-   reopen one before the real owner does. The full fix is agent consent, a new message
-   flow, and is listed for Eddy.
+7. **Pending offers count toward the owner's line cap.** An owner's unexpired offers plus
+   live lines are capped at `max_agent_lines`, so offers can't grow storage without bound.
+   An owner can only fill its own cap; a stranger's offers never count against anyone
+   else's. An offer the agent ignores lapses after `line_offer_secs` (or the owner cancels it).
 8. **Revoked lines stay in `LINES_BY_DID`.** This only makes the owner's own
    `OpenAgentLine` cost more gas.
 9. **Dust.** Rounding can leave a few units in an emptied layer; the next depositor gets
@@ -164,7 +220,7 @@ every message:
     withdrawals round down, in the pool's favour.
 11. **Unknown KYC levels fail closed.** A future ME level above 5 needs a contract
     upgrade.
-12. **No path from 0.1.x.** Migrating from 0.1.x is refused; nothing was deployed from it.
+12. **No path from 0.1.x or 0.2.x.** Migrating from anything older than 0.3.0 is refused; nothing was deployed from them.
 
 ## Not verified
 
