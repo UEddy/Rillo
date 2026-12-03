@@ -49,7 +49,7 @@ both pass `cosmwasm-check 1.4.1` with the chain's capabilities):
 
 | File | sha256 | Bytes | Source |
 |---|---|---|---|
-| `rillo_credit.wasm` 0.3.0 | `4b6ea16d2e347a028fe56c3676f402f3d2cb15e78bf1f74bde87327d247e6401` | 504,342 (164,747 gzip -9) | this repo, commit COMMIT_TBD |
+| `rillo_credit.wasm` 0.3.0 | `4b6ea16d2e347a028fe56c3676f402f3d2cb15e78bf1f74bde87327d247e6401` | 504,342 (164,747 gzip -9) | this repo, contract source as of commit `b88dcad` |
 | `cw3_fixed_multisig.wasm` v1.1.2 | `68015cf277f57333eede863a01f757d9a3b1278886a53b23ac2d06f27846b8d7` | 277,967 | cw-plus tag `v1.1.2`, unmodified |
 
 The CI job's `rillo-credit-wasm` artifact should give the same hashes; if it doesn't, use
