@@ -1,7 +1,7 @@
 # Rillo testnet demo run
 
 The live demo runs on ME Hub testnet (`mechain_400-1`) against a **separate demo
-copy** of the contract (`deploy/instantiate.demo.json`, label `rillo-credit-v0.2-demo`).
+copy** of the contract (`deploy/instantiate.demo.json`, label `rillo-credit-v0.3-demo`).
 The demo copy uses 10-minute loans and 60-second promotion rules, so the whole lifecycle
 fits in about 25 minutes. The submission states the real settings
 (`deploy/instantiate.testnet.json`): a 14-day term, a 7-day grace period and a 1% fee per

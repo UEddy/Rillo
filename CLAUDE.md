@@ -84,7 +84,7 @@ Target: first prize. Every judging criterion should land at 9+ out of 10.
 ## Decisions (Eddy)
 
 - **The live demo runs on testnet, against a separate demo copy of the contract.**
-  That copy is `deploy/instantiate.demo.json` (label `rillo-credit-v0.2-demo`):
+  That copy is `deploy/instantiate.demo.json` (label `rillo-credit-v0.3-demo`):
   - it lends umec,
   - credit limits are 0.2 / 0.5 / 1 / 2 MEC,
   - the term is 600 s, the grace period 300 s and the auto-repay window 120 s.
