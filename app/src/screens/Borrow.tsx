@@ -5,7 +5,7 @@ import { useWallet, Connect, WhoBar, Action, type Built, type WalletState } from
 import { useAsync, href } from "../lib/hooks";
 import { mecNumber, parseMec, when, relative, duration, isMeAddress, tsToMs } from "../lib/format";
 import { wasmAttr, type TxEvent } from "../lib/lcd";
-import { DENOM, LCD } from "../config";
+import { DENOM, LCD, RUN_BORROWER } from "../config";
 import { Notice, Loading, ReadError, Addr } from "../components/ui";
 import { PROMOTION_WORDS } from "../contract/promotion";
 import type { MeId } from "../lib/lcd";
@@ -43,9 +43,10 @@ type Tab = (typeof TABS)[number];
 
 export default function Borrow() {
   const w = useWallet("borrower");
-  const address = w.signer?.address ?? w.sampleAddress;
+  const address = w.signer?.address ?? w.sampleAddress ?? w.watching;
+  const lookFirst = RUN_BORROWER ? { address: RUN_BORROWER, who: "the borrower from the recorded run" } : undefined;
   // the heading is drawn by app.tsx so it paints before this chunk loads
-  return <section>{address ? <Signed w={w} address={address} /> : <Connect w={w} needsMeId />}</section>;
+  return <section>{address ? <Signed w={w} address={address} /> : <Connect w={w} needsMeId lookFirst={lookFirst} />}</section>;
 }
 
 function Signed({ w, address }: { w: WalletState; address: string }) {

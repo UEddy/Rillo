@@ -5,7 +5,7 @@ import * as lcd from "../lib/lcd";
 import type { MeId, Block } from "../lib/lcd";
 import type { AgentLine, AgentLinesResponse, Config, CreditResponse, LenderResponse, LineOffer, Loan, LoansResponse, PoolResponse } from "./types";
 import { stepById, memoStepId, type RunEntry } from "./run";
-import { mecNumber } from "../lib/format";
+import { mecNumber, shortAddr } from "../lib/format";
 import * as M from "./mock";
 
 export interface LastPromotion {
@@ -133,9 +133,14 @@ function describe(id: string | null, t: lcd.TxResponse): string {
     case "vote":
       return `Proposal #${a("proposal_id")}: ${a("status") === "Passed" ? "2 of 2 votes, passed" : "vote counted"}`;
     case "execute": {
+      if (a("to")) return `Proposal #${a("proposal_id")} executed: Rillo migrated ${a("from")} to ${a("to")}`;
       const paused = a("paused");
       return `Proposal #${a("proposal_id")} executed${paused === "true" ? ": Rillo paused" : paused === "false" ? ": Rillo unpaused" : ""}`;
     }
+    case "rillo/propose_admin":
+      return `Admin hand-over offered to ${shortAddr(a("pending") ?? "")}: it must accept`;
+    case "rillo/accept_admin":
+      return `Rillo's admin is now ${shortAddr(a("admin") ?? "")}`;
     case "rillo/revoke_agent_line":
       return "Line closed";
     case "rillo/set_cap":

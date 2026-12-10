@@ -28,11 +28,14 @@ second.
 
 The demo copy `me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu` ran the whole plan on 2026-12-10, from 21:51 to 22:17 UTC. Every hash and
 explorer link is in [`demo/runs/me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu.md`](demo/runs/me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu.md). The web app's Run screen rebuilds the
-same list straight from the chain, from the `rillo demo: <step>` memos, refused steps included. The same borrower then
+same list straight from the chain, from the transaction memos, refused steps included. It shows 41 transactions in five
+sections: the deploy hand-over (4), the lifecycle (25), the wallet-signed web-app transactions (6), the upgrade (3) and the
+fixed deposit (3). The same borrower then
 borrowed and repaid in the web app with ME's Meta Earth Wallet:
 [`demo/runs/wallet-e2e.md`](demo/runs/wallet-e2e.md).
 
-Two short records follow the run on the same contract. Both appear on the Run screen too.
+Two short records follow the run on the same contract. The Run screen shows both, after the
+lifecycle steps.
 
 - **The upgrade** ([`….migrate.md`](demo/runs/me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu.migrate.md)):
   - testnet moved to med v2.0.20, which changed which fixed-deposit query a contract may call;
@@ -295,7 +298,7 @@ default events (`score.rs`, `contract.rs` in `apply_payment`, `promotion_check` 
    - the promotion repayment has to wait 60 s.
 
    The runner waits on chain time and refuses to act outside a window.
-5. **The commitment bonus isn't in the run.** The demo minimum (0.04 MEC) is scaled from
-   tier 0. I didn't check whether ME's fixed deposits have an on-chain minimum above it.
-   The bonus counts as a promotion: it starts the cooldown, so it can't be stacked with
+5. **The commitment bonus runs after the run** (`demo/commitment.mjs`, its own record). The demo
+   minimum (0.04 MEC) is above ME's own fixed-deposit minimum of 0.01 MEC
+   (me-hub `x/wstaking/keeper/msg_server_fixed_deposit.go`, `minDepositAmount`). The bonus counts as a promotion: it starts the cooldown, so it can't be stacked with
    an immediate loan promotion (test `commitment_bonus_starts_the_cooldown`).

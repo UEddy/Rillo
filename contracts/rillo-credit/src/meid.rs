@@ -1,10 +1,13 @@
 //! ME Network native queries.
 //!
-//! ME Hub whitelists exactly three Stargate queries for CosmWasm contracts
+//! ME Hub whitelists three Stargate queries for CosmWasm contracts
 //! (me-hub app/keepers/wasm_me_query.go):
 //!   /metaearth.did.Query/Did
 //!   /metaearth.wstaking.Query/Region
-//!   /metaearth.wstaking.Query/FixedDeposit
+//!   one fixed-deposit query, which depends on the version:
+//!     /metaearth.wstaking.Query/FixedDeposit              mainnet, 1e9eff8
+//!     /metaearth.wstaking.Query/FixedDepositForSctPrompt  med v2.0.20 (testnet), d5d0e10c
+//! Rillo uses the first two kinds; `query_fixed_deposit` tries the newer path first.
 //! Requests are protobuf-encoded; wasmd v0.43 returns the response as proto
 //! JSON (original field names, enums as names, int64/uint64 as strings).
 

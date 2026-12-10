@@ -1,5 +1,5 @@
 import { api } from "../contract/api";
-import { ACTOR_LABEL, type RunEntry } from "../contract/run";
+import { ACTOR_LABEL, PHASES, phaseOf, type RunEntry } from "../contract/run";
 import { Loading, ReadError, TxLink, Notice, Addr } from "../components/ui";
 import { useAsync } from "../lib/hooks";
 import { duration, when } from "../lib/format";
@@ -29,7 +29,8 @@ export function Run() {
       <div class="wrap">
         <h1>{a.mock ? "Sample run" : "Recorded run"}</h1>
         <p class="lead" style={{ marginTop: 12 }}>
-          One borrower, start to finish, on a shortened copy of Rillo: 10-minute loans instead of 14 days.
+          Every transaction this copy of Rillo has recorded, read from the chain: the deploy, one borrower start to finish on
+          10-minute loans instead of 14 days, the same borrower in the web app, an upgrade and an ME fixed deposit.
           {a.mock && " Each step links to its transaction once the run is sent to testnet."}
         </p>
         {!a.mock && (
@@ -55,7 +56,7 @@ function Timeline({ entries }: { entries: RunEntry[] }) {
           <p>Each step appears here with its transaction as soon as the run is sent.</p>
         </Notice>
         <ol class="timeline" style={{ marginTop: 32 }}>
-          {STEPS.map((s) => (
+          {STEPS.filter((s) => (s.phase ?? "run") === "run").map((s) => (
             <li class={KEY[s.id] ? `key ${KEY[s.id]}` : ""}>
               <span class="when">{ACTOR_LABEL[s.actor]}</span>
               <span>
@@ -71,52 +72,68 @@ function Timeline({ entries }: { entries: RunEntry[] }) {
       </>
     );
   }
-  const t0 = entries[0].timeMs;
-  const last = entries[entries.length - 1].timeMs;
   const mock = api().mock;
+  const total = entries.length;
+  const span = (entries[entries.length - 1].timeMs - entries[0].timeMs) / 1000;
+  const groups = PHASES.map((p) => ({ ...p, list: entries.filter((e) => phaseOf(e) === p.phase) })).filter((g) => g.list.length);
   return (
     <>
       <p class="label">
-        {mock ? `${entries.length} steps` : `${entries.length} transactions`} over {duration((last - t0) / 1000)}, from {when(t0)}
+        {mock ? `${total} steps` : `${total} transactions`} over {duration(span)}, from {when(entries[0].timeMs)}
       </p>
-      <ol class="timeline" style={{ marginTop: 16 }}>
-        {entries.map((e) => {
-          const key = e.step ? KEY[e.step.id] : undefined;
-          return (
-            <li class={`${key ? `key ${key}` : ""} ${!e.ok ? "refused" : ""}`}>
-              <span class="when num">
-                +{clock((e.timeMs - t0) / 1000)}
-                <br />
-                {e.step ? ACTOR_LABEL[e.step.actor] : ""}
-              </span>
-              <span>
-                <b>
-                  <span class="mark" aria-hidden="true" />
-                  {e.step?.title ?? e.memo}
-                </b>
-                <span class={`small ${!e.ok ? "bad" : "muted"}`} style={{ display: "block", marginTop: 2 }}>
-                  {e.detail}
-                </span>
-                {e.reason && (
-                  <span class="small reason" style={{ display: "block", marginTop: 6 }}>
-                    Its reason, on chain: <q>{e.reason}</q>
-                  </span>
-                )}
-                {key && e.step && (
-                  <span class="small" style={{ display: "block", marginTop: 6 }}>
-                    {e.step.why}
-                  </span>
-                )}
-              </span>
-              {!mock && (
-                <span class="small">
-                  <TxLink hash={e.hash}>Explorer</TxLink>
-                </span>
-              )}
-            </li>
-          );
-        })}
-      </ol>
+      {groups.map((g) => {
+        const t0 = g.list[0].timeMs;
+        return (
+          <section class="run-phase" aria-label={g.title} style={{ marginTop: 40 }}>
+            {groups.length > 1 && (
+              <>
+                <h2 class="h3">{g.title}</h2>
+                <p class="small muted" style={{ marginTop: 4 }}>
+                  {g.lead} {g.list.length} transaction{g.list.length === 1 ? "" : "s"}.
+                </p>
+              </>
+            )}
+            <ol class="timeline" style={{ marginTop: 16 }}>
+              {g.list.map((e) => {
+                const key = e.step ? KEY[e.step.id] : undefined;
+                return (
+                  <li class={`${key ? `key ${key}` : ""} ${!e.ok ? "refused" : ""}`}>
+                    <span class="when num">
+                      +{clock((e.timeMs - t0) / 1000)}
+                      <br />
+                      {e.step ? ACTOR_LABEL[e.step.actor] : ""}
+                    </span>
+                    <span>
+                      <b>
+                        <span class="mark" aria-hidden="true" />
+                        {e.step?.title ?? e.memo}
+                      </b>
+                      <span class={`small ${!e.ok ? "bad" : "muted"}`} style={{ display: "block", marginTop: 2 }}>
+                        {e.detail}
+                      </span>
+                      {e.reason && (
+                        <span class="small reason" style={{ display: "block", marginTop: 6 }}>
+                          Its reason, on chain: <q>{e.reason}</q>
+                        </span>
+                      )}
+                      {key && e.step && (
+                        <span class="small" style={{ display: "block", marginTop: 6 }}>
+                          {e.step.why}
+                        </span>
+                      )}
+                    </span>
+                    {!mock && (
+                      <span class="small">
+                        <TxLink hash={e.hash}>Explorer</TxLink>
+                      </span>
+                    )}
+                  </li>
+                );
+              })}
+            </ol>
+          </section>
+        );
+      })}
     </>
   );
 }

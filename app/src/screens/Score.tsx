@@ -6,7 +6,7 @@ import { Ladder, Locks } from "../components/Ladder";
 import { Addr, Loading, Notice, ReadError, TxLink } from "../components/ui";
 import { Lookup, Tries } from "./Home";
 import { useAsync, useNow, href } from "../lib/hooks";
-import { mecNumber, tsToMs, when, relative } from "../lib/format";
+import { mecNumber, tsToMs, when, relative, isMeAddress } from "../lib/format";
 import { ChainError, type MeId } from "../lib/lcd";
 
 interface ScoreData {
@@ -49,6 +49,23 @@ export function Score({ address }: { address?: string }) {
           <h1>Check a score</h1>
           <p class="lead" style={{ marginTop: 12 }}>
             Every score is public.
+          </p>
+          <div style={{ marginTop: 32 }}>
+            <Lookup autoFocus />
+            <Tries run={run.state === "ok" ? run.data : []} />
+          </div>
+        </div>
+      </div>
+    );
+  }
+  if (!isMeAddress(address)) {
+    return (
+      <div class="page">
+        <div class="wrap" style={{ maxWidth: 640, marginInline: "max(var(--gut), (100% - var(--wrap)) / 2)" }}>
+          <h1>Not an ME address</h1>
+          <p class="lead" style={{ marginTop: 12 }}>
+            <code class="mono">{address.slice(0, 64)}</code> doesn't check out: an ME address starts with me1, is 41 characters
+            long and ends in a checksum, so one mistyped character shows here instead of on chain.
           </p>
           <div style={{ marginTop: 32 }}>
             <Lookup autoFocus />

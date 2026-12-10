@@ -18,7 +18,7 @@ export function Lookup({ initial = "", autoFocus = false, id = "lookup" }: { ini
     e.preventDefault();
     const a = v.trim();
     if (!isMeAddress(a)) {
-      setErr("That isn't an ME address. It starts with me1 and is 41 characters long.");
+      setErr("That isn't an ME address. It starts with me1, is 41 characters long and ends in a checksum: check for a mistyped character.");
       return;
     }
     setErr("");
@@ -168,7 +168,7 @@ function Shift({ run, tall }: { run?: RunEntry[]; tall: boolean }) {
               Then your ME&nbsp;ID arrives.
             </h2>
             <p class="fact">
-              One person, one record you can't throw away. On mainnet: <b>{TERMS.feePct}% per loan</b>, limits from {usdt(TERMS.limits[0])} to{" "}
+              One person, one record you can't throw away. Designed for mainnet: <b>{TERMS.feePct}% per loan</b>, limits from {usdt(TERMS.limits[0])} to{" "}
               {usdt(TERMS.limits[TERMS.limits.length - 1])}, one tier at a time.
             </p>
             <Lookup />
