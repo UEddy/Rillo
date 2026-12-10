@@ -164,7 +164,8 @@ every message:
 ### Both admin powers are held by a 2-of-3 multisig
 
 - The multisig is CosmWasm's own `cw3-fixed-multisig` from cw-plus tag `v1.1.2`, built
-  unmodified (one lockfile patch release, DEPLOY.md §1), sha256 `68015cf2...`. Three signers
+  unmodified source with a lockfile that moves cosmwasm-std 1.4.0 to 1.5.11 (DEPLOY.md §1;
+  1.4.0 frees memory with the wrong size and aborts on the chain's VM), sha256 `abd1ee3b...`. Three signers
   of weight 1, threshold `absolute_count: 2`. It has no wasm admin, so its code and voters
   can't be changed. Built by a script that fails unless the result has the recorded hash.
 - Rillo's own `admin` (pause, config, write-offs, cap overrides) moves through Rillo's

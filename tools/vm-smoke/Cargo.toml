@@ -1,0 +1,15 @@
+[package]
+name = "vm-smoke"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.83"
+publish = false
+description = "Runs the built wasm files in cosmwasm-vm 1.4.1, the VM ME Hub runs (wasmvm v1.4.1)"
+
+# not part of the contract workspace: built with Rust 1.83 like cosmwasm-check 1.4.1
+[workspace]
+
+[dependencies]
+cosmwasm-vm = "=1.4.1"
+cosmwasm-std = { version = "=1.4.1", features = ["stargate", "cosmwasm_1_4"] }
+serde_json = "1"

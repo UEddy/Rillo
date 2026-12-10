@@ -10,7 +10,7 @@ import { createHash } from "node:crypto";
 import { isMeAddress } from "./roles.mjs";
 
 /** cw3_fixed_multisig.wasm from cw-plus v1.1.2 with optimizer 0.16.1 (DEPLOY.md). */
-export const MULTISIG_SHA256 = "68015cf277f57333eede863a01f757d9a3b1278886a53b23ac2d06f27846b8d7";
+export const MULTISIG_SHA256 = "abd1ee3b8fd33e4b733841ce3f084f42d99284f32c60d92dbb5018924b512ec2";
 
 /** A contract address on ME Hub: bech32 "me", 32-byte hash. */
 export function isContractAddress(a) {

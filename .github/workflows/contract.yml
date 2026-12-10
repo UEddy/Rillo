@@ -37,8 +37,8 @@ jobs:
     needs: test
     steps:
       - uses: actions/checkout@v4
-      # The admin multisig: cw3-fixed-multisig from cw-plus v1.1.2, unmodified (one
-      # lockfile pin for Rust 1.81, see the script). It runs first so artifacts/ is
+      # The admin multisig: cw3-fixed-multisig from cw-plus v1.1.2, unmodified source
+      # (lockfile moves cosmwasm-std to 1.5.11, see the script). It runs first so artifacts/ is
       # created by the runner, not by the optimizer's root user.
       - uses: dtolnay/rust-toolchain@1.81.0
       - name: Build cw3-fixed-multisig v1.1.2
@@ -58,6 +58,11 @@ jobs:
           cosmwasm-check --available-capabilities iterator,staking,stargate,cosmwasm_1_1,cosmwasm_1_2,cosmwasm_1_3,cosmwasm_1_4 artifacts/rillo_credit.wasm artifacts/cw3_fixed_multisig.wasm
           ls -l artifacts
           sha256sum artifacts/*.wasm
+      # Run both files in cosmwasm-vm 1.4.1 (the chain's VM): cosmwasm-check is static and
+      # passed a multisig build that aborted on chain (DEPLOY.md §1).
+      - name: Run both wasm files in the chain's VM
+        working-directory: tools/vm-smoke
+        run: cargo run --locked --release -- ../../artifacts
       - uses: actions/upload-artifact@v4
         with:
           name: rillo-credit-wasm
