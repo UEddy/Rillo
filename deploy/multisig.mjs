@@ -96,8 +96,35 @@ export async function handOver({ rillo, multisig, exec, updateAdmin }) {
   return id;
 }
 
-/** rillo_credit.wasm 0.3.0 with optimizer 0.16.1 (DEPLOY.md §1); --verify checks the chain's copy. */
-export const RILLO_SHA256 = "4b6ea16d2e347a028fe56c3676f402f3d2cb15e78bf1f74bde87327d247e6401";
+/**
+ * Moves Rillo to new code through the multisig, the only wasm admin:
+ *   1. signer a: multisig propose [WasmMsg::Migrate { rillo, new_code_id, msg: {} }];
+ *   2. signer b: vote yes (2 of 2 needed: passed);
+ *   3. signer a: execute: the chain runs Rillo's `migrate`, which refuses foreign state,
+ *      downgrades and anything older than 0.3.0 (contract.rs).
+ * `exec(who, contract, msg, memo)` as in handOver. Returns { id, executed } (the execute tx).
+ */
+export async function migrateThroughMultisig({ rillo, multisig, newCodeId, exec }) {
+  if (!Number.isSafeInteger(newCodeId) || newCodeId < 1) throw new Error(`bad code id ${newCodeId}`);
+  const call = { wasm: { migrate: { contract_addr: rillo, new_code_id: newCodeId, msg: Buffer.from("{}").toString("base64") } } };
+  const prop = await exec(
+    "a",
+    multisig,
+    { propose: { title: `Migrate Rillo to code ${newCodeId}`, description: `migrate ${rillo} to code ${newCodeId}`, msgs: [call], latest: null } },
+    "rillo deploy: multisig proposes migrate",
+  );
+  const id = Number(attrOf(prop.events, "proposal_id"));
+  if (!Number.isSafeInteger(id) || id < 1) throw new Error("the multisig's propose returned no proposal_id");
+  await exec("b", multisig, { vote: { proposal_id: id, vote: "yes" } }, "rillo deploy: second signer votes yes on migrate");
+  const executed = await exec("a", multisig, { execute: { proposal_id: id } }, "rillo deploy: multisig executes migrate");
+  return { id, executed };
+}
+
+/**
+ * rillo_credit.wasm 0.3.1 with optimizer 0.16.1 (DEPLOY.md §1); --verify checks the chain's copy.
+ * 0.3.0 was 4b6ea16d... (the demo copy's first code, 110).
+ */
+export const RILLO_SHA256 = "ae5897175678034b3ba30f01bc17848a8e1c27c6b01acc2d03befaea6069a22e";
 
 /** The sha256 (hex) of the code a contract runs, read from chain. */
 async function codeSha(client, codeId) {

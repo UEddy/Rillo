@@ -192,6 +192,39 @@ every message:
   powers are split between people. On mainnet the three keys would go to separate people
   or separate devices.
 
+## Version 0.3.1: ME Hub changed which fixed-deposit query contracts may call
+
+**Found on chain, not by an auditor.** The first live `verify_commitment` (2026-12-10) was refused
+for every deposit id, the borrower's own included, with `DepositNotEligible`. The cause was the
+chain, not the contract's checks. The testnet node runs med v2.0.20 (me-hub `d5d0e10c`, read from
+`/cosmos/base/tendermint/v1beta1/node_info`). That version took
+`/metaearth.wstaking.Query/FixedDeposit` off the contract allow-list
+(`app/keepers/wasm_me_query.go`) and put `/metaearth.wstaking.Query/FixedDepositForSctPrompt`
+in its place. The new query takes the same request and returns the same response, but it
+answers only for deposits made with the new `MsgDoFixedDepositForSctPrompt`
+(`x/wstaking/keeper/query_fixed_deposit.go`). Mainnet's `1e9eff8` still has only the old
+query. The unit tests passed throughout because the mock ME Hub answered the old path.
+
+- **Fix (0.3.1, `meid.rs query_fixed_deposit`).** The contract asks `FixedDepositForSctPrompt`
+  first and falls back to `FixedDeposit`, so one build works on both chains. Every check on
+  the answer stays in the contract, whichever path answered. That covers the owner (ME's query
+  still ignores the address), the denom, the amount and the remaining lock time.
+- **Tests that failed first.** The mock ME Hub now plays either chain (`MeHub.v2_0_20`):
+  - `commitment_reads_the_sct_prompt_query_on_v2_0_20`
+  - `commitment_on_v2_0_20_still_checks_the_owner`
+  - `commitment_on_v2_0_20_refuses_a_deposit_made_without_the_sct_prompt_tx`
+
+  `tools/vm-smoke` now runs the same checks on the built wasm, in cosmwasm-vm 1.4.1, against a
+  querier with v2.0.20's allow-list. The 0.3.0 wasm fails there exactly as it did on chain.
+- **On chain.** The demo copy moved from code 110 (0.3.0) to code 111 (0.3.1) through its
+  2-of-3 multisig (`deploy/migrate.mjs`, record `demo/runs/<contract>.migrate.md`). Then
+  `demo/commitment.mjs` made an ME fixed deposit with the new message and had someone else's
+  deposit refused as not owned ("fixed deposit does not belong to the sender"). Last, it
+  verified the borrower's own deposit for the +30 bonus (record
+  `demo/runs/<contract>.commitment.md`).
+- **Lesson kept.** Every ME-specific call is now tested against the node's actual version,
+  and CLAUDE.md's verified facts name the me-hub commit each fact comes from.
+
 ## Known limits (accepted, with reasoning)
 
 1. **Admin trust.** The admin can:

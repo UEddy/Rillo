@@ -28,9 +28,21 @@ second.
 
 The demo copy `me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu` ran the whole plan on 2026-12-10, from 21:51 to 22:17 UTC. Every hash and
 explorer link is in [`demo/runs/me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu.md`](demo/runs/me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu.md). The web app's Run screen rebuilds the
-same list straight from the chain, from the `rillo demo: <step>` memos. The same borrower then
+same list straight from the chain, from the `rillo demo: <step>` memos, refused steps included. The same borrower then
 borrowed and repaid in the web app with ME's Meta Earth Wallet:
 [`demo/runs/wallet-e2e.md`](demo/runs/wallet-e2e.md).
+
+Two short records follow the run on the same contract. Both appear on the Run screen too.
+
+- **The upgrade** ([`….migrate.md`](demo/runs/me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu.migrate.md)):
+  - testnet moved to med v2.0.20, which changed which fixed-deposit query a contract may call;
+  - two of the three signers moved the live copy to 0.3.1 (`node deploy/migrate.mjs`);
+  - the deployer only paid for the upload.
+- **The commitment bonus** ([`….commitment.md`](demo/runs/me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu.commitment.md),
+  `node demo/commitment.mjs <contract>`):
+  - the borrower locks 0.05 MEC in an ME Hub fixed deposit for a day;
+  - Rillo refuses another person's deposit, because ME's query ignores the address, so Rillo checks the owner itself;
+  - Rillo verifies the borrower's own deposit: +30 to the score, once per ME ID.
 
 ## What the run shows
 

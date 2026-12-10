@@ -179,6 +179,16 @@ export async function contractTxs(contract: string, limit = 100): Promise<TxResp
   return r.tx_responses ?? [];
 }
 
+/**
+ * ME fixed deposits `account` made with MsgDoFixedDepositForSctPrompt, the kind a contract can
+ * read on med v2.0.20 (me-hub d5d0e10c x/wstaking: event fixed_deposit_for_sct_prompt, attribute account).
+ */
+export async function sctDepositTxs(account: string): Promise<TxResponse[]> {
+  const q = encodeURIComponent(`fixed_deposit_for_sct_prompt.account='${account}'`);
+  const r = await req<{ tx_responses: TxResponse[] }>(`/cosmos/tx/v1beta1/txs?events=${q}&pagination.limit=20`, undefined, 20_000);
+  return r.tx_responses ?? [];
+}
+
 /** The address that instantiated `contract` (from its contract info). */
 export async function contractCreator(contract: string): Promise<string> {
   const r = await req<{ contract_info: { creator: string } }>(`/cosmwasm/wasm/v1/contract/${contract}`);

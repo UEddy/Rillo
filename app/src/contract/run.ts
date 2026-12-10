@@ -41,6 +41,10 @@ export const STEPS: StepDef[] = [
   { id: "refused_second_wallet", actor: "second", title: "A second wallet with the same ME ID tries", why: "Refused too: a new wallet doesn't escape a default.", refused: true },
   { id: "recover", actor: "borrower", title: "Borrower repays the defaulted debt", why: "First-loss is refilled and the ME ID unfreezes. The default stays on the record." },
   { id: "revoke_agent_line", actor: "borrower", title: "Borrower closes the agent's line", why: "People stay in control of what their agents can do." },
+  // demo/commitment.mjs, after the run: ME's second capability, a locked fixed deposit
+  { id: "fixed_deposit", actor: "borrower", title: "Borrower locks MEC in an ME fixed deposit", why: "ME Hub's own savings product: the money stays locked until the term ends." },
+  { id: "refused_foreign_deposit", actor: "borrower", title: "Borrower names someone else's fixed deposit", why: "Refused: ME's query looks a deposit up by id alone, so Rillo checks the owner itself.", refused: true },
+  { id: "verify_commitment", actor: "borrower", title: "Borrower proves their own fixed deposit", why: "Rillo reads the deposit from ME Hub and adds the commitment bonus, once per ME ID." },
 ];
 
 export const stepById = new Map(STEPS.map((s) => [s.id, s]));

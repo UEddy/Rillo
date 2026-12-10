@@ -101,6 +101,11 @@ function describe(id: string | null, t: lcd.TxResponse): string {
     const reason = lcd.contractReason(t.raw_log) ?? t.raw_log;
     return `Refused: ${reason}`;
   }
+  if (id === "fixed_deposit") {
+    const p = t.tx.body.messages[0] as { principal?: { amount?: string }; term?: string };
+    const fid = t.events.find((e) => e.type === "fixed_deposit_for_sct_prompt")?.attributes.find((x) => x.key === "id")?.value;
+    return `ME fixed deposit ${fid ?? ""}: ${mecNumber(p.principal?.amount ?? "0")} MEC locked for ${p.term ?? "?"} day`;
+  }
   switch (a("action")) {
     case "rillo/deposit":
       return `${m("amount")} into ${a("tranche") === "first_loss" ? "first-loss" : "senior"}`;
@@ -115,6 +120,8 @@ function describe(id: string | null, t: lcd.TxResponse): string {
     }
     case "rillo/default":
       return `Loss ${m("loss")}: first-loss paid ${mecNumber(a("first_loss_absorbed") ?? "0")}, senior paid ${mecNumber(a("senior_absorbed") ?? "0")}`;
+    case "rillo/verify_commitment":
+      return `ME fixed deposit ${a("fixed_deposit_id")} verified: tier ${a("tier")}, score ${a("score")}`;
     case "rillo/fund_vault":
       return `${m("amount")} into the vault`;
     case "rillo/offer_agent_line":
@@ -211,8 +218,13 @@ function liveApi(contract: string): Api {
           .then((ts) => ts.filter(toUs))
           .catch(() => []),
       ]);
+      // the fixed deposit behind a verified commitment is a tx to ME's wstaking module, not to Rillo
+      const committers = [
+        ...new Set(own.filter((t) => lcd.wasmAttr(t.events, "action") === "rillo/verify_commitment").map((t) => t.tx.body.messages[0]?.sender ?? "")),
+      ].filter(Boolean);
+      const deposits = (await Promise.all(committers.map((c) => lcd.sctDepositTxs(c).catch(() => [])))).flat();
       const seen = new Set<string>();
-      const txs = [...own, ...adm, ...byCreator]
+      const txs = [...own, ...adm, ...byCreator, ...deposits]
         .filter((t) => (seen.has(t.txhash) ? false : (seen.add(t.txhash), true)))
         .sort((x, y) => Number(x.height) - Number(y.height));
       return txs

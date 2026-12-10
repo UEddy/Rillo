@@ -7,6 +7,7 @@
 import { createInterface } from "node:readline";
 import { toUtf8 } from "@cosmjs/encoding";
 import { MsgExecuteContract, MsgInstantiateContract } from "cosmjs-types/cosmwasm/wasm/v1/tx.js";
+import { BinaryWriter, BinaryReader } from "cosmjs-types/binary.js";
 
 export { SigningCosmWasmClient, CosmWasmClient } from "@cosmjs/cosmwasm-stargate";
 export { DirectSecp256k1HdWallet } from "@cosmjs/proto-signing";
@@ -120,3 +121,68 @@ export async function estimateFee(client, signer, msgs, gasPrice) {
 }
 
 export const mec = (umec) => `${(Number(umec) / 1e8).toFixed(8).replace(/0+$/, "").replace(/\.$/, "")} MEC`;
+
+// ----- ME Hub's fixed deposit (x/wstaking), for the commitment bonus
+// me-hub proto/metaearth/wstaking/tx.proto:239-246:
+//   message MsgDoFixedDeposit { string account = 1; cosmos.base.v1beta1.Coin principal = 2; int64 term = 4; }
+//   message MsgDoFixedDepositResponse { uint64 id = 1; }
+// `term` is in days (x/wstaking/keeper/msg_server_fixed_deposit.go:22-29, TermToDuration).
+// Only terms with an active config for the account's KYC region are accepted (same file, :71-78).
+// med v2.0.20 (testnet, me-hub d5d0e10c) adds MsgDoFixedDepositForSctPrompt: the same deposit,
+// with `term` as field 3, also indexed so that contracts can read it through the
+// FixedDepositForSctPrompt query (the only fixed-deposit query a contract may call there).
+export const FIXED_DEPOSIT_TYPE = "/metaearth.wstaking.MsgDoFixedDeposit";
+export const FIXED_DEPOSIT_SCT_TYPE = "/metaearth.wstaking.MsgDoFixedDepositForSctPrompt";
+const fixedDepositCodec = (termField) => ({
+  encode(m, w = BinaryWriter.create()) {
+    if (m.account) w.uint32(10).string(m.account);
+    if (m.principal) {
+      w.uint32(18).fork();
+      w.uint32(10).string(m.principal.denom);
+      w.uint32(18).string(m.principal.amount);
+      w.ldelim();
+    }
+    if (m.term) w.uint32((termField << 3) | 0).int64(BigInt(m.term));
+    return w;
+  },
+  decode(bytes) {
+    const r = bytes instanceof BinaryReader ? bytes : new BinaryReader(bytes);
+    const m = { account: "", principal: { denom: "", amount: "" }, term: 0n };
+    while (r.pos < r.len) {
+      const tag = r.uint32();
+      if (tag >>> 3 === 1) m.account = r.string();
+      else if (tag >>> 3 === 2) {
+        const end = r.uint32() + r.pos;
+        while (r.pos < end) {
+          const t = r.uint32();
+          if (t >>> 3 === 1) m.principal.denom = r.string();
+          else if (t >>> 3 === 2) m.principal.amount = r.string();
+          else r.skipType(t & 7);
+        }
+      } else if (tag >>> 3 === termField) m.term = r.int64();
+      else r.skipType(tag & 7);
+    }
+    return m;
+  },
+  fromPartial: (m) => ({ account: m.account ?? "", principal: m.principal, term: m.term ?? 0 }),
+});
+export const MsgDoFixedDeposit = fixedDepositCodec(4);
+export const MsgDoFixedDepositForSctPrompt = fixedDepositCodec(3);
+
+/** A fixed deposit a contract can read on med v2.0.20 (sct = true), or the plain one. */
+export const fixedDepositMsg = (account, amount, denom, term, { sct = true } = {}) => ({
+  typeUrl: sct ? FIXED_DEPOSIT_SCT_TYPE : FIXED_DEPOSIT_TYPE,
+  value: { account, principal: { denom, amount: String(amount) }, term: Number(term) },
+});
+
+/** The new deposit's id from MsgDoFixedDepositResponse (field 1, uint64). */
+export function fixedDepositIdFrom(bytes) {
+  const r = new BinaryReader(bytes);
+  while (r.pos < r.len) {
+    const tag = r.uint32();
+    if (tag >>> 3 === 1) return r.uint64().toString();
+    r.skipType(tag & 7);
+  }
+  return null;
+}
+
