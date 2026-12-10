@@ -27,6 +27,9 @@ export interface WalletState {
   signer: Signer | null;
   /** In mock mode the screens show a sample account and nothing can be signed. */
   sampleAddress: string | null;
+  /** Read-only: an address being looked at with no wallet. Actions are simulated as it, never signed. */
+  watching: string | null;
+  watch(address: string | null): void;
   connecting: WalletKind | null;
   error: string;
   connect(kind: WalletKind): void;
@@ -40,6 +43,7 @@ export function useWallet(sample: "borrower" | "lender" | "agent" = "borrower"):
   const [signer, setSigner] = useState<Signer | null>(remembered);
   const [connecting, setConnecting] = useState<WalletKind | null>(null);
   const [error, setError] = useState("");
+  const [watching, setWatching] = useState<string | null>(null);
   useEffect(() => {
     if (!signer?.onAccountChange) return;
     return signer.onAccountChange(() => {
@@ -51,6 +55,8 @@ export function useWallet(sample: "borrower" | "lender" | "agent" = "borrower"):
   return {
     signer,
     sampleAddress: mock ? MOCK[sample] : null,
+    watching: signer ? null : watching,
+    watch: setWatching,
     connecting,
     error,
     connect(kind) {
@@ -97,10 +103,23 @@ export function useWalletPresence(): { me: boolean; kp: boolean } {
   return seen;
 }
 
-export function Connect({ w, needsMeId }: { w: WalletState; needsMeId: boolean }) {
+export function Connect({ w, needsMeId, lookFirst }: { w: WalletState; needsMeId: boolean; lookFirst?: { address: string; who: string } }) {
   const { me, kp } = useWalletPresence();
   return (
     <div>
+      {lookFirst && (
+        <div class="lookfirst" style={{ marginBottom: 32 }}>
+          <p>
+            <b>No wallet? Look first.</b> Open the account of {lookFirst.who}, read-only. The chain checks each action as if they sent it;
+            nothing is signed or sent.
+          </p>
+          <div class="btnrow" style={{ marginTop: 12 }}>
+            <button class="btn" onClick={() => w.watch(lookFirst.address)}>
+              Look without a wallet
+            </button>
+          </div>
+        </div>
+      )}
       <p>A wallet with test MEC{needsMeId ? " and an advanced testnet ME ID" : ""}.</p>
       <div class="action" style={{ marginTop: 0 }}>
       <div class="btnrow">
@@ -142,14 +161,19 @@ export function Connect({ w, needsMeId }: { w: WalletState; needsMeId: boolean }
 }
 
 export function WhoBar({ w, extra }: { w: WalletState; extra?: ComponentChildren }) {
-  const addr = w.signer?.address ?? w.sampleAddress;
+  const addr = w.signer?.address ?? w.sampleAddress ?? w.watching;
   if (!addr) return null;
   return (
     <p class="small who">
       <span>
-        {w.signer ? w.signer.name : "Sample account"} · <Addr value={addr} />
+        {w.signer ? w.signer.name : w.watching ? "Read-only, no wallet" : "Sample account"} · <Addr value={addr} />
       </span>
       {extra}
+      {w.watching && (
+        <button class="linkbtn small" onClick={() => w.watch(null)}>
+          Connect a wallet instead
+        </button>
+      )}
       {w.signer && (
         <button class="linkbtn small" onClick={w.disconnect}>
           Disconnect
@@ -256,7 +280,7 @@ export function Action(props: {
 }) {
   const [ph, setPh] = useState<Phase>({ k: "idle" });
   const { w } = props;
-  const sender = w.signer?.address;
+  const sender = w.signer?.address ?? w.watching ?? undefined;
 
   const check = async () => {
     const b = props.build();
@@ -337,20 +361,26 @@ export function Action(props: {
             {mock && props.mockPreview ? props.mockPreview(ph.built) : props.describe(ph.sim.events, ph.built)}
             {!mock && (
               <p class="small muted" style={{ marginTop: 6 }}>
-                Network fee about {mecNumber(ph.sim.feeUmec, 8)} MEC. Nothing moves until you confirm in your wallet.
+                Network fee about {mecNumber(ph.sim.feeUmec, 8)} MEC.{" "}
+                {w.signer ? "Nothing moves until you confirm in your wallet." : "Read-only: this was a simulation, and nothing was sent."}
               </p>
             )}
           </Notice>
         )}
         {ph.k === "ready" && (
           <div class="btnrow" style={{ alignItems: "center" }}>
-            <button class="btn primary" onClick={sign} disabled={mock || !w.signer} aria-describedby={mock ? "mock-sign" : undefined}>
+            <button class="btn primary" onClick={sign} disabled={mock || !w.signer} aria-describedby={mock ? "mock-sign" : w.watching ? "watch-sign" : undefined}>
               {props.confirm}
             </button>
             <button class="linkbtn" onClick={() => setPh({ k: "idle" })}>
               Change the amount
             </button>
           </div>
+        )}
+        {ph.k === "ready" && !mock && w.watching && (
+          <p id="watch-sign" class="small muted">
+            Connect a wallet to do this as yourself.
+          </p>
         )}
         {ph.k === "ready" && mock && (
           <p id="mock-sign" class="small muted">

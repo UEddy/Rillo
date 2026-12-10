@@ -2,7 +2,10 @@
 // each transaction's memo, so the app can rebuild the recorded run straight
 // from the chain. Keep these ids in sync with STEPS in demo/run.mjs.
 
-export type Actor = "lender" | "borrower" | "agent" | "keeper" | "underwriter" | "signer" | "second";
+export type Actor = "lender" | "borrower" | "agent" | "keeper" | "underwriter" | "signer" | "second" | "deployer";
+
+/** Which record a step belongs to; the Run screen shows each as its own section. */
+export type Phase = "deploy" | "run" | "app" | "migrate" | "commitment";
 
 export interface StepDef {
   id: string;
@@ -12,6 +15,8 @@ export interface StepDef {
   why: string;
   /** Expected to be refused by the contract (recorded as a failed tx on purpose). */
   refused?: boolean;
+  /** Default "run": demo/run.mjs's lifecycle. */
+  phase?: Phase;
 }
 
 export const STEPS: StepDef[] = [
@@ -41,10 +46,25 @@ export const STEPS: StepDef[] = [
   { id: "refused_second_wallet", actor: "second", title: "A second wallet with the same ME ID tries", why: "Refused too: a new wallet doesn't escape a default.", refused: true },
   { id: "recover", actor: "borrower", title: "Borrower repays the defaulted debt", why: "First-loss is refilled and the ME ID unfreezes. The default stays on the record." },
   { id: "revoke_agent_line", actor: "borrower", title: "Borrower closes the agent's line", why: "People stay in control of what their agents can do." },
+  // deploy/deploy.mjs: the deployer hands both admin powers to the multisig
+  { id: "deploy_propose_admin", phase: "deploy", actor: "deployer", title: "Deployer proposes the multisig as Rillo's admin", why: "The deployer starts as admin only until the multisig accepts." },
+  { id: "deploy_ms_propose", phase: "deploy", actor: "signer", title: "Signer 1 proposes, in the multisig, to accept", why: "Accepting is itself a multisig proposal." },
+  { id: "deploy_ms_vote", phase: "deploy", actor: "signer", title: "Signer 2 votes yes", why: "Two of three agree." },
+  { id: "deploy_ms_execute", phase: "deploy", actor: "signer", title: "The multisig accepts: it is Rillo's admin", why: "From here no single key can change the rules." },
+  // the web app, signed with ME's Meta Earth Wallet (demo/runs/wallet-e2e.md)
+  { id: "app_borrow", phase: "app", actor: "borrower", title: "Borrower borrows in the web app, signed in Meta Earth Wallet", why: "ME's own wallet signs the contract call." },
+  { id: "app_repay", phase: "app", actor: "borrower", title: "Borrower repays in the web app, signed in Meta Earth Wallet", why: "ME's own wallet signs the contract call." },
+  { id: "app_deposit", phase: "app", actor: "lender", title: "Lender deposits in the web app", why: "ME's own wallet signs the contract call." },
+  { id: "app_withdraw", phase: "app", actor: "lender", title: "Lender withdraws in the web app", why: "ME's own wallet signs the contract call." },
+  { id: "app_fund_vault", phase: "app", actor: "borrower", title: "Borrower tops up the repayment vault in the web app", why: "ME's own wallet signs the contract call." },
+  // deploy/migrate.mjs: ME Hub changed a query, Rillo moved to 0.3.1 through the multisig
+  { id: "migrate_propose", phase: "migrate", actor: "signer", title: "Signer 1 proposes moving Rillo to 0.3.1", why: "Testnet's med v2.0.20 changed which fixed-deposit query a contract may call." },
+  { id: "migrate_vote", phase: "migrate", actor: "signer", title: "Signer 2 votes yes", why: "Two of three agree." },
+  { id: "migrate_execute", phase: "migrate", actor: "signer", title: "The multisig runs the migrate", why: "Same address and state, new code; the deployer took no part." },
   // demo/commitment.mjs, after the run: ME's second capability, a locked fixed deposit
-  { id: "fixed_deposit", actor: "borrower", title: "Borrower locks MEC in an ME fixed deposit", why: "ME Hub's own savings product: the money stays locked until the term ends." },
-  { id: "refused_foreign_deposit", actor: "borrower", title: "Borrower names someone else's fixed deposit", why: "Refused: ME's query looks a deposit up by id alone, so Rillo checks the owner itself.", refused: true },
-  { id: "verify_commitment", actor: "borrower", title: "Borrower proves their own fixed deposit", why: "Rillo reads the deposit from ME Hub and adds the commitment bonus, once per ME ID." },
+  { id: "fixed_deposit", phase: "commitment", actor: "borrower", title: "Borrower locks MEC in an ME fixed deposit", why: "ME Hub's own savings product: the money stays locked until the term ends." },
+  { id: "refused_foreign_deposit", phase: "commitment", actor: "borrower", title: "Borrower names someone else's fixed deposit", why: "Refused: ME's query looks a deposit up by id alone, so Rillo checks the owner itself.", refused: true },
+  { id: "verify_commitment", phase: "commitment", actor: "borrower", title: "Borrower proves their own fixed deposit", why: "Rillo reads the deposit from ME Hub and adds the commitment bonus, once per ME ID." },
 ];
 
 export const stepById = new Map(STEPS.map((s) => [s.id, s]));
@@ -57,6 +77,25 @@ export const ACTOR_LABEL: Record<Actor, string> = {
   underwriter: "Underwriter",
   signer: "Admin signer",
   second: "Second wallet",
+  deployer: "Deployer",
+};
+
+export const PHASES: { phase: Phase; title: string; lead: string; record: string }[] = [
+  { phase: "deploy", title: "Deploy and hand-over", lead: "Both admin powers move from the deployer to the 2-of-3 multisig.", record: "DEPLOY.md" },
+  { phase: "run", title: "The lifecycle", lead: "One borrower, start to finish, on a shortened copy: 10-minute loans instead of 14 days.", record: "demo/runs" },
+  { phase: "app", title: "In the web app, with Meta Earth Wallet", lead: "The same borrower, signing in ME's own wallet extension.", record: "demo/runs/wallet-e2e.md" },
+  { phase: "migrate", title: "Upgrade to 0.3.1", lead: "ME Hub testnet moved to med v2.0.20; two of three signers moved Rillo with it.", record: "SECURITY.md" },
+  { phase: "commitment", title: "ME fixed deposit: the commitment bonus", lead: "A locked ME Hub fixed deposit, read by the contract through ME's own query.", record: "demo/runs" },
+];
+
+const DEPLOY_MEMOS: Record<string, string> = {
+  "rillo deploy: propose multisig as admin": "deploy_propose_admin",
+  "rillo deploy: multisig proposes accepting admin": "deploy_ms_propose",
+  "rillo deploy: second signer votes yes": "deploy_ms_vote",
+  "rillo deploy: multisig executes accept_admin": "deploy_ms_execute",
+  "rillo deploy: multisig proposes migrate": "migrate_propose",
+  "rillo deploy: second signer votes yes on migrate": "migrate_vote",
+  "rillo deploy: multisig executes migrate": "migrate_execute",
 };
 
 export interface RunEntry {
@@ -78,5 +117,10 @@ export interface RunEntry {
 
 export const memoStepId = (memo: string): string | null => {
   const m = memo.match(/^rillo demo: ([a-z_]+)$/);
-  return m ? m[1] : null;
+  if (m) return m[1];
+  const app = memo.match(/^rillo app: (borrow|repay|deposit|withdraw|fund vault)$/);
+  if (app) return `app_${app[1].replace(" ", "_")}`;
+  return DEPLOY_MEMOS[memo] ?? null;
 };
+
+export const phaseOf = (e: { step: StepDef | null }): Phase => e.step?.phase ?? "run";

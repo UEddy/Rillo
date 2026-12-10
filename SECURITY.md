@@ -103,7 +103,7 @@ Severity:
 | F-06 | Low | **The auto-repay window could pre-empt promotion.** A stranger could auto-repay early and deny the step up. | `the_auto_repay_window_cannot_pre_empt_promotion` | Fixed `6dae2dd`: `autorepay_window_secs ≤ loan_term_secs − min_promotion_age_secs`. |
 | F-10 | Low | **Admin and underwriter could be the same key.** | `admin_and_underwriter_must_differ` | Fixed `6dae2dd`: enforced in config, ProposeAdmin and AcceptAdmin. |
 | F-12 | Low | **Treasury (or admin or underwriter) could be the contract**, so fees would sit uncounted. | `the_treasury_cannot_be_the_contract` | Fixed `6dae2dd` |
-| F-13 / B5 | Low | **Migrate checked nothing.** 0.1.x state also lacks the new indexes. | `migrate_refuses_foreign_state_and_downgrades`, `b5_migrate_refuses_state_without_the_new_indexes` | Fixed `6dae2dd` and `fd2f4db`: migrate refuses foreign contract state, a downgrade, and state older than 0.2.0. Only the wasm admin can call migrate; wasmd enforces that. |
+| F-13 / B5 | Low | **Migrate checked nothing.** 0.1.x state also lacks the new indexes. | `migrate_refuses_foreign_state_and_downgrades`, `b5_migrate_refuses_state_without_the_new_indexes` | Fixed `6dae2dd` and `fd2f4db`: migrate refuses foreign contract state, a downgrade, and state older than 0.2.0 (raised to 0.3.0 in 0.3.0, Known limit 12). Only the wasm admin can call migrate; wasmd enforces that. |
 | B4 | Low | **The admin could re-lock deposits** by raising `loan_term_secs`, because the lock was computed from the current config. | `b4_config_change_cannot_relock_deposits` | Fixed `fd2f4db`: the unlock time is fixed at deposit. |
 | A9 | Info | **An unknown numeric KYC level ("9") counted as verified.** | `a9_unknown_numeric_kyc_level_is_not_treated_as_verified`, `bad_chain_answers_never_grant_credit` | Fixed `6dae2dd`: only me-hub's enum values 0 to 5 are accepted (`proto/metaearth/did/did.proto:16-21`). Anything else fails closed. |
 | F-11 | Info | **SetCap with an empty reason produced an empty attribute**, which wasmd rejects. | `set_cap_needs_a_reason` | Fixed `6dae2dd`: `EmptyReason` error. |
@@ -273,13 +273,20 @@ query. The unit tests passed throughout because the mock ME Hub answered the old
 
 ## Not verified
 
-- **Mock chain only.** All tests run against a mock ME Hub. The Did and FixedDeposit
-  answer shapes follow me-hub's source and the live testnet LCD's JSON, and the re-bind
-  behaviour (A7) was read in me-hub `1e9eff8`. None of it has been run as a transaction
-  on chain yet: the contract isn't deployed.
-- **The deploy handover has not run on chain.** `deploy.mjs`'s order is tested with a
-  recorded fake client (`deploy/multisig.test.mjs`) and the contract side with the real
-  cw3-fixed-multisig in cw-multi-test; the first real run is Eddy's testnet deploy.
+- **The unit tests use a mock chain.** The Did and fixed-deposit answer shapes come from
+  me-hub's source and the live LCD. The re-bind behaviour (A7) was read in me-hub `1e9eff8` and
+  has not been triggered on chain. These paths have run as real transactions on testnet
+  (DEMO.md, `demo/runs/`):
+  - the deploy and the multisig handover;
+  - the 26-step lifecycle (25 sent);
+  - six wallet-signed loans;
+  - the 0.3.1 migration;
+  - the commitment bonus with a refused foreign deposit.
+
+  The mock missed one chain change, med v2.0.20's new fixed-deposit query, until the live run
+  (0.3.1 above).
+- **Mainnet is untested.** Nothing runs there. Its fixed-deposit path, the old
+  `FixedDeposit` query, is covered by the tests and by the fallback, not by a live transaction.
 - **Left as Info (third audit):** an empty `treasury` defaults to the deployer, which then
   still receives protocol fees after the handover (income, not control; set a treasury key
   to avoid it); Rillo's pending admin isn't queryable, so a later stale `ProposeAdmin` by

@@ -174,6 +174,9 @@ The demo copy (shortened terms, DEMO.md) runs on `mechain_400-1`:
 - **Upgrade through the multisig:** [`demo/runs/me170zs9uj….migrate.md`](demo/runs/me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu.migrate.md).
   med v2.0.20 changed which fixed-deposit query a contract may call. 0.3.1 handles both versions
   (SECURITY.md), and two of the three signers moved the live copy to it.
+- **Try it with no wallet:** the web app's Borrow screen has "Look without a wallet". It opens the run's borrower
+  read-only, and each action is simulated on chain as that borrower, with nothing signed. The Run screen lists all
+  41 transactions in five sections, and a mistyped address is caught by its bech32 checksum before the chain is asked.
 - **Check it yourself, no keys:** `node deploy/deploy.mjs --verify me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu deploy/admin.demo.json`.
   It reads both admin powers back and checks the code hashes against the pinned builds.
 
