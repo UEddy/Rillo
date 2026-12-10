@@ -119,11 +119,34 @@
       "hash": "3A5563DDE6AF8F57DFFE23C37CAFAE2A2924701D03D0E8885031AEDC5A05CB8B",
       "height": 5780085,
       "summary": "late (on_time false), tier 0"
+    },
+    "mark_default": {
+      "hash": "78C189458EE4B02C122A69AFF5E371FDD54DB9911F9C6EBF9753B65EB41088E8",
+      "summary": "first-loss absorbed 5000000, senior 0"
+    },
+    "refused_frozen": {
+      "hash": "F79E500D5C8C81B2262EE9458397295726E0CED64E60B0B69DB69B487E9888F3",
+      "height": 5780254,
+      "summary": "refused: credit is frozen"
+    },
+    "refused_second_wallet": {
+      "skipped": "no wallet holding the same ME ID on testnet (see DEMO.md)"
+    },
+    "recover": {
+      "hash": "12B1578A9C5EDA97DB66297A5A4AA5D607E19DA949E1D81C5AAC909637A7C531",
+      "height": 5780255,
+      "summary": "status recovered, unfrozen"
+    },
+    "revoke_agent_line": {
+      "hash": "6FC73C1257E84CD0281BFFECDD030F5B05474035E13D1317B6F865E93D77D0F2",
+      "height": 5780256,
+      "summary": "line revoked"
     }
   },
   "props": {
     "pause": "2",
     "unpause": "3"
   },
-  "reason": "Cap lowered to 0.25 MEC from 0.5 MEC: 3 loans opened in 10 minutes."
+  "reason": "Cap lowered to 0.25 MEC from 0.5 MEC: 3 loans opened in 10 minutes.",
+  "finished": "2026-12-10T22:17:39.745Z"
 }
