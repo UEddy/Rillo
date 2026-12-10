@@ -19,20 +19,23 @@ interface Account {
   lines: AgentLine[];
   offers: LineOffer[];
   balance: bigint;
+  /** The pool's money free to lend now (pool.idle); a loan above it is refused. */
+  idle: bigint | null;
 }
 
 async function loadAccount(address: string): Promise<Account> {
   const a = api();
   // credit_by_address resolves the ME ID itself, so it joins the first round
   const [me, cfg, balance, credit] = await Promise.all([a.meId(address), a.config(), a.balance(address), a.creditByAddress(address).catch(() => undefined)]);
-  if (!me) return { me, cfg, loans: [], vault: "0", lines: [], offers: [], balance };
-  const [loans, vault, lines, offers] = await Promise.all([
+  if (!me) return { me, cfg, loans: [], vault: "0", lines: [], offers: [], balance, idle: null };
+  const [loans, vault, lines, offers, idle] = await Promise.all([
     a.loansByDid(me.did),
     a.vault(me.did).catch(() => "0"),
     a.agentLinesByDid(me.did).catch(() => []),
     a.agentOffersByDid(me.did).catch(() => []),
+    a.pool().then((p) => BigInt(p.pool.idle)).catch(() => null),
   ]);
-  return { me, cfg, credit, loans, vault, lines, offers, balance };
+  return { me, cfg, credit, loans, vault, lines, offers, balance, idle };
 }
 
 const TABS = ["Borrow", "Repay", "More"] as const;
@@ -48,8 +51,9 @@ export default function Borrow() {
 function Signed({ w, address }: { w: WalletState; address: string }) {
   const acc = useAsync(() => loadAccount(address), [address]);
   const [picked, setTab] = useState<Tab | null>(null);
-  if (acc.state === "loading") return <Loading what="your account" />;
+  // after an action, reload keeps the panels (and the action's result) on screen
   if (acc.state === "error") return <ReadError error={acc.error} retry={acc.reload} what="your account" />;
+  if (!acc.data) return <Loading what="your account" />;
   const d = acc.data;
   const reload = acc.reload;
   const active = d.loans.filter((l) => l.status === "active").sort((x, y) => tsToMs(x.due_at) - tsToMs(y.due_at));
@@ -170,8 +174,10 @@ function BorrowPanel({ w, d, onDone }: { w: WalletState; d: Account; onDone: () 
   const [v, setV] = useState("");
   const cfg = d.cfg;
   const avail = BigInt(d.credit!.available);
-  // the limit covers principal + fee
-  const maxPrincipal = (avail * 10_000n) / (10_000n + BigInt(cfg.fee_bps));
+  // the limit covers principal + fee; the pool can only lend what it holds idle
+  const byCredit = (avail * 10_000n) / (10_000n + BigInt(cfg.fee_bps));
+  const poolBound = d.idle !== null && d.idle < byCredit;
+  const maxPrincipal = poolBound ? d.idle! : byCredit;
   const build = (): Built | { invalid: string } => {
     const u = parseMec(v);
     if (u === null || u <= 0n) return { invalid: "Enter an amount, like 0.1." };
@@ -226,7 +232,11 @@ function BorrowPanel({ w, d, onDone }: { w: WalletState; d: Account; onDone: () 
         value={v}
         set={setV}
         max={maxPrincipal}
-        hint={`Up to ${mecNumber(maxPrincipal)} MEC: your available ${mecNumber(avail)} MEC covers the loan and its ${cfg.fee_bps / 100}% fee.`}
+        hint={
+          poolBound
+            ? `Up to ${mecNumber(maxPrincipal)} MEC: that is all the pool has free to lend right now (your credit would allow ${mecNumber(byCredit)} MEC).`
+            : `Up to ${mecNumber(maxPrincipal)} MEC: your available ${mecNumber(avail)} MEC covers the loan and its ${cfg.fee_bps / 100}% fee.`
+        }
       />
       <Action
         w={w}
@@ -257,8 +267,10 @@ function BorrowPanel({ w, d, onDone }: { w: WalletState; d: Account; onDone: () 
 function RepayPanel({ w, d, onDone }: { w: WalletState; d: Account; onDone: () => void }) {
   const open = d.loans.filter((l) => l.status === "active" || l.status === "defaulted").sort((a, b) => tsToMs(a.due_at) - tsToMs(b.due_at));
   const [id, setId] = useState<number | null>(open[0]?.id ?? null);
-  if (!open.length) return <p class="muted">Nothing to repay. Every loan on this ME ID is settled.</p>;
-  const loan = open.find((l) => l.id === id) ?? open[0];
+  // the loan just repaid: keeps the Action (and its receipt) mounted after the reload empties `open`
+  const [held, setHeld] = useState<Loan | null>(null);
+  const loan = open.find((l) => l.id === id) ?? open[0] ?? held;
+  if (!loan) return <p class="muted">Nothing to repay. Every loan on this ME ID is settled.</p>;
   const owed = BigInt(loan.principal) + BigInt(loan.fee) - BigInt(loan.repaid);
   const build = (): Built => ({ msg: { repay: { loan_id: loan.id } }, funds: [{ denom: DENOM, amount: owed.toString() }], memo: memo("repay") });
   const describe = (ev: TxEvent[]) => {
@@ -281,6 +293,7 @@ function RepayPanel({ w, d, onDone }: { w: WalletState; d: Account; onDone: () =
   };
   return (
     <>
+      {open.length ? (
       <fieldset style={{ border: 0, padding: 0, margin: 0 }}>
         <legend class="label">Which loan</legend>
         <ul class="rows">
@@ -304,13 +317,20 @@ function RepayPanel({ w, d, onDone }: { w: WalletState; d: Account; onDone: () =
           })}
         </ul>
       </fieldset>
+      ) : (
+        <p class="muted">Nothing else to repay. Every loan on this ME ID is settled.</p>
+      )}
       <Action
         w={w}
         contract={api().contract}
         build={build}
         check={`Check repaying #${loan.id}`}
         confirm="Repay in wallet"
-        onDone={onDone}
+        finalOnceDone={!open.length}
+        onDone={() => {
+          setHeld(loan);
+          onDone();
+        }}
         describe={describe}
         mockPreview={() => (
           <>

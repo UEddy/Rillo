@@ -118,6 +118,23 @@ The agents (Node 22) test without a network or key:
 cd agents && npm ci && npm test
 ```
 
+## Live on ME Hub testnet
+
+The demo copy (shortened terms, DEMO.md) runs on `mechain_400-1`:
+
+| What | Address / code | |
+|---|---|---|
+| Rillo contract 0.3.0 | `me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu` (code 110) | [explorer](https://www.explorer-testnet.me/en-US/accountDetails/me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu?netType=hub) |
+| Admin: 2-of-3 multisig, cw3-fixed-multisig v1.1.2 | `me1j9l4pdzxc76luadt9wu7neywt4x22jadw75dczjd83ums35nejqsyweqzt` (code 109) | [explorer](https://www.explorer-testnet.me/en-US/accountDetails/me1j9l4pdzxc76luadt9wu7neywt4x22jadw75dczjd83ums35nejqsyweqzt?netType=hub) |
+
+- **Run records:** [`demo/runs/me170zs9uj….md`](demo/runs/me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu.md). That's the full lifecycle, 25 of 26
+  steps with tx hashes. Step 24 needs a second wallet with the same ME ID, which testnet doesn't
+  have.
+- **Wallet records:** [`demo/runs/wallet-e2e.md`](demo/runs/wallet-e2e.md) has six borrows and repays
+  signed in the web app with ME's own Meta Earth Wallet.
+- **Check it yourself, no keys:** `node deploy/deploy.mjs --verify me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu deploy/admin.demo.json`.
+  It reads both admin powers back and checks the code hashes against the pinned builds.
+
 ## Status
 
 Not audited. The real settings are for testnet; any mainnet deployment would use tiny

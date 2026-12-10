@@ -24,6 +24,14 @@ Both configs pass the contract's `validate_config`, checked by the test
 replays this exact plan, amounts and timings, and checks every window edge to the
 second.
 
+## The recorded run
+
+The demo copy `me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu` ran the whole plan on 2026-12-10, from 21:51 to 22:17 UTC. Every hash and
+explorer link is in [`demo/runs/me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu.md`](demo/runs/me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu.md). The web app's Run screen rebuilds the
+same list straight from the chain, from the `rillo demo: <step>` memos. The same borrower then
+borrowed and repaid in the web app with ME's Meta Earth Wallet:
+[`demo/runs/wallet-e2e.md`](demo/runs/wallet-e2e.md).
+
 ## What the run shows
 
 `demo/run.mjs` sends 26 steps and prints every tx hash with an explorer link. Those

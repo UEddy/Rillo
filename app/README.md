@@ -63,20 +63,28 @@ Brand, palette, type and motion: [BRAND.md](BRAND.md).
 
 ## Signing
 
-- **Meta Earth Wallet (`window.meWallet`), primary.** The requests follow the extension's
-  own validation (version 3.5.10, read from its code): `requestTransaction` with
-  `transactionType: "ContractExecution"`, string fields only, and `msg` and `funds` as
-  JSON strings. `scripts/test-mewallet.mjs` replays those rules against the app's adapter.
-  The extension doesn't tell pages which network it's on. So the app tells users to
-  switch it to Testnet, and after sending it checks for the transaction on testnet.
-- **Keplr, fallback.** It suggests `mechain_400-1` with coin type 118 (plain secp256k1,
-  which me-hub accepts), signs with `signDirect`, and broadcasts through the LCD.
-- **Before any signature**, the app encodes the exact `MsgExecuteContract`, simulates it
-  against the chain, and shows what will happen from the contract's own response. A
-  refusal shows the contract's reason and how to fix it. This was tested live against a
-  testnet contract, both from an account with a public key and from one without.
-- **Not yet tested end to end:** a real signature from either wallet. Nothing has been
-  deployed.
+- **Meta Earth Wallet (`window.meWallet`), primary. Tested end to end on testnet.**
+  - On 2026-12-10, ME's own extension (3.5.10) signed six borrows and repays from this app
+    against the live demo copy. The hashes and how it ran are in
+    [`demo/runs/wallet-e2e.md`](../demo/runs/wallet-e2e.md).
+  - The requests follow the extension's own validation: `requestTransaction` with
+    `transactionType: "ContractExecution"`, string fields only, and `msg` and `funds` as JSON
+    strings. `scripts/test-mewallet.mjs` replays those rules against the app's adapter.
+  - The extension signs with secp256k1 (`SIGN_MODE_DIRECT`), sends the transaction through ME's
+    backend, and answers `{ txHash }`. The app then waits for the block and shows the contract's
+    result with an explorer link.
+  - The extension doesn't tell pages which network it's on, so the app tells users to switch it to
+    Testnet (click the avatar, then Switch Network).
+  - Its import screen takes 12-word phrases only. A 24-word key can be imported as a private key
+    with the Sha256 address type, which gives the same `me1…` address as CosmJS and Keplr.
+- **Keplr, fallback.**
+  - It suggests `mechain_400-1` with coin type 118 (plain secp256k1, which me-hub accepts).
+  - It signs with `signDirect` and broadcasts through the LCD.
+  - Not tested with a real Keplr install.
+- **Before any signature**, the app encodes the exact `MsgExecuteContract` and simulates it against
+  the chain. It shows what will happen from the contract's own response. A refusal shows the
+  contract's reason and how to fix it. For example, the pool has too little free to lend, or the
+  amount plus the fee is over the limit. Nothing is signed then.
 
 ## Quality checks and measured results
 

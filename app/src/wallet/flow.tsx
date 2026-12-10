@@ -114,7 +114,7 @@ export function Connect({ w, needsMeId }: { w: WalletState; needsMeId: boolean }
       </div>
       <p id="mw-note" class="small muted" style={{ marginTop: 8 }}>
         {me ? (
-          <>Switch the wallet to Testnet first: it doesn't tell pages which network it's on.</>
+          <>Switch the wallet to Meta Earth Testnet first (click its avatar, then Switch Network). It doesn't tell pages which network it's on.</>
         ) : (
           <>
             Meta Earth Wallet isn't in this browser.{" "}
@@ -249,6 +249,8 @@ export function Action(props: {
   confirm: string;
   risk?: string;
   onDone?: () => void;
+  /** Hide the check button once done (the action can't be repeated, e.g. the loan is settled). */
+  finalOnceDone?: boolean;
   /** Mock mode: a preview built from the sample data instead of a simulation. */
   mockPreview?: (built: Built) => ComponentChildren;
 }) {
@@ -320,7 +322,7 @@ export function Action(props: {
   return (
     <div class="action">
       {props.risk && <p class="small muted" style={{ marginTop: 12 }}>{props.risk}</p>}
-      {(ph.k === "idle" || ph.k === "refused" || ph.k === "failed" || ph.k === "done") && (
+      {(ph.k === "idle" || ph.k === "refused" || ph.k === "failed" || (ph.k === "done" && !props.finalOnceDone)) && (
         <div class="btnrow">
           <button class="btn primary" onClick={check} disabled={busy}>
             {props.check}

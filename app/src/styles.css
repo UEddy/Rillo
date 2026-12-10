@@ -1578,6 +1578,9 @@ details summary {
 .nav.tone .navlink[aria-current="page"] {
   color: #ecedef;
 }
+.nav.tone .status.live {
+  color: #a3a8b0;
+}
 .nav.tone .status.sample {
   color: #ecedef;
   background: rgba(236, 237, 239, 0.08);
@@ -2200,6 +2203,12 @@ html:not(.lit) .nav.tone .brand .dot {
   .status.sample {
     padding: 4px 8px;
     font-size: 12px;
+  }
+}
+/* the live chip's block details need room the header doesn't have below 700px */
+@media (max-width: 699px) {
+  .status-more {
+    display: none;
   }
 }
 /* a narrow phone: the header shows the symbol alone (the wordmark stays in the footer), so the
