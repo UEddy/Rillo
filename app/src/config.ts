@@ -12,7 +12,7 @@
 // - faucet: me-docs node.md and testnet-node-setup-guide.md
 
 /** The demo copy's address. Paste it here after deploying (the one setting). */
-const DEPLOYED_CONTRACT = "";
+const DEPLOYED_CONTRACT = "me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu";
 // VITE_RILLO_CONTRACT overrides it for local testing only.
 export const RILLO_CONTRACT: string = (import.meta.env.VITE_RILLO_CONTRACT as string | undefined) || DEPLOYED_CONTRACT;
 

@@ -75,9 +75,30 @@ export function useWallet(sample: "borrower" | "lender" | "agent" = "borrower"):
   };
 }
 
+/**
+ * Which wallets the page can see. Extensions inject `window.meWallet` / `window.keplr`
+ * after the page starts, often after the first render (seen with Meta Earth Wallet
+ * 3.5.10), so look again on load and every 250 ms for 5 s, not only once.
+ */
+export function useWalletPresence(): { me: boolean; kp: boolean } {
+  const [seen, setSeen] = useState(() => ({ me: hasMeWallet(), kp: hasKeplr() }));
+  useEffect(() => {
+    const look = () => setSeen((s) => (s.me === hasMeWallet() && s.kp === hasKeplr() ? s : { me: hasMeWallet(), kp: hasKeplr() }));
+    const t = setInterval(look, 250);
+    const stop = setTimeout(() => clearInterval(t), 5000);
+    window.addEventListener("load", look);
+    look();
+    return () => {
+      clearInterval(t);
+      clearTimeout(stop);
+      window.removeEventListener("load", look);
+    };
+  }, []);
+  return seen;
+}
+
 export function Connect({ w, needsMeId }: { w: WalletState; needsMeId: boolean }) {
-  const me = hasMeWallet();
-  const kp = hasKeplr();
+  const { me, kp } = useWalletPresence();
   return (
     <div>
       <p>A wallet with test MEC{needsMeId ? " and an advanced testnet ME ID" : ""}.</p>
