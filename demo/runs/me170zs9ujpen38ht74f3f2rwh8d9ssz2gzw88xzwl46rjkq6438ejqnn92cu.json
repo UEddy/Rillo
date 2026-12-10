@@ -1,0 +1,129 @@
+{
+  "contract": "me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu",
+  "chain": "mechain_400-1",
+  "started": "2026-12-10T21:50:59.335Z",
+  "addrs": {
+    "lender": "me1pvkzqy7h2c35ttpj077qlsfszym2mx70tq9ey5",
+    "borrower": "me1fpcsz0ldu7wy3wqf2jk5u6hzsatrqrqrmkaus6",
+    "agent": "me15703aqlkxhv93uacfez403hwzpn5y2883aaplt",
+    "keeper": "me1vme9jyxeafgqksryhs0z7kqrm4l6ev3plnrcse",
+    "underwriter": "me1awqtc9tju3lga57xv3cp9z0xxzx3zzvg343lj4",
+    "signer1": "me1kl92nv4yknvsqws4r6vhcqdpuy60vqrxp8h3rp",
+    "signer2": "me15vs6f28ce5p86dk5mznps6ausq7hp7ntwshqx6",
+    "signer3": "me1s6kd297fuwhtkxc3029t0ku757knyyxg6n2cn9"
+  },
+  "loans": {
+    "onTime": "1",
+    "late": "2",
+    "agent": "3",
+    "def": "4"
+  },
+  "steps": {
+    "ms_pause_propose": {
+      "hash": "2BDDBD02F8D621A761B6DC52A939D6CEA3DDB2F86D2C904EA6D368F857441665",
+      "height": 5779932,
+      "summary": "proposal 2: 1 of 2 votes"
+    },
+    "ms_pause_vote": {
+      "hash": "8301D875EACF13BC956F72DBDCC7BAEC7E178D9790144BC12638535A592B8838",
+      "height": 5779934,
+      "summary": "proposal 2: 2 of 2 votes, passed"
+    },
+    "ms_pause_execute": {
+      "hash": "85A83DC84F22C7B56B2987A9F1DA2DFCEC408950495170DF5FC8A9FA5EE21E62",
+      "height": 5779935,
+      "summary": "Rillo paused by the multisig"
+    },
+    "refused_paused": {
+      "hash": "01820874274DF6DBC77ADCCB1CFFBDD9A1B7B734139D32FB6AC4C35A955BB3C2",
+      "height": 5779936,
+      "summary": "refused: borrowing is paused"
+    },
+    "ms_unpause_propose": {
+      "hash": "2E38C2E574BA7E1B5DFA651F6470A48B57C2AC27F2FA29488A2D4A3009D11711",
+      "height": 5779937,
+      "summary": "proposal 3: 1 of 2 votes"
+    },
+    "refused_single_signer": {
+      "hash": "FE26BE509C8D325FB7DA52B38FB83AB510E0FD58916F918FEE4269FFAF2FD856",
+      "height": 5779938,
+      "summary": "refused: one signer can't execute alone"
+    },
+    "ms_unpause_vote": {
+      "hash": "85A7B918D12C6AD5E108909343EE9AD41301EC7574092A235213CEBBD20CF267",
+      "height": 5779939,
+      "summary": "proposal 3: 2 of 2 votes, passed"
+    },
+    "ms_unpause_execute": {
+      "hash": "8C47712D2D111EB7DD64020D5DFE783C1CB0D7A6B3FBDB908CD832BEECC7D860",
+      "height": 5779940,
+      "summary": "Rillo unpaused by the multisig"
+    },
+    "deposit_senior": {
+      "hash": "96940FF6B2380BD98510D15E57126530BF18F019AECBC94871C209B7EFB276A0",
+      "height": 5779942,
+      "summary": "deposited"
+    },
+    "deposit_first_loss": {
+      "hash": "8DB801D3D3226789CB47C4A291FFDCA621FE393B3F2DBDC9CE37CB7A4F6F4122",
+      "height": 5779943,
+      "summary": "deposited"
+    },
+    "borrow_on_time": {
+      "hash": "04A9B4C0C375EE34C8A90166EA509FE34C0224E5CA5A09A02774B0919DE171C6",
+      "height": 5779944,
+      "summary": "loan 1"
+    },
+    "repay_on_time": {
+      "hash": "065FA77380F4A6490FDE96D8A2A1C715B015A7A347A1EB242859D333A67975DF",
+      "height": 5779959,
+      "summary": "on time, promoted to tier 1"
+    },
+    "borrow_late": {
+      "hash": "D87F8D7617BFC80964643B8E8FEFE35F6FDE6255D48B92CE3B45B53ADFA5045D",
+      "height": 5779960,
+      "summary": "loan 2"
+    },
+    "open_agent_line": {
+      "hash": "B3332166B8E6963BA5CC8B4AF6C6F531EB61BD65183558FBE467057C703FF8B8",
+      "height": 5779961,
+      "summary": "offered: pending until the agent accepts"
+    },
+    "accept_agent_line": {
+      "hash": "7A37ECE7EEB52A86BB3082ABA94A1313CE972CE64778058F1BAF8BFCF3CE4583",
+      "summary": "accepted by the agent: line live"
+    },
+    "agent_borrow": {
+      "hash": "0CDF5133F1333B38698D140057BDE6124EEC33BEDBD39E5FB44E1DE21CB9FA64",
+      "summary": "loan 3 through MCP, on the borrower's ME ID"
+    },
+    "underwriter_lower": {
+      "hash": "77B0A2657C07C8FEA0646D7B3613B1B27C8E9E1468CB79483A8FE43467C5F5C4",
+      "summary": "cap 0.25 MEC (template): \"Cap lowered to 0.25 MEC from 0.5 MEC: 3 loans opened in 10 minutes.\""
+    },
+    "fund_vault": {
+      "hash": "CB1F85CDB205F9B6BC672495B13A7313E205B9CACDD76969232041C49B7F0A6C",
+      "height": 5779968,
+      "summary": "vault +5050000"
+    },
+    "auto_repay": {
+      "hash": "B68037D1D25C52F626FC199BB8785265D3E90493E5876010E1DCBF39C7E7E846",
+      "summary": "keeper agent: repaid from vault, on_time true"
+    },
+    "borrow_default": {
+      "hash": "4E507A562D36E7DE2E4A7C832C8C489207D2E4ED4FBBCC76422502C25C60C074",
+      "height": 5780067,
+      "summary": "loan 4"
+    },
+    "repay_late": {
+      "hash": "3A5563DDE6AF8F57DFFE23C37CAFAE2A2924701D03D0E8885031AEDC5A05CB8B",
+      "height": 5780085,
+      "summary": "late (on_time false), tier 0"
+    }
+  },
+  "props": {
+    "pause": "2",
+    "unpause": "3"
+  },
+  "reason": "Cap lowered to 0.25 MEC from 0.5 MEC: 3 loans opened in 10 minutes."
+}
