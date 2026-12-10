@@ -287,7 +287,8 @@ default events (`score.rs`, `contract.rs` in `apply_payment`, `promotion_check` 
 3. **A default pauses all new loans until recovery.** It nearly empties first-loss,
    which drops below the 10% minimum ratio (asserted in the demo test). That holds at
    any term. With the small demo pool, one default pauses everyone. Size the real pool
-   so one tier-0 default doesn't empty first-loss.
+   so one tier-0 default doesn't empty first-loss: first-loss ≥ 10% of the pool + 0.9 × the
+   loss to absorb (README, "Who it is for").
 4. **The windows are tight but workable.** In the demo:
    - auto-repay has 120 s (about 24 blocks),
    - the late repayment has 300 s (about 60 blocks),
