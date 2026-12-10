@@ -1,7 +1,7 @@
 # Rillo demo run on mechain_400-1
 
 Contract: [me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu](https://www.explorer-testnet.me/en-US/accountDetails/me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu?netType=hub)
-Started: 2026-12-10T21:50:59.335Z
+Started: 2026-12-10T21:50:59.335Z  Finished: 2026-12-10T22:17:39.745Z
 
 | # | Step | Signer | Result | Tx |
 |---|------|--------|--------|----|
@@ -26,8 +26,8 @@ Started: 2026-12-10T21:50:59.335Z
 | 19 | Keeper agent auto-repays the agent loan from the vault (window opens 120 s before due) | keeper | keeper agent: repaid from vault, on_time true | [B68037D1D2...](https://www.explorer-testnet.me/en-US/transactions/B68037D1D25C52F626FC199BB8785265D3E90493E5876010E1DCBF39C7E7E846?netType=hub) |
 | 20 | Borrower borrows 0.05 MEC (will not repay) | borrower | loan 4 | [4E507A562D...](https://www.explorer-testnet.me/en-US/transactions/4E507A562D36E7DE2E4A7C832C8C489207D2E4ED4FBBCC76422502C25C60C074?netType=hub) |
 | 21 | Borrower repays after due, inside the 300 s grace: late, tier 1 -> 0 | borrower | late (on_time false), tier 0 | [3A5563DDE6...](https://www.explorer-testnet.me/en-US/transactions/3A5563DDE6AF8F57DFFE23C37CAFAE2A2924701D03D0E8885031AEDC5A05CB8B?netType=hub) |
-| 22 | Keeper agent marks the loan defaulted: first-loss absorbs it, ME ID frozen | keeper | pending | |
-| 23 | Borrower asks for 0.01 MEC: refused (frozen) | borrower | pending | |
-| 24 | Second wallet with the same ME ID asks: refused (frozen) | second | pending | |
-| 25 | Borrower repays the defaulted debt: recovered, ME ID unfrozen | borrower | pending | |
-| 26 | Borrower revokes the agent line (leaves the contract ready for a re-run) | borrower | pending | |
+| 22 | Keeper agent marks the loan defaulted: first-loss absorbs it, ME ID frozen | keeper | first-loss absorbed 5000000, senior 0 | [78C189458E...](https://www.explorer-testnet.me/en-US/transactions/78C189458EE4B02C122A69AFF5E371FDD54DB9911F9C6EBF9753B65EB41088E8?netType=hub) |
+| 23 | Borrower asks for 0.01 MEC: refused (frozen) | borrower | refused: credit is frozen | [F79E500D5C...](https://www.explorer-testnet.me/en-US/transactions/F79E500D5C8C81B2262EE9458397295726E0CED64E60B0B69DB69B487E9888F3?netType=hub) |
+| 24 | Second wallet with the same ME ID asks: refused (frozen) | second | skipped: no wallet holding the same ME ID on testnet (see DEMO.md) | |
+| 25 | Borrower repays the defaulted debt: recovered, ME ID unfrozen | borrower | status recovered, unfrozen | [12B1578A9C...](https://www.explorer-testnet.me/en-US/transactions/12B1578A9C5EDA97DB66297A5A4AA5D607E19DA949E1D81C5AAC909637A7C531?netType=hub) |
+| 26 | Borrower revokes the agent line (leaves the contract ready for a re-run) | borrower | line revoked | [6FC73C1257...](https://www.explorer-testnet.me/en-US/transactions/6FC73C1257E84CD0281BFFECDD030F5B05474035E13D1317B6F865E93D77D0F2?netType=hub) |
