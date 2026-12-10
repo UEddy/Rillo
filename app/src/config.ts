@@ -15,6 +15,11 @@
 const DEPLOYED_CONTRACT = "me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu";
 // VITE_RILLO_CONTRACT overrides it for local testing only.
 export const RILLO_CONTRACT: string = (import.meta.env.VITE_RILLO_CONTRACT as string | undefined) || DEPLOYED_CONTRACT;
+/**
+ * The recorded run's borrower on the demo copy (demo/runs/<contract>.md), so "Try" shows at once
+ * instead of after the run's transactions load. Empty for any other contract.
+ */
+export const RUN_BORROWER = RILLO_CONTRACT === DEPLOYED_CONTRACT ? "me1fpcsz0ldu7wy3wqf2jk5u6hzsatrqrqrmkaus6" : "";
 
 export const CHAIN_ID = "mechain_400-1";
 export const LCD = "https://beta-hub-1317.explorer-testnet.me";

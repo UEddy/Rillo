@@ -48,6 +48,17 @@ export interface Api {
   lenderFlows(address: string): Promise<LenderFlows>;
   block(): Promise<Block>;
   run(): Promise<RunEntry[]>;
+  /** Every loan the contract has marked defaulted, oldest first, with who paid the loss. */
+  defaults(): Promise<DefaultEntry[]>;
+}
+
+export interface DefaultEntry {
+  hash: string;
+  timeMs: number;
+  loanId: string;
+  loss: string;
+  firstLoss: string;
+  senior: string;
 }
 
 const delay = <T>(v: T, ms = 120) => new Promise<T>((r) => setTimeout(() => r(v), ms));
@@ -79,6 +90,7 @@ const mockApi: Api = {
     ),
   block: () => delay({ height: 5_612_345, timeMs: Date.now() - 2_000 }),
   run: () => delay(M.mockRun, 200),
+  defaults: () => delay([]),
 };
 
 /** Turn a run transaction's wasm attributes into one plain line. */
@@ -175,12 +187,32 @@ function liveApi(contract: string): Api {
         return { address: admin, multisig: null };
       }
     },
+    defaults: async () =>
+      (await lcd.actionTxs(contract, "rillo/default")).map((t) => ({
+        hash: t.txhash,
+        timeMs: Date.parse(t.timestamp),
+        loanId: lcd.wasmAttr(t.events, "loan_id") ?? "",
+        loss: lcd.wasmAttr(t.events, "loss") ?? "0",
+        firstLoss: lcd.wasmAttr(t.events, "first_loss_absorbed") ?? "0",
+        senior: lcd.wasmAttr(t.events, "senior_absorbed") ?? "0",
+      })),
     run: async () => {
       // the admin's proposals and votes are transactions on the multisig, not on Rillo
       const { admin } = await lcd.smart<Config>(contract, { config: {} });
-      const [own, adm] = await Promise.all([lcd.contractTxs(contract, 200), admin === contract ? [] : lcd.contractTxs(admin, 100).catch(() => [])]);
+      // refused transactions carry no wasm events; ME's fee split names the contract's creator on them
+      const ours = new Set([contract, admin]);
+      const toUs = (t: lcd.TxResponse) => ours.has((t.tx.body.messages[0] as { contract?: string } | undefined)?.contract ?? "");
+      const [own, adm, byCreator] = await Promise.all([
+        lcd.contractTxs(contract, 200),
+        admin === contract ? [] : lcd.contractTxs(admin, 100).catch(() => []),
+        lcd
+          .contractCreator(contract)
+          .then((c) => lcd.creatorTxs(c, 200))
+          .then((ts) => ts.filter(toUs))
+          .catch(() => []),
+      ]);
       const seen = new Set<string>();
-      const txs = [...own, ...adm]
+      const txs = [...own, ...adm, ...byCreator]
         .filter((t) => (seen.has(t.txhash) ? false : (seen.add(t.txhash), true)))
         .sort((x, y) => Number(x.height) - Number(y.height));
       return txs

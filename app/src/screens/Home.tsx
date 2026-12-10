@@ -8,6 +8,7 @@ import { PoolScene } from "../components/PoolScene";
 import { ScorePath } from "../components/ScorePath";
 import { AgentLine } from "../components/AgentLine";
 import { TERMS, APR_PCT } from "../contract/terms";
+import { RUN_BORROWER } from "../config";
 import type { RunEntry } from "../contract/run";
 
 export function Lookup({ initial = "", autoFocus = false, id = "lookup" }: { initial?: string; autoFocus?: boolean; id?: string }) {
@@ -57,7 +58,7 @@ export function Lookup({ initial = "", autoFocus = false, id = "lookup" }: { ini
 /** Addresses to try: the samples, or the recorded run's borrower on the live chain. */
 export function Tries({ run }: { run?: RunEntry[] }) {
   const a = api();
-  const borrower = run?.find((e) => e.step?.id === "borrow_on_time")?.signer;
+  const borrower = run?.find((e) => e.step?.id === "borrow_on_time")?.signer ?? (RUN_BORROWER || undefined);
   const items = a.mock
     ? [
         ["The run's borrower", MOCK.borrower],
@@ -167,12 +168,12 @@ function Shift({ run, tall }: { run?: RunEntry[]; tall: boolean }) {
               Then your ME&nbsp;ID arrives.
             </h2>
             <p class="fact">
-              One person, one record you can't throw away. <b>{TERMS.feePct}% per loan</b>, limits from {usdt(TERMS.limits[0])} to{" "}
+              One person, one record you can't throw away. On mainnet: <b>{TERMS.feePct}% per loan</b>, limits from {usdt(TERMS.limits[0])} to{" "}
               {usdt(TERMS.limits[TERMS.limits.length - 1])}, one tier at a time.
             </p>
             <Lookup />
             <Tries run={run} />
-            <p class="demo-note">Live demo runs on ME testnet with test MEC and shortened timers.</p>
+            <p class="demo-note">The live demo on ME testnet lends test MEC instead: 0.2 to 2 MEC, with 10-minute loans.</p>
           </div>
           <div class="split-visual">
             <Blocks

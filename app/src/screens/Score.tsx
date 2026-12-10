@@ -164,6 +164,11 @@ function Body({ d, now, address }: { d: ScoreData; now: number; address: string 
             {state.tier >= state.top ? "Top tier" : credit.frozen ? "Next step" : `Next tier: ${mecNumber(cfg.limit_ladder[state.tier + 1])} MEC`}
           </h2>
           <Locks state={state} />
+          {credit.record.cap != null && state.tier < state.top && BigInt(credit.record.cap) < BigInt(cfg.limit_ladder[state.tier + 1]) && (
+            <p class="small" style={{ marginTop: 8 }}>
+              The underwriting agent has capped this ME ID at {mecNumber(credit.record.cap)} MEC, so a step up won't raise the limit until it lifts the cap.
+            </p>
+          )}
           {last && !credit.frozen && (
             <p class="small muted" style={{ marginTop: 8 }}>
               Last repayment {relative(last.timeMs, now)}: {PROMOTION_WORDS[last.promotion] ?? last.promotion} {last.hash && <TxLink hash={last.hash}>View</TxLink>}
@@ -181,7 +186,9 @@ function Body({ d, now, address }: { d: ScoreData; now: number; address: string 
               <span class="v">{b.base}</span>
             </li>
             <li>
-              <span class="k">{credit.record.repaid_on_time} on time</span>
+              <span class="k">
+                {credit.record.repaid_on_time} on time, at {cfg.min_utilization_bps / 100}% of the limit or more
+              </span>
               <span class="v">+{b.on_time_bonus}</span>
             </li>
             {b.commitment_bonus > 0 && (

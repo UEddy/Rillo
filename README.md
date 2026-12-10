@@ -26,8 +26,9 @@ limit covers principal plus fee. With the real 14-day term that's about 26% a ye
 
 **Credit limits and promotion.** Everyone starts at tier 0. With the real settings the
 four tiers are 5 / 20 / 50 / 150 (MEC on testnet, which has no USDT). An on-time
-repayment always counts toward the score. It raises the tier by one only if all
-of these hold:
+repayment always counts as on time (never late). It adds +25 to the score only if the loan
+used at least 50% of its limit, so dust loans can't farm it. It raises the tier by one only
+if all of these hold:
 1. **Utilization:** the loan used at least 50% of the limit at the time
    (`min_utilization_bps`). Dust loans don't count.
 2. **Age:** the loan was outstanding at least `min_promotion_age_secs` (7 days). Repaying
