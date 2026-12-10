@@ -27,8 +27,9 @@ function Position({ w, address }: { w: WalletState; address: string }) {
   const [layer, setLayer] = useState<TrancheKind>("senior");
   const [mode, setMode] = useState<"deposit" | "withdraw">("deposit");
   const [v, setV] = useState("");
-  if (s.state === "loading") return <Loading what="your position" />;
+  // after an action, reload keeps the form (and the action's result) on screen
   if (s.state === "error") return <ReadError error={s.error} retry={s.reload} what="your position" />;
+  if (!s.data) return <Loading what="your position" />;
   const { lender, pool, cfg, flows, balance } = s.data;
   const value = (l: TrancheKind) => BigInt(l === "senior" ? lender.senior_value : lender.first_loss_value);
   const shares = (l: TrancheKind) => BigInt(l === "senior" ? lender.senior_shares : lender.first_loss_shares);

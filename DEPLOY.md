@@ -260,3 +260,28 @@ Loans are blocked until first-loss capital is in the pool
    `{"accept_agent_line":{"did":"<owner's ME ID>"}}` within `line_offer_secs`, through the
    MCP tool `rillo_accept_line`. The agent can `reject_agent_line` and the owner can
    `cancel_agent_line` while it is pending. Only an accepted line can borrow.
+
+## 6. The deployed demo copy (2026-12-10)
+
+`node deploy/deploy.mjs deploy/instantiate.demo.json` on `mechain_400-1` (med v2.0.20), with the
+throwaway testnet keys:
+
+| # | Step | Tx |
+|---|---|---|
+| 1 | Upload cw3-fixed-multisig (code 109, sha256 `abd1ee3b…`) | [F3D5F975…](https://www.explorer-testnet.me/en-US/transactions/F3D5F9751755403178ABCEA2A827666C8081B765984BAC4E52B62DD011CFFA09?netType=hub) |
+| 2 | Instantiate the multisig `me1j9l4…weqzt` (no wasm admin) | [3B13CEB1…](https://www.explorer-testnet.me/en-US/transactions/3B13CEB17CA9C7134C20430A4791F51AB2BF6D4BCBECCD5A62B9EB9D1516287F?netType=hub) |
+| 3 | Upload Rillo 0.3.0 (code 110, sha256 `4b6ea16d…`) | [93557544…](https://www.explorer-testnet.me/en-US/transactions/935575444B46324DAC0F4EA9DB348E0EBFB1A7D3FF8A016F3824CC4F6347A05E?netType=hub) |
+| 4 | Instantiate Rillo `me170zs9…n92cu` | [766ABAE9…](https://www.explorer-testnet.me/en-US/transactions/766ABAE9083FDECA8C19490571CB3F95D81556C9862397D243D79C8E42714686?netType=hub) |
+| 5 | Deployer proposes the multisig as Rillo's admin | [A5665E83…](https://www.explorer-testnet.me/en-US/transactions/A5665E837F9EB33BE562D6823F022966CD651C86F55A4E75BB30A7014AE39A95?netType=hub) |
+| 6 | Signer 1 proposes, in the multisig, to accept | [B85D314A…](https://www.explorer-testnet.me/en-US/transactions/B85D314A476B4E65F2BD0FE3B2D21A3DE67DCECD567BD863B0BA693B979D237C?netType=hub) |
+| 7 | Signer 2 votes yes | [59D49720…](https://www.explorer-testnet.me/en-US/transactions/59D49720008DBFB8643D8D7240D71DF8B1C30287765A905B417FE3C34989042A?netType=hub) |
+| 8 | The multisig executes `accept_admin` | [2E81732C…](https://www.explorer-testnet.me/en-US/transactions/2E81732C8353731ABED3F7A00866AD8DAABDB8738F64F39691E2B05E4916ACBE?netType=hub) |
+| 9 | Wasm admin moved to the multisig (`MsgUpdateAdmin`) | [D07F5B4F…](https://www.explorer-testnet.me/en-US/transactions/D07F5B4FB56A5BF881909F7ABA1AE2CE7533EC607AD83AB275CA8331FF1D7F57?netType=hub) |
+
+The deploy ended by reading both admin powers back. They are the 2-of-3 multisig, which runs the
+pinned code with three voters of weight 1. Anyone can repeat that check with no keys:
+`node deploy/deploy.mjs --verify me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu deploy/admin.demo.json`.
+
+**Code 108 is the first multisig upload**, made the same day from the build with cosmwasm-std
+1.4.0. It aborts on instantiate (§1) and nothing uses it. `deploy.mjs` refuses it because its
+hash isn't the pinned one.

@@ -68,7 +68,17 @@ function Status() {
   return (
     <span class="status live">
       <span class="dot" aria-hidden="true" />
-      {b.state === "ok" && b.data ? `Testnet · block ${b.data.height.toLocaleString("en-US")} · ${relative(b.data.timeMs, now)}` : b.state === "loading" ? "Testnet" : "Testnet node not answering"}
+      {b.state === "ok" && b.data ? (
+        <>
+          Testnet
+          {/* the block details drop out on narrow screens so the menu stays on screen */}
+          <span class="status-more">{` · block ${b.data.height.toLocaleString("en-US")} · ${relative(b.data.timeMs, now)}`}</span>
+        </>
+      ) : b.state === "loading" ? (
+        "Testnet"
+      ) : (
+        "Testnet node not answering"
+      )}
     </span>
   );
 }
