@@ -2282,3 +2282,11 @@ html:not(.lit) .nav.tone .brand .dot {
 .mepass + .page {
   padding-top: 0;
 }
+@media (max-width: 639px) {
+  /* the contract address is wider than a phone: wrap it rather than hide it behind a scroll */
+  .onchain .snippet {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    font-size: 12px;
+  }
+}

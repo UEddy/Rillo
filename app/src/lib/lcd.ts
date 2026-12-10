@@ -179,12 +179,39 @@ export async function contractTxs(contract: string, limit = 100): Promise<TxResp
   return r.tx_responses ?? [];
 }
 
+/** The address that instantiated `contract` (from its contract info). */
+export async function contractCreator(contract: string): Promise<string> {
+  const r = await req<{ contract_info: { creator: string } }>(`/cosmwasm/wasm/v1/contract/${contract}`);
+  return r.contract_info.creator;
+}
+
+/**
+ * Every transaction that paid a fee to contracts made by `creator`, refused ones included, oldest first.
+ * A refused execute emits no wasm events, so `execute._contract_address` misses it. ME Hub's fee
+ * split (me-hub app/ante/fee_deduct.go) emits `fee_to_receivers.contract_creator` in the ante
+ * handler for every single-message wasm execute, and ante events survive a failed message.
+ */
+export async function creatorTxs(creator: string, limit = 200): Promise<TxResponse[]> {
+  const q = encodeURIComponent(`fee_to_receivers.contract_creator='${creator}'`);
+  const r = await req<{ tx_responses: TxResponse[] }>(
+    `/cosmos/tx/v1beta1/txs?events=${q}&order_by=ORDER_BY_ASC&pagination.limit=${limit}`,
+    undefined,
+    20_000,
+  );
+  return r.tx_responses ?? [];
+}
+
+/**
+ * Event filters that AND a `wasm.` attribute must name the contract through the same `wasm`
+ * event: on ME Hub testnet `execute._contract_address` AND `wasm.<key>` returns nothing, while
+ * `wasm._contract_address` AND `wasm.<key>` finds the transactions (checked 2026-12-10).
+ */
 /** Successful repayments for one ME ID on `contract`, newest first (for "why did my tier move"). */
 export async function repaymentsFor(contract: string, did: string, limit = 10): Promise<TxResponse[]> {
   // The testnet node rejects `EXISTS` in event queries ("should be of the format
   // {eventType}.{eventAttribute}={value}"), so filter by ME ID and keep the
   // transactions that carry a promotion attribute.
-  const ev = [`execute._contract_address='${contract}'`, `wasm.did='${did}'`]
+  const ev = [`wasm._contract_address='${contract}'`, `wasm.did='${did}'`]
     .map((e) => `events=${encodeURIComponent(e)}`)
     .join("&");
   const r = await req<{ tx_responses: TxResponse[] }>(
@@ -195,9 +222,18 @@ export async function repaymentsFor(contract: string, did: string, limit = 10): 
   return (r.tx_responses ?? []).filter((t) => t.code === 0 && wasmAttr(t.events, "promotion") !== undefined);
 }
 
+/** Successful transactions on `contract` whose wasm event has this `action`, oldest first. */
+export async function actionTxs(contract: string, action: string, limit = 50): Promise<TxResponse[]> {
+  const ev = [`wasm._contract_address='${contract}'`, `wasm.action='${action}'`]
+    .map((e) => `events=${encodeURIComponent(e)}`)
+    .join("&");
+  const r = await req<{ tx_responses: TxResponse[] }>(`/cosmos/tx/v1beta1/txs?${ev}&order_by=ORDER_BY_ASC&pagination.limit=${limit}`, undefined, 20_000);
+  return (r.tx_responses ?? []).filter((t) => t.code === 0);
+}
+
 /** Every deposit and withdrawal by one lender on `contract`. */
 export async function lenderTxs(contract: string, lender: string): Promise<TxResponse[]> {
-  const ev = [`execute._contract_address='${contract}'`, `wasm.lender='${lender}'`]
+  const ev = [`wasm._contract_address='${contract}'`, `wasm.lender='${lender}'`]
     .map((e) => `events=${encodeURIComponent(e)}`)
     .join("&");
   const r = await req<{ tx_responses: TxResponse[] }>(`/cosmos/tx/v1beta1/txs?${ev}&pagination.limit=100`, undefined, 20_000);

@@ -29,7 +29,7 @@ export const STEPS: StepDef[] = [
   { id: "repay_on_time", actor: "borrower", title: "Repays on time and moves up a tier", why: "The loan was held long enough and used enough of the limit, so the tier went up." },
   { id: "borrow_late", actor: "borrower", title: "Borrows again (this one will be late)", why: "Shows what lateness costs." },
   { id: "open_agent_line", actor: "borrower", title: "Offers an AI agent a capped credit line", why: "The agent can borrow up to the cap, and the debt stays on the human's ME ID. The line waits for the agent to accept." },
-  { id: "accept_agent_line", actor: "agent", title: "The agent accepts the line through the Rillo MCP server", why: "A line goes live only when its agent accepts it with its own key, so nobody can claim someone else's agent." },
+  { id: "accept_agent_line", actor: "agent", title: "The agent accepts the line through the Rillo MCP server", why: "A line goes live only when its agent accepts it with its own key, so nobody can claim someone else's agent. In this run a scripted MCP client stands in for the AI agent; the calls go over the MCP protocol." },
   { id: "agent_borrow", actor: "agent", title: "The agent borrows through the Rillo MCP server", why: "The money goes to the agent; the obligation stays with the person who vouched for it." },
   { id: "underwriter_lower", actor: "underwriter", title: "The underwriting agent lowers the cap", why: "Three loans in one term trip a hard rule. The agent can only lower a cap, and it writes its reason on chain." },
   { id: "fund_vault", actor: "borrower", title: "Borrower tops up the repayment vault", why: "Prefunding lets a keeper repay on time automatically." },

@@ -16,9 +16,9 @@ export function FaqList() {
       <div>
         <dt>How does my limit grow?</dt>
         <dd>
-          Four tiers: 5, 20, 50 and 150 MEC. You move up one when you repay on time a loan that used half your limit or more and stayed open 7
-          days, at least 7 days after your last step up. A late payment drops a tier; a default sends you back to tier 0. The testnet demo
-          uses smaller limits and minutes so a whole run fits in half an hour.
+          Four tiers: 5, 20, 50 and 150 USDT. You move up one when you repay on time a loan that used half your limit or more and stayed open 7
+          days, at least 7 days after your last step up. A late payment drops a tier; a default sends you back to tier 0. The live testnet demo
+          lends test MEC instead: 0.2, 0.5, 1 and 2 MEC, with minutes in place of days, so a whole run fits in half an hour.
         </dd>
       </div>
       <div>
