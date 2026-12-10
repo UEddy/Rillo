@@ -50,7 +50,7 @@ both pass `cosmwasm-check 1.4.1` with the chain's capabilities):
 | File | sha256 | Bytes | Source |
 |---|---|---|---|
 | `rillo_credit.wasm` 0.3.0 | `4b6ea16d2e347a028fe56c3676f402f3d2cb15e78bf1f74bde87327d247e6401` | 504,342 (164,747 gzip -9) | this repo, contract source as of commit `b88dcad` |
-| `cw3_fixed_multisig.wasm` v1.1.2 | `68015cf277f57333eede863a01f757d9a3b1278886a53b23ac2d06f27846b8d7` | 277,967 | cw-plus tag `v1.1.2`, unmodified |
+| `cw3_fixed_multisig.wasm` v1.1.2 | `abd1ee3b8fd33e4b733841ce3f084f42d99284f32c60d92dbb5018924b512ec2` | 287,172 (101,988 gzip -9) | cw-plus tag `v1.1.2`, unmodified source, lockfile `scripts/cw-plus/v1.1.2.Cargo.lock` (built 2026-12-10) |
 
 The CI job's `rillo-credit-wasm` artifact should give the same hashes; if it doesn't, use
 the CI one and record it here. 0.2.0 (`6071dbdd...`) and 0.1 (`5e62ad2a...`) are
@@ -58,12 +58,36 @@ superseded: don't deploy them, nor the first 0.3.0 build (`5c4e6a93...`, before 
 audit's fixes). `migrate` refuses anything older than 0.3.0.
 
 **The multisig build.** `scripts/build-multisig.sh` clones cw-plus at tag `v1.1.2`, checks
-the tag's commit, and changes one line of its `Cargo.lock`: `bnum` 0.8.0 → 0.8.1
-(`cargo +1.81.0 update -p bnum --precise 0.8.1`). bnum 0.8.0 does not compile on the
-optimizer's Rust 1.81; 0.8.1 is the same crate's patch release. The script asserts that the
-lockfile diff is that version and its checksum only, and touches no source. v1.1.2 uses
-cosmwasm-std 1.4 (the chain supports up to `cosmwasm_1_4`); v2.0.0 needs std 2.x and won't
-run here. `deploy/multisig.mjs` refuses a multisig wasm whose sha256 is not the one above.
+the tag's commit and the tag's `Cargo.lock` hash, then swaps in
+`scripts/cw-plus/v1.1.2.Cargo.lock`. No source file changes; the script fails if anything but
+`Cargo.lock` differs. Our lockfile is the tag's after two commands:
+`cargo +1.81.0 update -p cosmwasm-std --precise 1.5.11` (and the crates it pulls in), then
+`cargo +1.81.0 update -p zeroize --precise 1.8.2` (1.9 needs Rust 1.85). Both versions are
+the ones Rillo's own `Cargo.lock` uses.
+
+Why the cosmwasm-std bump is required, not cosmetic. The tag locks cosmwasm-std 1.4.0, whose
+`release_buffer` records a buffer's capacity as its length, so the contract frees memory with
+the wrong size. Rust 1.78 and later ship dlmalloc 0.2.6, which asserts on that in release
+builds. The first build (sha256 `68015cf2...`, uploaded to testnet as code 108, 2026-12-10)
+aborted on instantiate with `assertion failed: psize <= size + max_overhead`. CosmWasm fixed
+it in cosmwasm-std 1.5.4 ("Correctly deallocate vectors that were turned into a `Region` via
+`release_buffer`", CosmWasm PR #2062, in its CHANGELOG). cw3-fixed-multisig asks for
+cosmwasm-std `1.4.0`, i.e. `^1.4`, so 1.5.11 is in range. v1.1.2 needs at most
+`cosmwasm_1_4` (the chain's level); v2.0.0 needs std 2.x and won't run here.
+`deploy/multisig.mjs` refuses a multisig wasm whose sha256 is not the one above. **Never use
+code 108.**
+
+**Run both wasm files before a chain does.** `cosmwasm-check` only validates a wasm
+statically, and it passed the broken build. `tools/vm-smoke` loads both files into
+cosmwasm-vm 1.4.1 (the chain's wasmvm version) and runs the multisig's
+instantiate/propose/vote/execute and Rillo's instantiate, deposits, admin handover and pause:
+
+```
+# machine: dev box or CI (Rust 1.83)
+cd tools/vm-smoke && cargo +1.83.0 run --locked --release -- ../../artifacts
+```
+
+It aborts with the chain's exact message on code 108's bytes and passes on the build above.
 
 Config rules the contract enforces at instantiate and on every config change
 (`validate_config`, SECURITY.md):

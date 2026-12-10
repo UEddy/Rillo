@@ -107,7 +107,9 @@ Target: first prize. Every judging criterion should land at 9+ out of 10.
   checklist.
 - **Admin is a 2-of-3 multisig, on testnet too** (contract 0.3.0). CosmWasm's own
   cw3-fixed-multisig from cw-plus tag v1.1.2 (std 1.4; v2.0.0 needs std 2.x), built unmodified by
-  `scripts/build-multisig.sh` (one lockfile patch: bnum 0.8.0 → 0.8.1), checked in CI, no wasm
+  `scripts/build-multisig.sh` (lockfile only: cosmwasm-std 1.4.0 → 1.5.11, since 1.4.0's
+  release_buffer bug aborts on chain; testnet code 108 is that broken build, never use it), run in
+  cosmwasm-vm 1.4.1 by `tools/vm-smoke` in CI, no wasm
   admin. Both powers move to it: Rillo's admin (deployer proposes, the multisig accepts in a
   proposal) and the wasm admin (MsgUpdateAdmin). `deploy.mjs` ends by reading both back and fails
   unless both are the multisig, the multisig runs the pinned cw3 code, and its 3 voters each weigh 1
