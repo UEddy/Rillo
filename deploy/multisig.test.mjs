@@ -24,14 +24,18 @@ test("a 2-of-3 with separate keys passes", () => {
   assert.equal(checkAdminConfig(ADMIN, ROLES), undefined);
 });
 
-test("the shipped admin files are templates that refuse until filled", async () => {
+test("the demo's admin file names the demo signers; the real-settings file is a template", async () => {
   const { readFileSync } = await import("node:fs");
-  for (const f of ["admin.demo.json", "admin.testnet.json"]) {
-    const a = JSON.parse(readFileSync(new URL(f, import.meta.url), "utf8"));
-    assert.equal(a.threshold, 2, f);
-    assert.throws(() => checkAdminConfig(a, {}), /not an ME address/, f);
-    assert.doesNotThrow(() => checkAdminConfig({ ...a, signers: S }, ROLES), f);
-  }
+  const read = (f) => JSON.parse(readFileSync(new URL(f, import.meta.url), "utf8"));
+  const inst = read("instantiate.demo.json");
+  const demo = read("admin.demo.json");
+  assert.equal(demo.threshold, 2);
+  // the demo copy's keys are separate testnet keys: every role check passes
+  assert.doesNotThrow(() => checkAdminConfig(demo, { underwriter: inst.underwriter, treasury: inst.treasury, keeper: demo.keeper, agent: demo.agent }));
+  const real = read("admin.testnet.json");
+  assert.equal(real.threshold, 2);
+  assert.throws(() => checkAdminConfig(real, {}), /not an ME address/);
+  assert.doesNotThrow(() => checkAdminConfig({ ...real, signers: S }, ROLES));
 });
 
 test("wrong signer count, malformed or repeated signers are refused", () => {

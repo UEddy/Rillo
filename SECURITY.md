@@ -185,7 +185,8 @@ every message:
     update the wasm admin, propose a new admin: all refused)
   - `migrate_only_by_the_multisig`
   - `before_handover_the_multisig_has_no_power`
-- **Honest limit: on testnet one person (Eddy) holds all three signer keys.** That shows
+- **Honest limit: on testnet one party holds all three signer keys** (the demo copy's
+  throwaway testnet keys). That shows
   the mechanism works (no single key acts, the deployer keeps nothing), not that the
   powers are split between people. On mainnet the three keys would go to separate people
   or separate devices.
