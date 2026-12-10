@@ -66,6 +66,40 @@ First-loss absorbs the unpaid principal first, the ME ID is frozen for every wal
 holds it, and the score drops. Repaying the debt later recovers the loan and unfreezes
 the ME ID. The default stays on the record.
 
+## Who it is for, and whether the numbers work
+
+**The gap.** On-chain lending is overcollateralised because a wallet is disposable: a borrower
+who defaults just starts again with a new address. An ME ID is not disposable. ME issues one per
+verified person, and Rillo keys credit to it, so a default follows the person to every wallet
+they hold. That makes small, uncollateralised loans possible:
+- **People** with no on-chain history start at a 5 USDT limit and build up to 150 USDT.
+- **Their AI agents** get a slice of that credit through an agent line. The agent must accept
+  the line, and the debt stays on the person's ME ID.
+
+**Who lends.** This is the design intent; the demo pool is funded by one test key.
+- **First-loss** suits a party that wants these borrowers to succeed and accepts the first
+  losses for 3× the fee share: an ME ecosystem or community treasury, or an app whose users borrow.
+- **Senior** suits stablecoin holders who want a protected yield.
+
+**The arithmetic, with the real settings.** Anyone can recompute it:
+- **Pool yield at full use.** Lenders keep 0.9% of each 14-day loan (1% fee, Rillo keeps a tenth).
+  That's about 23% a year on money lent out (0.9% × 365/14).
+- **The split, with first-loss at its 10% minimum.** First-loss has a 3× weight, so it takes
+  3×10 / (3×10 + 90) = 25% of fees on 10% of the capital. That's about 59% a year for first-loss
+  and about 20% for senior, before losses. Half the pool lent out halves both.
+- **Losses the pool can carry.** Lenders stay whole while losses per term stay under the 0.9%
+  income, about one full default in 110 loans. Senior loses nothing until first-loss is gone.
+  That is a thin margin, and it is why limits start at 5 USDT and grow only with qualifying
+  on-time repayment. A defaulted ME ID can't borrow again anywhere in Rillo until it repays, and
+  money repaid after a default refills senior first.
+- **Sizing the pool so one default doesn't pause it.** New loans stop when first-loss falls under
+  10% of the pool. A loss L leaves first-loss F at (F − L)/(P − L), so absorbing L without a pause
+  needs F ≥ 0.1·P + 0.9·L. Example: a 1,000 USDT pool absorbs one tier-0 default (about 5 USDT)
+  with 104.5 USDT of first-loss, and ten with 145. The demo pool is far smaller, so one default
+  pauses it (DEMO.md).
+
+None of this is measured demand: Rillo has only run on testnet with test MEC.
+
 ## Settings
 
 | | Real settings (`deploy/instantiate.testnet.json`) | Demo copy (`deploy/instantiate.demo.json`) |
