@@ -111,7 +111,8 @@ Checklist, before `deploy.mjs` runs for real:
   `verified`, and `node agents/underwriter/run.mjs --check --contract <addr>` and the
   same for the keeper pass.
 
-**On testnet one person (Eddy) holds all three signer keys.** That proves the mechanism
+**On testnet one party holds all three signer keys** (the demo copy uses throwaway testnet
+keys whose addresses are in `instantiate.demo.json` and `admin.demo.json`). That proves the mechanism
 (no single key can act, and the deployer has nothing left), not separation of people.
 On mainnet the three signers would be separate people or separate devices.
 

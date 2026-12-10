@@ -89,8 +89,14 @@ Target: first prize. Every judging criterion should land at 9+ out of 10.
   - credit limits are 0.2 / 0.5 / 1 / 2 MEC,
   - the term is 600 s, the grace period 300 s and the auto-repay window 120 s.
 
-  `demo/run.mjs` runs the lifecycle and prints the run records (DEMO.md). Eddy holds the
-  keys and runs every deploy himself.
+  `demo/run.mjs` runs the lifecycle and prints the run records (DEMO.md).
+- **The demo copy runs on throwaway testnet keys** (Eddy, 2026-12-10): ten fresh secp256k1
+  keys (deployer, 3 signers, underwriter, keeper, agent, lender, borrower, treasury), made and
+  used in the working session, which also records the demo video. Their public addresses are in
+  `deploy/instantiate.demo.json` and `deploy/admin.demo.json`; the seed phrases are never
+  committed and are kept outside the repo (Eddy holds a copy). Testnet only: never reuse them
+  on mainnet. Eddy still claims faucet MEC and the borrower's testnet ME ID by hand (email code
+  and captcha).
 - **The submission states the real settings:** a 14-day term and a 7-day grace period
   (`deploy/instantiate.testnet.json`). The demo copy is described as a shortened copy,
   never as the product's terms.
@@ -107,7 +113,7 @@ Target: first prize. Every judging criterion should land at 9+ out of 10.
   unless both are the multisig, the multisig runs the pinned cw3 code, and its 3 voters each weigh 1
   (third audit C1/C2); `deploy.mjs --verify <rillo> <admin.json>` re-checks with no keys. In the demo
   every admin action is propose, vote, execute, plus one refused single-signer execute. On
-  testnet Eddy holds all three signer keys (stated in SECURITY.md); mainnet would split them.
+  testnet one party holds all three signer keys (stated in SECURITY.md); mainnet would split them.
 - **Agent lines need the agent's acceptance** (contract 0.3.0, closes SECURITY.md F-14).
   `OpenAgentLine` is an offer; only the agent address can `AcceptAgentLine` within
   `line_offer_secs` (7 days real, 600 s demo). The agent can reject, the owner can cancel. The MCP
