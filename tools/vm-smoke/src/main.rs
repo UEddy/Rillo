@@ -5,12 +5,12 @@
 //!   cargo +1.83.0 run --release -- ../../artifacts
 
 use cosmwasm_std::testing::{mock_env, mock_info};
-use cosmwasm_std::{coins, ContractResult, Response};
+use cosmwasm_std::{coins, Binary, ContractResult, Empty, QueryRequest, Response, SystemError, SystemResult};
 use cosmwasm_vm::testing::{
     execute, instantiate, mock_instance_with_options, query, MockApi, MockInstanceOptions,
     MockQuerier, MockStorage,
 };
-use cosmwasm_vm::{capabilities_from_csv, Instance};
+use cosmwasm_vm::{capabilities_from_csv, Backend, BackendResult, GasInfo, Instance, InstanceOptions, Querier};
 use serde_json::json;
 use std::path::PathBuf;
 
@@ -28,6 +28,70 @@ fn load(dir: &PathBuf, file: &str) -> Inst {
             ..Default::default()
         },
     )
+}
+
+/// ME Hub's Stargate allow-list as med v2.0.20 has it (me-hub d5d0e10c app/keepers/wasm_me_query.go):
+/// the Did query and FixedDepositForSctPrompt; the old FixedDeposit path is refused, as the chain
+/// refuses it. "alice" holds an advanced ME ID and SctPrompt deposit 4; "bob" owns deposit 1.
+struct MeHubV2020 {
+    base: MockQuerier,
+}
+
+fn field1_and_id(b: &[u8]) -> (String, u64) {
+    let (mut i, mut s, mut id) = (0, String::new(), 0u64);
+    let varint = |i: &mut usize| {
+        let (mut v, mut sh) = (0u64, 0);
+        loop {
+            let x = b[*i];
+            *i += 1;
+            v |= ((x & 0x7f) as u64) << sh;
+            if x < 0x80 {
+                return v;
+            }
+            sh += 7;
+        }
+    };
+    while i < b.len() {
+        match varint(&mut i) {
+            0x0a => {
+                let n = varint(&mut i) as usize;
+                s = String::from_utf8(b[i..i + n].to_vec()).unwrap();
+                i += n;
+            }
+            0x10 => id = varint(&mut i),
+            t => panic!("unexpected tag {t}"),
+        }
+    }
+    (s, id)
+}
+
+impl Querier for MeHubV2020 {
+    fn query_raw(&self, request: &[u8], gas_limit: u64) -> BackendResult<SystemResult<ContractResult<Binary>>> {
+        let answer = |r: SystemResult<ContractResult<Binary>>| (Ok(r), GasInfo::with_externally_used(1_000));
+        let Ok(QueryRequest::<Empty>::Stargate { path, data }) = cosmwasm_std::from_slice(request) else {
+            return self.base.query_raw(request, gas_limit);
+        };
+        let ok = |j: String| answer(SystemResult::Ok(ContractResult::Ok(j.into_bytes().into())));
+        match path.as_str() {
+            "/metaearth.did.Query/Did" => {
+                let (addr, _) = field1_and_id(data.as_slice());
+                if addr != "alice" {
+                    return answer(SystemResult::Ok(ContractResult::Err("did not found".into())));
+                }
+                ok(r#"{"info":{"did":"2612107060538","address":"alice","pubkey":"","status":"DID_STATUS_ACTIVE","regionId":"me_earth","kycLevel":"KYC_LEVEL_TWO","sub_account":""}}"#.into())
+            }
+            "/metaearth.wstaking.Query/FixedDepositForSctPrompt" => {
+                let (_, id) = field1_and_id(data.as_slice());
+                let owner = match id {
+                    4 => "alice",
+                    1 => "bob",
+                    _ => return answer(SystemResult::Ok(ContractResult::Err("can not found doFixedDeposit for sct prompt".into()))),
+                };
+                ok(format!(r#"{{"FixedDeposit":{{"id":"{id}","account":"{owner}","principal":{{"denom":"umec","amount":"5000000"}},"interest":{{"denom":"umec","amount":"410"}},"start_time":"2026-12-10T23:13:53.860614236Z","end_time":"2027-12-11T23:13:53.860614236Z","term":"1","rate":"0.300000000000000000"}}}}"#))
+            }
+            _ => answer(SystemResult::Err(SystemError::UnsupportedRequest { kind: format!("'{path}' path is not allowed from the contract") })),
+        }
+    }
 }
 
 fn ok(what: &str, r: ContractResult<Response>) {
@@ -72,5 +136,25 @@ fn main() {
         let r = query(&mut rillo, mock_env(), qm.clone()).unwrap();
         println!("ok    rillo query {} ({} bytes)", qm.as_object().unwrap().keys().next().unwrap(), r.len());
     }
+
+    // Rillo against med v2.0.20's allow-list: the Did query, then the fixed deposit through
+    // FixedDepositForSctPrompt (the old FixedDeposit path is refused, as on testnet)
+    let wasm = std::fs::read(dir.join("rillo_credit.wasm")).unwrap();
+    let backend = Backend { api: MockApi::default(), storage: MockStorage::default(), querier: MeHubV2020 { base: MockQuerier::new(&[]) } };
+    let mut me = Instance::from_code(&wasm, backend, InstanceOptions { gas_limit: 500_000_000_000, print_debug: false }, None).unwrap();
+    let mut cfg2: serde_json::Value = serde_json::from_str(include_str!("../../../deploy/instantiate.demo.json")).unwrap();
+    cfg2["admin"] = json!(a("admin"));
+    cfg2["underwriter"] = json!(a("underwriter"));
+    cfg2["treasury"] = json!(a("treasury"));
+    ok("rillo (v2.0.20) instantiate", instantiate(&mut me, mock_env(), mock_info(&a("deployer"), &[]), cfg2));
+    match execute::<_, _, _, _, Empty>(&mut me, mock_env(), mock_info(&a("alice"), &[]), json!({"verify_commitment": {"fixed_deposit_id": 1}})) {
+        ContractResult::Err(e) if e.contains("does not belong to the sender") => println!("ok    rillo (v2.0.20) refuses bob's deposit for alice"),
+        r => panic!("someone else's deposit: expected a refusal, got {r:?}"),
+    }
+    ok("rillo (v2.0.20) verify_commitment through FixedDepositForSctPrompt", execute(&mut me, mock_env(), mock_info(&a("alice"), &[]), json!({"verify_commitment": {"fixed_deposit_id": 4}})));
+    let c: serde_json::Value = serde_json::from_slice(&query(&mut me, mock_env(), json!({"credit_by_address": {"address": a("alice")}})).unwrap()).unwrap();
+    assert_eq!(c["record"]["commitment_verified"], json!(true), "{c}");
+    assert_eq!(c["record"]["tier"], json!(1), "{c}");
+    println!("ok    rillo (v2.0.20) credit: tier 1, commitment verified, score {}", c["score"]["score"]);
     println!("all wasm runs passed in cosmwasm-vm 1.4.1");
 }

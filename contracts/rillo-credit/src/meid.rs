@@ -15,6 +15,10 @@ use crate::error::ContractError;
 
 pub const DID_QUERY_PATH: &str = "/metaearth.did.Query/Did";
 pub const FIXED_DEPOSIT_QUERY_PATH: &str = "/metaearth.wstaking.Query/FixedDeposit";
+/// The query med v2.0.20 lets contracts call instead (me-hub d5d0e10c app/keepers/wasm_me_query.go):
+/// same request and response types, but it answers only for deposits made with
+/// `MsgDoFixedDepositForSctPrompt` (x/wstaking/keeper/query_fixed_deposit.go).
+pub const FIXED_DEPOSIT_SCT_QUERY_PATH: &str = "/metaearth.wstaking.Query/FixedDepositForSctPrompt";
 
 /// A verified human as seen by ME Hub.
 #[derive(Clone, Debug, PartialEq)]
@@ -207,16 +211,24 @@ pub fn query_fixed_deposit(
     addr: &Addr,
     id: u64,
 ) -> Result<FixedDeposit, ContractError> {
-    let req: QueryRequest<cosmwasm_std::Empty> = QueryRequest::Stargate {
-        path: FIXED_DEPOSIT_QUERY_PATH.to_string(),
-        data: Binary::from(encode_query_fixed_deposit(addr.as_str(), id)),
-    };
-    let raw = cosmwasm_std::to_json_vec(&req)?;
-    let bz = match querier.raw_query(&raw) {
-        cosmwasm_std::SystemResult::Ok(cosmwasm_std::ContractResult::Ok(bz)) => bz,
-        _ => return Err(ContractError::DepositNotEligible {}),
-    };
-    parse_fixed_deposit_response(bz.as_slice())
+    // med v2.0.20 (testnet) answers only FixedDepositForSctPrompt; mainnet's 1e9eff8 only
+    // FixedDeposit. Both take the same request and return the same response, so ask the
+    // newer one first and fall back. Every check on the answer (owner, denom, amount,
+    // lock time) is the caller's, whichever path answered.
+    let data = Binary::from(encode_query_fixed_deposit(addr.as_str(), id));
+    for path in [FIXED_DEPOSIT_SCT_QUERY_PATH, FIXED_DEPOSIT_QUERY_PATH] {
+        let req: QueryRequest<cosmwasm_std::Empty> = QueryRequest::Stargate {
+            path: path.to_string(),
+            data: data.clone(),
+        };
+        let raw = cosmwasm_std::to_json_vec(&req)?;
+        if let cosmwasm_std::SystemResult::Ok(cosmwasm_std::ContractResult::Ok(bz)) =
+            querier.raw_query(&raw)
+        {
+            return parse_fixed_deposit_response(bz.as_slice());
+        }
+    }
+    Err(ContractError::DepositNotEligible {})
 }
 
 // ---------- RFC 3339 (UTC) parsing, no chrono in wasm ----------

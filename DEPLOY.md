@@ -7,7 +7,7 @@
 | Chain ID | `mechain_400-1` |
 | LCD | https://beta-hub-1317.explorer-testnet.me |
 | RPC | https://beta-hub-26657.explorer-testnet.me |
-| Node | `med` v2.0.18: wasmd v0.43.0, wasmvm v1.4.1, cosmos-sdk v0.47.13, ethermint v0.22.0 |
+| Node | `med` v2.0.20 (me-hub `d5d0e10c`; v2.0.18 until early December): wasmd v0.43.0, wasmvm v1.4.1, cosmos-sdk v0.47.13, ethermint v0.22.0 |
 | Address prefix | `me` |
 | Fee denom | `umec` (MEC has 8 decimals) |
 | Minimum gas price | `0.02umec` |
@@ -49,7 +49,8 @@ both pass `cosmwasm-check 1.4.1` with the chain's capabilities):
 
 | File | sha256 | Bytes | Source |
 |---|---|---|---|
-| `rillo_credit.wasm` 0.3.0 | `4b6ea16d2e347a028fe56c3676f402f3d2cb15e78bf1f74bde87327d247e6401` | 504,342 (164,747 gzip -9) | this repo, contract source as of commit `b88dcad` |
+| `rillo_credit.wasm` 0.3.1 | `ae5897175678034b3ba30f01bc17848a8e1c27c6b01acc2d03befaea6069a22e` | 504,862 (164,721 gzip -9) | this repo, 0.3.1: reads ME fixed deposits through med v2.0.20's `FixedDepositForSctPrompt` (built 2026-12-10) |
+| `rillo_credit.wasm` 0.3.0 | `4b6ea16d2e347a028fe56c3676f402f3d2cb15e78bf1f74bde87327d247e6401` | 504,342 (164,747 gzip -9) | superseded: its commitment check can't read a fixed deposit on testnet since med v2.0.20 (§6) |
 | `cw3_fixed_multisig.wasm` v1.1.2 | `abd1ee3b8fd33e4b733841ce3f084f42d99284f32c60d92dbb5018924b512ec2` | 287,172 (101,988 gzip -9) | cw-plus tag `v1.1.2`, unmodified source, lockfile `scripts/cw-plus/v1.1.2.Cargo.lock` (built 2026-12-10) |
 
 The CI job's `rillo-credit-wasm` artifact should give the same hashes; if it doesn't, use
@@ -285,3 +286,24 @@ pinned code with three voters of weight 1. Anyone can repeat that check with no 
 **Code 108 is the first multisig upload**, made the same day from the build with cosmwasm-std
 1.4.0. It aborts on instantiate (§1) and nothing uses it. `deploy.mjs` refuses it because its
 hash isn't the pinned one.
+
+### The move to 0.3.1 (2026-12-10)
+
+0.3.0's commitment check could not read a fixed deposit on testnet. med v2.0.20 changed which
+fixed-deposit query a contract may call (SECURITY.md, "Version 0.3.1"). The demo copy keeps its
+address, its state and its run. `node deploy/migrate.mjs <rillo> deploy/admin.demo.json` moved
+it to code 111 (0.3.1, sha256 `ae589717…`) through the multisig:
+- the deployer uploads, and has no other power;
+- signer 1 proposes the `WasmMsg::Migrate`, signer 2 votes yes, and signer 1 executes;
+- the script reads back the code, the cw2 version and both admins.
+
+| Step | Tx |
+|---|---|
+| Upload Rillo 0.3.1 (code 111) | [33798463…](https://www.explorer-testnet.me/en-US/transactions/337984637F5530DC7070569F3429531D2C8CB64669C3C2E0D06E7FFB0B6895F0?netType=hub) |
+| Signer 1 proposes the migrate (proposal 4) | [6A516BA3…](https://www.explorer-testnet.me/en-US/transactions/6A516BA3045485C857A1F59C946282F83233603E46D3E434AB194EC162A20E39?netType=hub) |
+| Signer 2 votes yes | [5E9F2C15…](https://www.explorer-testnet.me/en-US/transactions/5E9F2C15E56F7C86C4E3AF70D0F7AF016F9DA5392E9604008D0D265AF6302078?netType=hub) |
+| The multisig executes: 0.3.0 -> 0.3.1 | [5D030478…](https://www.explorer-testnet.me/en-US/transactions/5D03047815190A984DEB5D32258F439A71245BE0289CC2DD12C5C28DD59DD635?netType=hub) |
+
+`--verify` now expects 0.3.1's hash. `node deploy/migrate.mjs <rillo> <admin.json> --check` runs
+the same preflight with no keys.
+

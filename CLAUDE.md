@@ -58,8 +58,14 @@ Target: first prize. Every judging criterion should land at 9+ out of 10.
   (its locked deps need 1.83; current stable fails to link it). The optimizer stays on
   1.81. The wasm ships as the `rillo-credit-wasm` artifact.
 - Contracts can make exactly three Stargate queries (app/keepers/wasm_me_query.go):
-  `/metaearth.did.Query/Did`, `/metaearth.wstaking.Query/Region`,
-  `/metaearth.wstaking.Query/FixedDeposit`. Requests are protobuf; responses are proto
+  `/metaearth.did.Query/Did`, `/metaearth.wstaking.Query/Region`, and a fixed-deposit query.
+  The fixed-deposit query depends on the version:
+  - mainnet `1e9eff8` has `/metaearth.wstaking.Query/FixedDeposit`;
+  - med v2.0.20 (testnet, `d5d0e10c`) replaced it with
+    `/metaearth.wstaking.Query/FixedDepositForSctPrompt`, which answers only for deposits made
+    with `MsgDoFixedDepositForSctPrompt` (`term` is field 3 there; it is 4 in `MsgDoFixedDeposit`).
+
+  Contract 0.3.1 asks the new path first, then the old one (SECURITY.md 0.3.1). Requests are protobuf; responses are proto
   JSON with original field names (`kycLevel`, `status`, `sub_account`), enums as names,
   and 64-bit integers as strings.
 - The Did query resolves an address to its ME ID. ME can move an ME ID to a new address,
@@ -76,7 +82,10 @@ Target: first prize. Every judging criterion should land at 9+ out of 10.
 
 ## Testnet (verified live, see DEPLOY.md)
 
-- `mechain_400-1`, med v2.0.18. RPC `https://beta-hub-26657.explorer-testnet.me`.
+- `mechain_400-1`, med v2.0.20 (me-hub tag `v2.0.20`, commit `d5d0e10c`, read from node_info
+  2026-12-10; it was v2.0.18 at the first checks). RPC `https://beta-hub-26657.explorer-testnet.me`.
+- Fixed deposits on testnet: region `me_earth` offers a 1-day term at 30% (minimum 0.01 MEC).
+  The LCD reads one at `/metaearth/wstaking/fixed_deposit_for_sct_prompt/<id>`.
 - Code upload and instantiate permissions: Everybody. Min gas price `0.02umec`.
 - No USDT on testnet: only `umec` (8 decimals) and one IBC denom. Testnet config lends umec.
 - LCD `GET /metaearth/did/did?address=` mirrors the Did query the contract uses.
