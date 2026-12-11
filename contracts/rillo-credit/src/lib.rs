@@ -28,6 +28,8 @@ mod tests_link;
 #[cfg(test)]
 mod tests_multisig;
 #[cfg(test)]
+mod tests_overdue;
+#[cfg(test)]
 mod tests_props;
 
 pub use crate::error::ContractError;

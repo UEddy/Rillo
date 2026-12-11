@@ -11,7 +11,12 @@
 //   proposes a cap at or above that, so it can never raise anyone's credit.
 // - CLEAR a cap: only one this underwriter set itself (the last set_cap event for
 //   that ME ID names it in `by`), and only after no rule has fired for a full loan
-//   term. A cap the admin set is left alone.
+//   term. A cap the admin set is left alone. While any rule fires (an overdue loan
+//   included) nothing is cleared.
+//
+// The rules: 1. late repayments (a loan repaid after a default counts as late);
+// 2. a burst of loans; 3. an agent line near its cap with rising borrowing;
+// 4. a loan past due and unpaid now.
 // The contract enforces its own ceiling on top (SetCap can never lift a limit
 // above the ladder; contract.rs exec_set_cap, score.rs credit_limit).
 
@@ -76,12 +81,13 @@ export function evaluate({ cfg, credit, loans, lines, now, me, lastSetCap }) {
   const triggers = [];
 
   // 1. repeated late repayments, among the most recent repaid loans (so a borrower who
-  //    then repays on time grows out of it; the record's lifetime count never drops)
+  //    then repays on time grows out of it; the record's lifetime count never drops).
+  //    A loan repaid after a default ("recovered") always counts as late.
   const repaid = loans
-    .filter((l) => l.status === "repaid" && l.closed_at)
+    .filter((l) => (l.status === "repaid" || l.status === "recovered") && l.closed_at)
     .sort((a, b) => secs(b.closed_at) - secs(a.closed_at) || b.id - a.id)
     .slice(0, S.lateLookback);
-  const late = repaid.filter((l) => secs(l.closed_at) > secs(l.due_at)).length;
+  const late = repaid.filter((l) => l.status === "recovered" || secs(l.closed_at) > secs(l.due_at)).length;
   if (late >= S.lateRepayments) {
     triggers.push({ rule: "late_repayments", late, closed: repaid.length, target: bps(ladder, S.lateCapBps) });
   }
@@ -122,13 +128,21 @@ export function evaluate({ cfg, credit, loans, lines, now, me, lastSetCap }) {
     });
   }
 
+  // 4. a loan in arrears now: past due and not repaid. It holds the cap down for as long as it
+  //    lasts, so a cap is never cleared while the ME ID owes overdue money (judge 9: a cap was
+  //    cleared while two loans were overdue).
+  const overdue = loans.filter((l) => l.status === "active" && secs(l.due_at) < now);
+  if (overdue.length) {
+    triggers.push({ rule: "overdue_loan", overdue: overdue.length, target: bps(ladder, S.lateCapBps) });
+  }
+
   if (triggers.length) {
     const step = capStep(cfg.denom);
     let target = triggers.reduce((m, t) => (t.target < m ? t.target : m), triggers[0].target);
     target = (target / step) * step;
     if (target < step) target = step;
     if (target >= current) {
-      return { ...base, action: "none", triggers, why: "a rule fired, but the limit is already at or below what it would set" };
+      return { ...base, action: "none", triggers, why: "a rule fired, but the limit is already at or below what it would set (and nothing is cleared while a rule fires)" };
     }
     return { ...base, action: "lower", cap: target.toString(), triggers, why: triggers.map((t) => t.rule).join(", ") };
   }

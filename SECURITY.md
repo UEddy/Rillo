@@ -3,7 +3,8 @@
 Scope: `contracts/rillo-credit` (CosmWasm, cosmwasm-std 1.5, for ME Hub: wasmd v0.43,
 wasmvm 1.4.1), from main at `9b93f85` to version 0.2.0 on branch `harden-contract`
 (reviewed 2026-12-01), then 0.3.0 on branch `agent-accept-multisig`: the agent's accept
-step and the 2-of-3 multisig admin (reviewed 2026-12-03, §Version 0.3.0).
+step and the 2-of-3 multisig admin (reviewed 2026-12-03, §Version 0.3.0), and on through 0.4.2
+(§Version 0.3.1 to §Version 0.4.2).
 **The contract is unaudited by any third party.** Nothing here is a substitute for a
 professional audit before mainnet money.
 
@@ -296,6 +297,29 @@ line that was live before ME listed the wallet). Each refuses with `SelfAgent`.
   account offer it a line and be refused ("an agent cannot be its owner"), the wallet relink, and the demo
   agent accept a real line that stays open (`demo/runs/<contract>.agentline.md`).
 
+## Version 0.4.2: no new loan while one is past grace, marked or not
+
+**Finding (independent review, judge round 9, 2026-12-11).** A default exists on chain only once
+someone sends `MarkDefault` (anyone may, and the keeper agent does). Until then the ME ID's record has
+`unresolved_defaults = 0`, so `open_loan` didn't freeze it: a borrower whose loan was past due and grace
+could keep borrowing, on its own wallet, a linked wallet or an agent line, up to its limit, until a keeper
+caught up. `AutoRepay` already refused in that state (A12, `defaultable_sibling`); borrowing didn't.
+
+**Fix.** `open_loan` now walks the ME ID's loans newest first (stopping once it has seen all its active
+ones) and refuses with `PastGrace { id }` if any active loan is past `due_at + grace_secs`. Every borrow
+path goes through `open_loan`: the owner's, a linked wallet's and an agent's. Inside grace a borrower can
+still borrow; once the loan is marked, the usual `Frozen` takes over. Because no loan can be opened while
+an older one is past grace, the walk covers only loans opened within one term + grace of the oldest
+active one.
+
+- **Tests** (`tests_overdue.rs`; both failed against 0.4.1, one with a successful borrow, one with
+  `TooManyLoans` instead of the new refusal): `a_loan_past_grace_blocks_new_borrowing_before_anyone_marks_it`,
+  `the_block_covers_a_linked_wallet_and_an_agent`. The agents' mock chain (`agents/test/mock-chain.mjs`)
+  applies the same rule.
+- **On chain.** The demo copy moved from code 114 to code 120 through its multisig
+  (`demo/runs/<contract>.migrate-0.4.2.md`). The refusal itself wasn't sent live: it needs a loan left
+  past grace, and the demo's only ME ID would take another late mark (Not verified).
+
 ## The sample pay-later shop (contracts/rillo-paylater 0.1.0)
 
 Not part of Rillo. It is a sample integration that shows another app deciding with a Rillo record:
@@ -420,6 +444,13 @@ the buyer owes the shop. It holds no Rillo power and sends Rillo nothing; it mak
     pages are what the chain says now, after every recorded run, including a late AI repayment and a
     default on purpose (`demo/runs/<contract>.ai.md`, `.freeze.md`). Each record's own figures are checked
     against the transaction that made them (`npm run judge`), not against today's state.
+19. **A default is booked only when someone marks it.** CosmWasm has no timers, so a loan past due and
+    grace stays `active` until a `MarkDefault` (anyone may send it; the keeper agent does, hourly once
+    `agents.yml` is on). Until then the loss isn't on the pool's books and the record isn't frozen. What
+    still holds without a keeper: since 0.4.2 the ME ID can't borrow again (`PastGrace`), `AutoRepay`
+    refuses, and a lender's exit prices overdue principal as written down (A3), so leavers don't push the
+    unbooked loss onto stayers. A pool with no keeper at all reports its first-loss layer as healthier
+    than it is until someone marks the loan.
 
 ## Not verified
 
@@ -430,8 +461,15 @@ the buyer owes the shop. It holds no Rillo power and sends Rillo nothing; it mak
   - the deploy and the multisig handover;
   - the 26-step lifecycle (25 sent);
   - six wallet-signed loans;
-  - the 0.3.1 migration;
-  - the commitment bonus with a refused foreign deposit.
+  - the 0.3.1, 0.4.0, 0.4.1 and 0.4.2 migrations;
+  - the commitment bonus with a refused foreign deposit;
+  - gas paid through an x/feegrant allowance;
+  - the pay-later shop reading Rillo, including its refusals;
+  - a linked eth_secp256k1 sub-account borrowing, and refused as its owner's agent (0.4.1);
+  - an agent line offered, accepted and borrowed on by an AI model through the MCP server;
+  - a default on the linked wallet freezing the main wallet and the agent, then recovered.
+
+  Not sent live: 0.4.2's `PastGrace` refusal (unit-tested, and mirrored in the agents' mock chain).
 
   The mock missed one chain change, med v2.0.20's new fixed-deposit query, until the live run
   (0.3.1 above).

@@ -70,9 +70,10 @@ windows equal one loan term: 14 days on the real settings, 600 s on the demo cop
 
 | Rule | Fires when | Caps the limit at |
 |---|---|---|
-| Repeated late repayments | 2 or more of the last 5 repaid loans were late | 50% of the ladder limit |
+| Repeated late repayments | 2 or more of the last 5 repaid loans were late (a loan repaid after a default always counts as late) | 50% of the ladder limit |
 | Loan burst | 3 or more loans opened within one loan term | 50% |
 | Agent line strain | a live agent line is 80% or more used, and within one term at least two agent loans were opened, the latest larger than the one before | 75% |
+| Overdue loan | a loan is past due and unpaid now | 50% |
 
 The lowest cap wins. Caps are rounded down to 0.01 of the display unit.
 
@@ -80,7 +81,8 @@ The lowest cap wins. Caps are rounded down to 0.01 of the display unit.
 - **It never raises a limit.** It proposes a cap only if it is strictly below the
   borrower's current limit (a sweep test checks every tier).
 - **It clears only its own caps.** It clears a cap only if the last `set_cap` for that ME
-  ID was sent by this underwriter, and only after a full loan term with no rule firing.
+  ID was sent by this underwriter, and only after a full loan term with no rule firing. An overdue
+  loan is a rule firing, so a cap is never cleared while the ME ID owes overdue money.
   It never clears a cap the admin set, or one whose setter it can't confirm.
 - **It leaves frozen ME IDs alone.** An unpaid default already holds a frozen limit at 0.
 
