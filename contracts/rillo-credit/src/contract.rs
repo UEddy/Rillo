@@ -807,6 +807,14 @@ fn apply_payment(
                     rec.repaid_on_time += 1;
                 }
                 promotion = promotion_check(cfg, &rec, loan, now);
+                // 0.4.3: no promotion while another loan of this ME ID is past due + grace.
+                // This loan is still Active in storage (saved below) and isn't past grace
+                // (it's on time), so the walk covers one loan more than the record counts.
+                if promotion == "promoted"
+                    && past_grace_loan(store, cfg, &loan.did, rec.active_loans + 1, now)?.is_some()
+                {
+                    promotion = "overdue";
+                }
                 if promotion == "promoted" {
                     rec.tier += 1;
                     rec.last_promoted_at = Some(now);
@@ -871,9 +879,6 @@ fn exec_repay(
     Ok(payment_attrs(resp, &loan, &out, deps.storage)?)
 }
 
-/// Another active loan of the same ME ID that is past due + grace (MarkDefault could
-/// be called on it now), if any. At most `max_active_loans` loans are active per ME
-/// ID; the scan walks that ME ID's loans, newest first.
 /// The newest active loan of `did` that is past due + grace, if any. Walks the ME ID's loans
 /// newest first and stops once it has seen all `active` of them. No loan can be opened while an
 /// older one is past grace, so only loans opened inside one term + grace of the oldest active one
@@ -1889,11 +1894,18 @@ fn credit_for(deps: Deps, env: &Env, did: &str) -> StdResult<CreditResponse> {
     } else {
         None
     };
+    // 0.4.3: what Borrow would refuse (PastGrace) shows as nothing available, so an app
+    // reading the record sees it; the response's shape stays the one deployed apps parse
+    let past_grace = past_grace_loan(deps.storage, &cfg, did, rec.active_loans, env.block.time)?;
     Ok(CreditResponse {
         did: did.to_string(),
         score: compute(&rec),
         limit: credit_limit(&cfg, &rec),
-        available: available_credit(&cfg, &rec),
+        available: if past_grace.is_some() {
+            Uint128::zero()
+        } else {
+            available_credit(&cfg, &rec)
+        },
         next_tier_limit: next,
         next_promotion_after: rec
             .last_promoted_at
