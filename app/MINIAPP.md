@@ -128,9 +128,11 @@ the phone app decides is marked **unverified** below.
 - the integration meets the docs, and the version content loads;
 - the compliance materials are in.
 
+**Answered by Eddy's own application (2026-12-11):** the app record itself goes to review first
+("After submission, the app enters the review queue", §5.3), quoted at up to 5 business days, so the
+development version can be uploaded only after that (by about 2026-12-18).
+
 **Unverified:**
-- whether the app record itself must be approved before a development version can be uploaded
-  ("After submission, the app enters the review queue", §5.3);
 - whether experience members need an ME ID.
 
 **Timing:**
