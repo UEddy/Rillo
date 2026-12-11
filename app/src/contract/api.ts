@@ -4,7 +4,7 @@ import { RILLO_CONTRACT, DENOM, PAYLATER_SHOP, isMock } from "../config";
 import * as lcd from "../lib/lcd";
 import type { MeId, Block } from "../lib/lcd";
 import type { AgentLine, AgentLinesResponse, Config, CreditResponse, LenderResponse, LineOffer, Loan, LoansResponse, PoolResponse } from "./types";
-import { stepById, memoStepId, type RunEntry } from "./run";
+import { stepById, memoStepId, ERRATA, type RunEntry } from "./run";
 import { mecNumber, shortAddr } from "../lib/format";
 import * as M from "./mock";
 
@@ -350,6 +350,7 @@ function liveApi(contract: string): Api {
             ok: t.code === 0,
             detail: describe(id, t) + (t.tx.auth_info?.fee?.granter ? "; gas paid by Rillo's sponsor" : ""),
             ...(lcd.wasmAttr(t.events, "action") === "rillo/set_cap" ? { reason: lcd.wasmAttr(t.events, "reason") } : {}),
+            ...(ERRATA[t.txhash] ? { erratum: ERRATA[t.txhash] } : {}),
           };
         });
     },

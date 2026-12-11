@@ -134,6 +134,7 @@ Every ME behaviour cites the me-hub file it was read from (CLAUDE.md, "Verified 
 - **Mainnet.** No public mainnet endpoint is published (CLAUDE.md open question 4). The real terms
   are set for mainnet's `uusdt`.
 - **ME Pass.** The mini-app is built and tested; it is waiting for ME's review and a phone test.
-- **Scheduled agents.** The underwriter and keeper ran by hand (`demo/runs/*.agents.md`). The scheduled
-  workflow starts when the repository is public.
+- **Scheduled agents.** `agents.yml` is on since 2026-12-11; its first run (https://github.com/UEddy/Rillo/actions/runs/48847943538) is the only one so far.
+  GitHub starts scheduled workflows when it can: from Dec 2 to Dec 11 it started this hourly one 19 times
+  (all skipped while it was off), so treat it as a sweep that can be hours late, not a timer.
 - **The demo has one borrower.** Testnet ME IDs are issued by ME's faucet page one at a time, by hand.
