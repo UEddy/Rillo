@@ -12,9 +12,9 @@ credit to an AI agent, and any ME app can read the record.
 1. Open the experience link, https://ueddy.github.io/Rillo/ (GitHub Pages, deployed from `main`), or run the app
    locally: `cd app && npm ci && npm run dev`.
    It reads ME Hub testnet straight from your browser; there is no backend.
-2. **Run** (`?v=run`) lists 97 transactions in nine sections, rebuilt live from the chain by their memos,
+2. **Run** (`?v=run`) lists 100 transactions in nine sections, rebuilt live from the chain by their memos,
    refused ones included (the lifecycle is open; tap any other section to open it): deploy and hand-over, the 25-step lifecycle with a late payment and a default,
-   three loans signed in ME's own Meta Earth Wallet (six transactions), three multisig upgrades, an ME fixed deposit, a
+   three loans signed in ME's own Meta Earth Wallet (six transactions), four multisig upgrades, an ME fixed deposit, a
    fee-granted loan, a pay-later shop, a linked EVM wallet, and the agents. The demo agent's 0.1 MEC line
    is still open.
 3. **Score** for the demo borrower (`?v=score&a=me1fpcsz0ldu7wy3wqf2jk5u6hzsatrqrqrmkaus6`) shows its
@@ -32,26 +32,29 @@ cd deploy && npm ci && npm run judge
 ```
 
 This needs no key. It checks, against testnet: both admin powers are the 2-of-3 multisig; every code id
-in DEPLOY.md's checksum table has that table's sha256 on chain (codes 109 to 114); the shop runs code 112
+in DEPLOY.md's checksum table has that table's sha256 on chain (codes 109 to 114, and 120); the shop runs code 112
 with no admin; and every recorded transaction exists with its recorded outcome (the ones in the `demo/runs/*.json`
 records also at their recorded height; the Markdown records hold links only). A step recorded as refused must have failed on chain.
 Each recorded step must also send the message its name says (a "borrow" step sends `borrow`), and every
 figure it states must be on that transaction: "0.05 MEC" as 5000000, the loan, order and proposal ids,
-the promotion, tier and score as the contract's own event attributes, and a record's after-snapshot as its
-last repay reported. Swapping two steps' hashes, inflating an amount or a score, or editing a table's result
-fails the check. Across all transactions: every contract call goes to this Rillo, the shop or the
+the promotion, tier and score as the contract's own event attributes, "late" or "on time" as the repay's
+`on_time`, which layer took a loss as `first_loss_absorbed` / `senior_absorbed`, and a record's after-snapshot
+(and `record_after`'s tier) as its last repay reported. Each Markdown record must link exactly the steps of its
+JSON twin, and its "before/after: tier, score" lines must match the JSON. The check catches swapped hashes,
+inflated amounts or scores, flipped late/on-time words, the wrong layer and a wrong key type in a "Signed by" cell.
+It doesn't read free prose for meaning: a sentence that states no figure, tier, layer or timing word isn't checked. Across all transactions: every contract call goes to this Rillo, the shop or the
 admin multisig; every step that records its key type (secp256k1 or eth_secp256k1) was signed with that kind of key; and the EVM
 wallet's steps were signed by the very address ME lists as the borrower's `sub_account`. CI (`.github/workflows/onchain.yml`)
 runs the same check daily, and `contract.yml` rebuilds the wasm and fails unless it equals the hash
-deployed as code 114.
+deployed as code 120.
 
 | What | Where |
 |---|---|
 | Contract (CosmWasm, cosmwasm-std 1.5 for the chain's wasmvm 1.4.1) | `contracts/rillo-credit/src/` |
-| 168 Rust tests: a mock ME Hub answering the exact Stargate queries, a simulated bank, every invariant after every message, random action sequences (proptest), the real cw3 multisig in cw-multi-test | `cargo test --locked` |
+| 170 Rust tests: a mock ME Hub answering the exact Stargate queries, a simulated bank, every invariant after every message, random action sequences (proptest), the real cw3 multisig in cw-multi-test | `cargo test --locked` |
 | The built wasm run in the chain's own VM (cosmwasm-vm 1.4.1) | `tools/vm-smoke`, in CI |
 | Every security finding with the test that failed first, and every accepted limit | [SECURITY.md](SECURITY.md) |
-| Migrations through the multisig, same address and state: 0.3.0 to 0.3.1 (ME changed a query), 0.3.1 to 0.4.0 (linked wallets), 0.4.0 to 0.4.1 (closed a gap an independent review found) | `demo/runs/*.migrate*.md` |
+| Migrations through the multisig, same address and state: 0.3.0 to 0.3.1 (ME changed a query), 0.3.1 to 0.4.0 (linked wallets), 0.4.0 to 0.4.1 (closed a gap an independent review found), 0.4.1 to 0.4.2 (no borrowing past grace, marked or not) | `demo/runs/*.migrate*.md` |
 
 Two hostile reviews were done by separate AI agents. There has been no third-party audit (SECURITY.md).
 

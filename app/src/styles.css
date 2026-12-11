@@ -246,7 +246,7 @@ main:focus {
   border-radius: var(--r-sm);
   font-weight: 600;
 }
-.skip:focus {
+.skip:focus-visible {
   transform: none;
 }
 
@@ -2358,7 +2358,14 @@ html:not(.lit) .nav.tone .brand .dot {
 .run-index a:focus-visible {
   border-color: var(--ink);
 }
+@media (max-width: 599px) {
+  /* on a phone the folded sections are the index; the chips would list them twice */
+  .run-index {
+    display: none;
+  }
+}
 details.run-phase {
+  scroll-margin-top: 88px; /* clear the sticky header */
   margin-top: 32px;
   border-top: 1px solid var(--rule);
   padding-top: 16px;

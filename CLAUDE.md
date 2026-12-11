@@ -556,7 +556,7 @@ separate admin key that can pause (pause blocks new loans only) and migrate.
   through the MCP server; `demo/runs/<contract>.ai.md` puts three sessions of 2026-12-11 together, one with a late repay.
   `demo/freeze.mjs`: the linked EVM wallet defaults, the keeper marks it, the main wallet and the agent are refused,
   repaying thaws it, and two qualifying loans climb back; resumable from its saved `.freeze.json`.
-  `deploy/migrate.mjs` names its record after the version (`.migrate-0.4.0.md`, `.migrate-0.4.1.md`; 0.3.1's is `.migrate.md`).
+  `deploy/migrate.mjs` names its record after the version (`.migrate-0.4.0.md`, `.migrate-0.4.1.md`, `.migrate-0.4.2.md`; 0.3.1's is `.migrate.md`).
   `deploy/verify-runs.mjs` (`npm run judge`) re-checks every record and code hash with no key; the Run screen folds
   every section but the lifecycle.
 - `app/`: the public web app (Vite, Preact, TypeScript; BRAND.md for the brand, Eddy's four design
@@ -589,7 +589,9 @@ separate admin key that can pause (pause blocks new loans only) and migrate.
   admin); `demo/paylater.mjs` runs it (record `demo/runs/<contract>.paylater.md`); the Score screen shows its live
   quote. `rillo-credit/src/lib.rs` allows the unused entry-point import in library builds. Deployed code rebuilds only
   from the commit that recorded it (panic locations are in the wasm): codes 111/112 from `f7c3f1e`, code 113 (0.4.0,
-  `8123f5bb…`) from `04db476`, code 114 (0.4.1, `c8649669…`) from the 0.4.1 commit (DEPLOY.md checksum table).
+  `8123f5bb…`) from `04db476`, code 114 (0.4.1, `c8649669…`) from `420b854`, code 120 (0.4.2, `6c9f27b3…`) from the 0.4.2
+  commit (DEPLOY.md checksum table). 0.4.2 refuses any borrow on an ME ID with a loan past due + grace (`PastGrace`),
+  marked or not (`tests_overdue.rs`).
 - `contracts/rillo-credit`: the contract. `meid.rs` (ME queries), `pool.rs`
   (senior/first-loss accounting), `score.rs` (score and limits), `contract.rs`. Tests:
   `tests.rs` (harness: mock ME Hub, simulated bank, invariants), `tests_attacks.rs`,
