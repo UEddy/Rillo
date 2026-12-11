@@ -14,7 +14,7 @@ use cosmwasm_std::{Timestamp, Uint128};
 
 use crate::error::ContractError;
 use crate::msg::ExecuteMsg;
-use crate::score::{effective_tier, TIER_MIN_SCORE};
+use crate::score::{effective_tier, SCORE_MIN, TIER_MIN_SCORE};
 use crate::state::{CreditRecord, RECORDS};
 use crate::tests::{attr, ladder, DAY, T};
 
@@ -55,6 +55,11 @@ fn with_record() -> T {
 #[test]
 fn the_floors_are_the_ones_eddy_chose() {
     assert_eq!(TIER_MIN_SCORE, [0, 300, 400]);
+    // tier 1's floor is the scale's floor: no record can score below it, so only tier 2's cut binds
+    assert!(
+        TIER_MIN_SCORE[1] <= SCORE_MIN,
+        "a tier-1 floor above the score's minimum would be a new rule"
+    );
     let at = |tier, score| effective_tier(tier, score);
     assert_eq!(at(3, 850), 3);
     assert_eq!(at(3, 400), 3);

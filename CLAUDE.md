@@ -181,7 +181,8 @@ More rules:
 - **Query:** the `credit` query returns `next_promotion_after`.
 - **Demotion:** a late repayment drops one tier, and a default resets the tier to 0.
 - **The score caps the tier (0.4.3, Eddy 2026-12-11):** the limit is read from the tier held down to what the
-  score allows: tier 2 and up need 400, tier 1 needs 300 (the scale's floor, so it never bites).
+  score allows: tier 2 and up need 400, tier 1 needs 300 (the scale's floor, so it never bites). Eddy, 2026-12-11: keep it that way;
+  no real tier-1 floor (a default already resets the tier to 0 and freezes the ME ID, so a second cut would only double-count it).
 - **Commitment bonus:** it lifts tier 0 to 1 once, and counts as a promotion for the
   cooldown. The fixed deposit must stay locked at least one more loan term.
 - **Real settings:** reaching tier 3 takes at least three 7-day loans.
