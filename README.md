@@ -30,8 +30,8 @@ deployed yet). Testnet has no USDT, so the real-settings testnet config uses the
 repayment always counts as on time (never late). It adds +25 to the score only if the loan
 used at least 50% of its limit, so dust loans can't farm it. For apps reading the `credit`
 query: `repaid_on_time` counts exactly those scoring repayments (on time and at least 50% of the
-limit), not every on-time repayment. The demo borrower repaid five loans on time and the field
-reads 2, because three of them used less than half the limit. It raises the tier by one only if all of these hold:
+limit), not every on-time repayment. The demo borrower repaid six loans on time and the field
+reads 3, because three of them used less than half the limit. It raises the tier by one only if all of these hold:
 1. **Utilization:** the loan used at least 50% of the limit at the time
    (`min_utilization_bps`). Dust loans don't count.
 2. **Age:** the loan was outstanding at least `min_promotion_age_secs` (7 days). Repaying
@@ -44,7 +44,8 @@ takes at least three 7-day loans. Each repayment reports a `promotion` attribute
 `promoted`, `too_young`, `cooldown`, `low_utilization`, `top_tier`, `frozen` or `none`. The
 `credit` query returns `next_promotion_after`. A late repayment costs one tier. A
 verified ME fixed deposit can unlock tier 1 once, and that counts as a promotion for the
-cooldown.
+cooldown. The deposit must stay locked at least one more loan term (14 days); testnet's only
+fixed-deposit term is 1 day, so on testnet this works on the demo copy only (SECURITY.md Known limit 14).
 
 **The score.** A transparent 300-850 number computed only from the ME ID's on-chain
 record. It starts at 500:
@@ -78,6 +79,11 @@ they hold. That makes small, uncollateralised loans possible:
 - **People** with no on-chain history start at a 5 USDT limit and build up to 150 USDT.
 - **Their AI agents** get a slice of that credit through an agent line. The agent must accept
   the line, and the debt stays on the person's ME ID.
+- **Other ME apps** can read the record. `credit_by_address` returns the score, the limit and the freeze
+  with no key: one GET on the LCD, or `query_wasm_smart` from another contract with Rillo's own
+  message types (crate `rillo-credit`, feature `library`). The Score screen shows both for the address
+  you look up, under "Use this record in your own app". For example, a shop could offer pay-later only to
+  an ME ID that isn't frozen.
 
 **Who lends.** This is the design intent; the demo pool is funded by one test key.
 - **First-loss** suits a party that wants these borrowers to succeed and accepts the first
@@ -189,7 +195,7 @@ The demo copy (shortened terms, DEMO.md) runs on `mechain_400-1`:
   or lender read-only, and each action is simulated on chain as that address, with nothing signed. The Score screen
   reads the record both by address and by ME ID alone, to show it lives under the ME ID. The Pool screen has a
   calculator for the real terms. The Run screen lists all
-  42 transactions in six sections, and a mistyped address is caught by its bech32 checksum before the chain is asked.
+  48 transactions in seven sections, and a mistyped address is caught by its bech32 checksum before the chain is asked.
 - **Check it yourself, no keys:** `node deploy/deploy.mjs --verify me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu deploy/admin.demo.json`.
   It reads both admin powers back and checks the code hashes against the pinned builds.
 

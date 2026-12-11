@@ -1619,6 +1619,28 @@ details summary {
 .before .billboard {
   color: #d5d7db;
 }
+.hero-live {
+  margin-top: 32px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 20px;
+}
+.hero-live .btn {
+  color: #ecedef;
+  border-color: rgba(236, 237, 239, 0.4);
+}
+.hero-live .link {
+  color: #a3a8b0;
+}
+@media (hover: hover) and (pointer: fine) {
+  .hero-live .btn:hover {
+    background: rgba(236, 237, 239, 0.08);
+  }
+  .hero-live .link:hover {
+    color: #ecedef;
+  }
+}
 .before-list {
   margin-top: 36px;
   display: grid;
