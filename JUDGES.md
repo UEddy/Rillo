@@ -11,7 +11,7 @@ credit to an AI agent, and any ME app can read the record.
 
 1. Open the experience link (in the submission form) or run the app locally: `cd app && npm ci && npm run dev`.
    It reads ME Hub testnet straight from your browser; there is no backend.
-2. **Run** (`?v=run`) lists 78 transactions in nine sections, rebuilt live from the chain by their memos,
+2. **Run** (`?v=run`) lists 97 transactions in nine sections, rebuilt live from the chain by their memos,
    refused ones included (the lifecycle is open; tap any other section to open it): deploy and hand-over, the 25-step lifecycle with a late payment and a default,
    three loans signed in ME's own Meta Earth Wallet (six transactions), three multisig upgrades, an ME fixed deposit, a
    fee-granted loan, a pay-later shop, a linked EVM wallet, and the agents. The demo agent's 0.1 MEC line
@@ -95,7 +95,8 @@ Every ME behaviour cites the me-hub file it was read from (CLAUDE.md, "Verified 
   asks Rillo before it fronts money. It is live as code 112 and was deployed before 0.4.0, yet it
   served the linked wallet unchanged.
 - **Anti-abuse is built in.** Five promotion rules stop someone climbing tiers with quick dust loans
-  and then defaulting at the top. A default freezes every wallet of the ME ID.
+  and then defaulting at the top. A default freezes every wallet of the ME ID, and its AI agent, live on chain
+  (`demo/runs/*.freeze.md`); repaying lifts the freeze, and the record has to climb back.
 
 ## Minute 8 to 9: what is new (Innovation, 15)
 
