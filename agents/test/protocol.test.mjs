@@ -113,3 +113,37 @@ test("MCP over stdio: initialize, list the five tools, call one", async (t) => {
   const bad = await rpc("tools/call", { name: "rillo_borrow", arguments: {} });
   assert.ok(bad.error || bad.result?.isError, "a call without an amount is rejected by the schema");
 });
+
+test("--watch: with no key, only the two read tools exist, and a write tool can't be called", async (t) => {
+  const f = await fixture();
+  t.after(() => f.close());
+  const { chain, lcd, log, call, umec } = f;
+  await call(ADDR.lender, { deposit: { tranche: "senior" } }, umec(MEC(0.5)));
+  await call(ADDR.lender, { deposit: { tranche: "first_loss" } }, umec(MEC(0.5)));
+  await call(ADDR.borrower, { open_agent_line: { agent: ADDR.agent, cap: MEC(0.05), expires_at: null } });
+  await call(ADDR.agent, { accept_agent_line: { did: DID } });
+
+  const { server, tools } = createRilloServer({ lcd, contract: chain.contract, sender: null, agent: ADDR.agent, log, readOnly: true });
+  assert.deepEqual(Object.keys(tools).sort(), ["rillo_line_status", "rillo_loans"]);
+  const stdin = new PassThrough();
+  const stdout = new PassThrough();
+  await server.connect(new StdioServerTransport(stdin, stdout));
+  t.after(() => server.close());
+  const replies = [];
+  stdout.on("data", (d) => String(d).trim().split("\n").forEach((l) => replies.push(JSON.parse(l))));
+  const send = (id, method, params) => stdin.write(JSON.stringify({ jsonrpc: "2.0", id, method, params }) + "\n");
+  const reply = async (id) => {
+    for (let i = 0; i < 200 && !replies.find((r) => r.id === id); i++) await new Promise((r) => setTimeout(r, 10));
+    return replies.find((r) => r.id === id);
+  };
+  send(1, "initialize", { protocolVersion: "2025-11-25", capabilities: {}, clientInfo: { name: "test", version: "1" } });
+  await reply(1);
+  stdin.write(JSON.stringify({ jsonrpc: "2.0", method: "notifications/initialized" }) + "\n");
+  send(2, "tools/list", {});
+  assert.deepEqual((await reply(2)).result.tools.map((x) => x.name).sort(), ["rillo_line_status", "rillo_loans"]);
+  send(3, "tools/call", { name: "rillo_borrow", arguments: { amount: "0.01" } });
+  const r = await reply(3);
+  assert.ok(r.error || r.result?.isError, "a write tool is not there to call");
+  send(4, "tools/call", { name: "rillo_line_status", arguments: {} });
+  assert.match((await reply(4)).result.content[0].text, /Available to borrow now: 0\.05 MEC/);
+});
