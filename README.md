@@ -193,7 +193,7 @@ The demo copy (shortened terms, DEMO.md) runs on `mechain_400-1`:
   bonus.
 - **The agents on their own:** [`demo/runs/me170zs9uj….agents.md`](demo/runs/me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu.agents.md).
   After the run, the underwriter was started by hand and cleared the cap it had set, writing its reason on
-  chain. Nothing runs the agents on a schedule yet (`agents.yml` is off until the repo is public).
+  chain. Nothing runs the agents on a schedule yet: `agents.yml` waits for the repo variable `RILLO_AGENTS_ENABLED` and the agents' keys as repo secrets (Eddy's step).
 - **A bigger pool, tier 2, gas paid by Rillo:** [`demo/runs/me170zs9uj….growth.md`](demo/runs/me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu.growth.md).
   A lender adds 0.85 MEC (first-loss first). Rillo's sponsor key (the deployer key, in this demo) grants the borrower gas through x/feegrant
   (contract calls only, 0.01 MEC cap, 7 days). The borrower borrows half the 0.5 MEC limit and repays on time
@@ -224,6 +224,12 @@ The demo copy (shortened terms, DEMO.md) runs on `mechain_400-1`:
   borrower's main account is refused an agent line to its own unlinked EVM wallet; then it offers the demo agent a
   0.1 MEC line, the agent accepts with its own key, and the line stays open, so anyone can read it with the keyless
   MCP server (`--watch`, agents/README.md).
+- **An AI model runs the agent's line:** [`….ai.md`](demo/runs/me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu.ai.md).
+  A Gemini model (free tier), given only the MCP server's tools and a task, chose every call itself. It borrowed twice and
+  repaid. The underwriting agent then lowered the line's cap, with a reason the model worded and the validator
+  passed, and cleared it one quiet term later. In one session the repayment came late: ME's testnet gateway answered
+  403 and the agents' LCD client gave up, and the late repayment cost the borrower two tiers, as it would anyone. The
+  client now retries the gateway (`agents/lib/lcd.mjs`). The record keeps that session.
 - **Try it with no wallet:** the Borrow and Lend screens have "Look without a wallet". It opens the run's borrower
   or lender read-only, and each action is simulated on chain as that address, with nothing signed. The Score screen
   reads the record both by address and by ME ID alone, to show it lives under the ME ID. The Pool screen has a

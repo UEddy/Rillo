@@ -84,6 +84,10 @@ export function validateReason(reason, facts) {
   for (const w of r.match(WORD_RE) ?? []) {
     if (!factText.includes(w.toLowerCase())) return `the number word "${w}" is not in the facts`;
   }
+  // a whole sentence: a model that ran out of tokens can stop after one word ("The"), and that must
+  // never reach the chain as the reason (judge 8, live run on gemini-3.5-flash)
+  if ((r.match(/[A-Za-z]+/g) ?? []).length < 4) return "not a full sentence (fewer than four words)";
+  if (!/[.!]$/.test(r)) return "not a full sentence (it doesn't end with a full stop)";
   return null;
 }
 
@@ -114,7 +118,8 @@ export async function askModel(model, decision, facts, complaint, fetchImpl = gl
     body: JSON.stringify({
       model: model.model,
       temperature: 0,
-      max_tokens: 120,
+      // thinking models spend part of this before they answer; the 280-character limit is the validator's job
+      max_tokens: 2048,
       messages: [
         { role: "system", content: SYSTEM },
         { role: "user", content: user },
@@ -124,6 +129,8 @@ export async function askModel(model, decision, facts, complaint, fetchImpl = gl
   });
   if (!r.ok) throw new Error(`model endpoint answered HTTP ${r.status}`);
   const j = await r.json();
+  const finish = j.choices?.[0]?.finish_reason;
+  if (finish === "length") throw new Error("the model's answer was cut off (finish_reason length)");
   const text = j.choices?.[0]?.message?.content;
   return typeof text === "string" ? text.trim().replace(/^["']|["']$/g, "") : "";
 }
