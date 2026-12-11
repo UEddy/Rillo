@@ -397,6 +397,29 @@ the buyer owes the shop. It holds no Rillo power and sends Rillo nothing; it mak
     only on the demo copy (600 s term). Which terms mainnet regions offer wasn't read (no mainnet
     endpoint, CLAUDE.md open question 4). A separate, shorter lock setting would make the bonus easier
     to reach but weaker as a signal, so the rule stays tied to the loan term.
+15. **Rillo can't tell who holds an agent's key.** Since 0.4.1 an owner can't give a line to any wallet
+    ME ties to its own ME ID: the main account, the `sub_account` ME lists (linked or not), or any address
+    Rillo resolves to that ME ID. A second plain key the owner makes for themselves is still accepted:
+    ME has no record tying it to the person, so no contract on ME Hub can see the tie. No money is at
+    risk. An agent borrows only on its owner's record, inside the line's cap and the owner's own limit,
+    and every agent loan is the owner's debt. What it limits is what an agent loan proves: that the owner
+    gave that key a line, not that a separate party used it. Apps reading agent lines (the underwriter
+    included) should read them that way.
+16. **The gas grant covers contract calls to any contract.** The sponsor's grant is an x/feegrant
+    `AllowedMsgAllowance` for `MsgExecuteContract`. The Cosmos SDK's `AllowedMsgAllowance` (x/feegrant `filtered_fee.go`) checks message type URLs only, so a
+    borrower could spend it on another contract's calls. It is bounded by its spend cap and expiry (0.01
+    MEC and 7 days in `demo/growth.mjs`) and by the sponsor choosing whom to grant. Limiting it to Rillo
+    would need a custom allowance type; whether ME Hub's app registers any beyond the SDK's three wasn't
+    checked.
+17. **`repaid_on_time` counts scoring repayments only.** A loan repaid on time that used less than
+    `min_utilization_bps` (50%) of its limit closes as on time, without a late mark. The repayment's
+    `on_time` attribute says `true`, but the record's `repaid_on_time` count doesn't grow, because only a
+    loan of real size earns the score (README "How it works"). This is the anti-farming rule, not a
+    bug.
+18. **The demo copy's live state moves.** The demo borrower's tier and score on the live Run and Score
+    pages are what the chain says now, after every recorded run, including a late AI repayment and a
+    default on purpose (`demo/runs/<contract>.ai.md`, `.freeze.md`). Each record's own figures are checked
+    against the transaction that made them (`npm run judge`), not against today's state.
 
 ## Not verified
 

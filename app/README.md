@@ -128,7 +128,8 @@ Measured in Chromium with canvas `measureText` at 100 px on the same sample sent
   `main` only when the repository is public. GitHub's plans page lists Pages for
   private repositories only under paid plans (Pro, Team). GitHub Free has "GitHub Pages
   in public repositories" (docs.github.com/en/get-started/learning-about-github/githubs-plans).
-  The repository is private today, so the deploy job is skipped. No secrets are used.
+  The repository is public since 2026-12-11. The deploy job runs once this work is on `main` and
+  Settings > Pages > Source is set to GitHub Actions (both Eddy's steps). No secrets are used.
 - **Cloudflare Pages** (free plan: 500 builds a month, 20,000 files a site, per
   developers.cloudflare.com/pages/platform/limits/): connect the repository in
   Cloudflare's dashboard with these settings:

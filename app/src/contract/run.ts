@@ -96,8 +96,17 @@ export const STEPS: StepDef[] = [
   // demo/agentline.mjs (0.4.1): the owner's own wallet can't be its agent, even unlinked
   { id: "link_unlink", phase: "link", actor: "sub", title: "The EVM wallet unlinks itself", why: "ME still lists it as the ME ID's sub-account." },
   { id: "link_self_agent", phase: "link", actor: "borrower", title: "The borrower offers their own unlinked EVM wallet an agent line", why: "Refused since 0.4.1: the sub-account ME lists is the same person, linked or not.", refused: true },
+  { id: "freeze_sub_borrow", phase: "link", actor: "sub", title: "The linked EVM wallet borrows and doesn't pay it back", why: "" },
+  { id: "freeze_refused_frozen", phase: "link", actor: "borrower", title: "After the keeper marks it defaulted, the main wallet tries to borrow", why: "The default is on the ME ID, so every wallet of that person is frozen.", refused: true },
+  { id: "freeze_refused_frozen_agent", phase: "link", actor: "agent", title: "The ME ID's AI agent tries to borrow on its line", why: "An agent borrows on its owner's record, so it is frozen too.", refused: true },
+  { id: "freeze_recover", phase: "link", actor: "sub", title: "The EVM wallet repays the defaulted loan", why: "The pool gets its money back and the freeze lifts; the default stays on the record." },
+  { id: "freeze_climb_borrow", phase: "link", actor: "borrower", title: "Climbing back: the main wallet borrows half its limit", why: "Only loans of at least half the limit count towards a promotion." },
+  { id: "freeze_climb_repay", phase: "link", actor: "borrower", title: "Climbing back: repaid on time", why: "One tier per qualifying on-time loan, with the cooldown between promotions." },
   { id: "line_offer", phase: "agents", actor: "borrower", title: "The borrower offers the demo agent a line", why: "0.1 MEC, no expiry: it stays open, so anyone can read it with the keyless MCP server." },
   { id: "line_accept", phase: "agents", actor: "agent", title: "The agent accepts with its own key", why: "A line goes live only when its agent accepts." },
+  // demo/ai-agent.mjs: a language model decides every MCP call itself (memos "rillo mcp: <tool>", the server's own)
+  { id: "ai_borrow", phase: "agents", actor: "agent", title: "An AI model, as the agent, borrows through the MCP server", why: "The model chose this call from the server's tool list; the server checked it like any other." },
+  { id: "ai_repay", phase: "agents", actor: "agent", title: "The AI model repays its loan", why: "Asked to pay back what it owed, it listed its loans and repaid each in full." },
   // agents/, started by hand after the run, with memos "rillo underwriter: <action>" / "rillo keeper: <kind>"
   { id: "agents_underwriter", phase: "agents", actor: "underwriter", title: "The underwriting agent reviews the record", why: "Its hard rules decide; its reason is written on chain." },
   { id: "agents_keeper", phase: "agents", actor: "keeper", title: "The keeper acts on a due loan", why: "Not AI: it repays from the vault or marks a default, only when the chain says it may." },
@@ -127,8 +136,8 @@ export const PHASES: { phase: Phase; title: string; lead: string; record: string
   { phase: "commitment", title: "ME fixed deposit: the commitment bonus", lead: "A locked ME Hub fixed deposit, read by the contract through ME's own query.", record: "demo/runs" },
   { phase: "growth", title: "A bigger pool, tier 2, and gas paid by Rillo", lead: "More money in both layers, then a second promotion, with the borrower's gas paid through an ME Hub fee grant.", record: "demo/runs" },
   { phase: "paylater", title: "Another app on the same record: pay later", lead: "A sample shop's own contract asks Rillo about the buyer before it fronts the money. One query; Rillo's record decides.", record: "demo/runs" },
-  { phase: "link", title: "One person, two wallets, one record", lead: "An ME ID's EVM sub-account links itself and borrows on the same record. A default on either wallet freezes both.", record: "demo/runs" },
-  { phase: "agents", title: "The agents, on their own runs", lead: "Started by hand with their own keys, outside the scripted run: each acts only when its rules say so. The demo agent's line stays open.", record: "demo/runs" },
+  { phase: "link", title: "One person, two wallets, one record", lead: "An ME ID's EVM sub-account links itself and borrows on the same record. When it defaulted, the main wallet and the AI agent were refused too until it repaid; then the record climbed back.", record: "demo/runs" },
+  { phase: "agents", title: "The agents, on their own runs", lead: "Started by hand with their own keys, outside the scripted run: each acts only when its rules say so. An AI model ran the agent's line through the MCP server, and one of its repayments came late (demo/runs, .ai.md). The demo agent's line stays open.", record: "demo/runs" },
 ];
 
 const DEPLOY_MEMOS: Record<string, string> = {
@@ -173,6 +182,10 @@ export const memoStepId = (memo: string): string | null => {
   if (line) return `line_${line[1]}`;
   const link = memo.match(/^rillo link: ([a-z_]+)$/);
   if (link) return `link_${link[1]}`;
+  const freeze = memo.match(/^rillo freeze: ([a-z_]+?)(?:_\d+)?$/);
+  if (freeze) return `freeze_${freeze[1]}`;
+  if (memo === "rillo mcp: agent_borrow") return "ai_borrow";
+  if (memo === "rillo mcp: repay") return "ai_repay";
   if (/^rillo underwriter: /.test(memo)) return "agents_underwriter";
   if (/^rillo keeper: /.test(memo)) return "agents_keeper";
   return DEPLOY_MEMOS[memo] ?? null;

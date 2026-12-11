@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "node --test roles.test.mjs multisig.test.mjs audit3.test.mjs ethsign.test.mjs",
+    "test": "node --test roles.test.mjs multisig.test.mjs audit3.test.mjs ethsign.test.mjs lcd.test.mjs",
     "check": "node deploy.mjs instantiate.demo.json --check",
     "judge": "node verify-runs.mjs",
     "deploy:demo": "node deploy.mjs instantiate.demo.json",

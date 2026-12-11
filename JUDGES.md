@@ -34,7 +34,11 @@ This needs no key. It checks, against testnet: both admin powers are the 2-of-3 
 in DEPLOY.md's checksum table has that table's sha256 on chain (codes 109 to 114); the shop runs code 112
 with no admin; and every recorded transaction exists with its recorded outcome (the ones in the `demo/runs/*.json`
 records also at their recorded height; the Markdown records hold links only). A step recorded as refused must have failed on chain.
-It also reads what each of the 86 transactions did: every contract call goes to this Rillo, the shop or the
+Each recorded step must also send the message its name says (a "borrow" step sends `borrow`), and every
+figure it states must be on that transaction: "0.05 MEC" as 5000000, the loan, order and proposal ids,
+the promotion, tier and score as the contract's own event attributes, and a record's after-snapshot as its
+last repay reported. Swapping two steps' hashes, inflating an amount or a score, or editing a table's result
+fails the check. Across all transactions: every contract call goes to this Rillo, the shop or the
 admin multisig; every step that records its key type (secp256k1 or eth_secp256k1) was signed with that kind of key; and the EVM
 wallet's steps were signed by the very address ME lists as the borrower's `sub_account`. CI (`.github/workflows/onchain.yml`)
 runs the same check daily, and `contract.yml` rebuilds the wasm and fails unless it equals the hash
@@ -65,7 +69,7 @@ Rillo can only exist on ME, because the thing it lends against is the ME ID.
 - **ME sub-accounts (0.4.0).** An ME ID's EVM wallet (x/kyc `MsgCreateSubAccount`) can link itself.
   Rillo asks ME on every use whether the main account still lists it. On chain, it was signed as
   eth_secp256k1 (`demo/runs/*.link.md`). 0.4.1 refuses an owner's own sub-account as its "agent",
-  linked or not, so one person can't pose as their own agent (`demo/runs/*.agentline.md`).
+  linked or not (`demo/runs/*.agentline.md`). A second plain key the owner makes is still accepted: nothing on ME Hub ties it to the person (SECURITY.md Known limit 15).
 - **Gas paid for the user.** Rillo's sponsor key (on testnet, the deployer) paid a borrower's gas
   through the standard Cosmos x/feegrant module that ME Hub runs, limited to contract calls
   (`demo/runs/*.growth.md`). ME Hub also pays 40% of a single contract call's fee to the contract's creator
@@ -104,7 +108,8 @@ Every ME behaviour cites the me-hub file it was read from (CLAUDE.md, "Verified 
   agent's open line (0.1 MEC available).
 - **One person, many wallets, one record.** ME sub-accounts are honoured without trusting stored state.
 - An underwriting agent whose rules decide and whose model only words the reason; a validator rejects
-  any number that wasn't in its input.
+  any number that wasn't in its input. Two such reasons are on chain, and an AI model ran the agent's line through
+  the MCP server: `demo/runs/*.ai.md` (including a repayment that came late, and what it cost).
 
 ## Minute 9 to 10: how it feels (UX, 10)
 

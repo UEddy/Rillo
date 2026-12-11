@@ -54,11 +54,31 @@ test("validator rejects number words not in the facts", () => {
 
 test("validator rejects long, multi-line, empty, control characters and addresses", () => {
   assert.match(validateReason("x".repeat(MAX_REASON + 1), facts), /characters/);
-  assert.equal(validateReason("x".repeat(MAX_REASON), facts), null);
+  const longest = `Cap lowered to 0.15 MEC ${"x".repeat(MAX_REASON - 25)}.`;
+  assert.equal(longest.length, MAX_REASON);
+  assert.equal(validateReason(longest, facts), null);
   assert.match(validateReason("line one\nline two", facts), /more than one line/);
   assert.equal(validateReason("   ", facts), "empty");
   assert.match(validateReason("bad\u0007bell", facts), /control/);
   assert.match(validateReason("Lowered for me1pyf505zafcp6qyg9tdn5xyxyhqgsjxzpft6nlz.", facts), /address/);
+});
+
+test("validator rejects a cut-off answer: under four words, or no full stop at the end", () => {
+  // the live failure: gemini-3.5-flash with a small max_tokens answered just "The"
+  assert.match(validateReason("The", facts), /fewer than four words/);
+  assert.match(validateReason("Cap lowered because", facts), /fewer than four words/);
+  assert.match(validateReason("Cap lowered to 0.15 MEC from 0.2 MEC because the agent", facts), /full stop/);
+  assert.equal(validateReason("Cap lowered to 0.15 MEC.", facts), null);
+});
+
+test("writeReason: an answer the model was cut off in falls back to the template", async () => {
+  const cut = async () => new Response(JSON.stringify({ choices: [{ finish_reason: "length", message: { content: "The" } }] }));
+  const r = await writeReason(lower, cfg, model, cut);
+  assert.equal(r.source, "template");
+  assert.match(r.rejected[0].complaint, /cut off/);
+  const one = await writeReason(lower, cfg, model, answering("The"));
+  assert.equal(one.source, "template");
+  assert.match(one.rejected[0].complaint, /fewer than four words/);
 });
 
 test("the template passes the validator for every rule and for clearing", () => {

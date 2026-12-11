@@ -32,9 +32,9 @@ export class Lcd {
     this.fetch = fetchImpl;
   }
 
-  async get(path) {
+  async get(path, { tries = 6, wait = (ms) => new Promise((res) => setTimeout(res, ms)) } = {}) {
     let last;
-    for (let attempt = 0; attempt < 3; attempt++) {
+    for (let attempt = 0; attempt < tries; attempt++) {
       const r = await this.fetch(this.base + path).catch((e) => ({ ok: false, status: 0, text: async () => String(e) }));
       const body = await r.text();
       if (r.ok) return JSON.parse(body);
@@ -42,11 +42,14 @@ export class Lcd {
       err.status = r.status;
       err.body = body;
       // 4xx is an answer (not found, bad query), and so is a contract query error (wasmd
-      // returns those as 500 "query wasm contract failed"); only network errors and other
-      // 5xx are retried
-      if ((r.status >= 400 && r.status < 500) || /query wasm contract failed/i.test(body)) throw err;
+      // returns those as 500 "query wasm contract failed"). Retried: network errors, other 5xx,
+      // 429, and a 403 from the gateway in front of ME's testnet LCD (an nginx HTML page, not an
+      // LCD answer): on 2026-12-11 one such 403 lasted long enough to stop an agent repaying, and
+      // its loans went late (demo/runs/<contract>.ai.md)
+      const gateway = r.status === 429 || (r.status === 403 && /<html/i.test(body));
+      if (!gateway && ((r.status >= 400 && r.status < 500) || /query wasm contract failed/i.test(body))) throw err;
       last = err;
-      await new Promise((res) => setTimeout(res, 400 * (attempt + 1)));
+      if (attempt < tries - 1) await wait(Math.min(500 * 2 ** attempt, 8000));
     }
     throw last;
   }

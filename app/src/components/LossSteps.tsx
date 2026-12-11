@@ -48,14 +48,15 @@ export function LossSteps({ fl, sl = 0, label }: { fl?: number; sl?: number; lab
 
       {/* the unpaid loan, a slab dropping onto the bottom step */}
       <g class="ls-slab">
-        <Step x={land.x - 84} base={land.y + 6} w={150} h={44} cls="slab" />
+        <Step x={land.x - 104} base={land.y + 6} w={190} h={44} cls="slab" />
         <text class="ls-slabt" x={land.x - 9} y={land.y - 9}>
           unpaid loan
         </text>
       </g>
-      {/* where the loss stops: the riser up to senior */}
+      {/* where the loss stops: the face of senior that first-loss stands against */}
       <g class="ls-stop">
-        <text x={FL.x - 28} y={fTop - 22} text-anchor="end">
+        <rect x={FL.x - 8} y={fTop} width={8} height={FL.h} />
+        <text x={FL.x - 22} y={fTop + FL.h / 2 + 8} text-anchor="end">
           Stops here
         </text>
       </g>
