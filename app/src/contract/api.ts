@@ -43,6 +43,8 @@ export interface Api {
   lender(address: string): Promise<LenderResponse>;
   vault(did: string): Promise<string>;
   agentLinesByDid(did: string): Promise<AgentLine[]>;
+  /** The credit line an agent address borrows on, if any (agents have no ME ID of their own). */
+  agentLine(agent: string): Promise<AgentLine | null>;
   /** Offers from this ME ID still waiting for their agent to accept. */
   agentOffersByDid(did: string): Promise<LineOffer[]>;
   admin(): Promise<Admin>;
@@ -88,6 +90,7 @@ const mockApi: Api = {
     ),
   vault: (d) => delay(M.mockVault[d] ?? "0"),
   agentLinesByDid: (d) => delay(M.mockLines[d] ?? []),
+  agentLine: (g) => delay(Object.values(M.mockLines).flat().find((l) => l.agent === g) ?? null),
   agentOffersByDid: () => delay([]),
   admin: () => delay(M.mockAdmin),
   balance: (a) => delay(M.mockBalances[a] ?? 0n),
@@ -109,6 +112,17 @@ function describe(id: string | null, t: lcd.TxResponse): string {
   if (t.code !== 0) {
     const reason = lcd.contractReason(t.raw_log) ?? t.raw_log;
     return `Refused: ${reason}`;
+  }
+  if (id === "growth_fund_lender") {
+    const m = t.tx.body.messages[0] as { amount?: { amount: string }[] };
+    return `${mecNumber(m.amount?.[0]?.amount ?? "0")} MEC sent to the lender`;
+  }
+  if (id === "growth_grant_gas") {
+    const m = t.tx.body.messages[0] as {
+      allowance?: { allowance?: { spend_limit?: { amount: string }[]; expiration?: string }; allowed_messages?: string[] };
+    };
+    const inner = m.allowance?.allowance;
+    return `Gas allowance up to ${mecNumber(inner?.spend_limit?.[0]?.amount ?? "0")} MEC, contract calls only, until ${inner?.expiration?.slice(0, 10) ?? "?"}`;
   }
   if (id === "fixed_deposit") {
     const p = t.tx.body.messages[0] as { principal?: { amount?: string }; term?: string };
@@ -183,6 +197,11 @@ function liveApi(contract: string): Api {
     lender: (a) => lcd.smart<LenderResponse>(contract, { lender: { address: a } }),
     vault: (d) => lcd.smart<string>(contract, { vault: { did: d } }),
     agentLinesByDid: async (d) => (await lcd.smart<AgentLinesResponse>(contract, { agent_lines_by_did: { did: d } })).lines,
+    agentLine: (g) =>
+      lcd.smart<AgentLine>(contract, { agent_line: { agent: g } }).catch((e) => {
+        if (e instanceof lcd.ChainError) return null;
+        throw e;
+      }),
     balance: (a) => lcd.balance(a, DENOM),
     lenderFlows: async (a) => {
       const txs = await lcd.lenderTxs(contract, a);
@@ -235,14 +254,13 @@ function liveApi(contract: string): Api {
       // refused transactions carry no wasm events; ME's fee split names the contract's creator on them
       const ours = new Set([contract, admin]);
       const toUs = (t: lcd.TxResponse) => ours.has((t.tx.body.messages[0] as { contract?: string } | undefined)?.contract ?? "");
-      const [own, adm, byCreator] = await Promise.all([
+      const creator = await lcd.contractCreator(contract).catch(() => "");
+      const [own, adm, byCreator, bySponsor] = await Promise.all([
         lcd.contractTxs(contract, 200),
         admin === contract ? [] : lcd.contractTxs(admin, 100).catch(() => []),
-        lcd
-          .contractCreator(contract)
-          .then((c) => lcd.creatorTxs(c, 200))
-          .then((ts) => ts.filter(toUs))
-          .catch(() => []),
+        creator ? lcd.creatorTxs(creator, 200).then((ts) => ts.filter(toUs)).catch(() => []) : [],
+        // demo/growth.mjs: the creator key funds the lender and grants gas; neither is a contract call
+        creator ? lcd.senderTxs(creator).then((ts) => ts.filter((t) => /^rillo growth: /.test(t.tx.body.memo))).catch(() => []) : [],
       ]);
       // the fixed deposit behind a verified commitment is a tx to ME's wstaking module, not to Rillo
       const committers = [
@@ -250,7 +268,7 @@ function liveApi(contract: string): Api {
       ].filter(Boolean);
       const deposits = (await Promise.all(committers.map((c) => lcd.sctDepositTxs(c).catch(() => [])))).flat();
       const seen = new Set<string>();
-      const txs = [...own, ...adm, ...byCreator, ...deposits]
+      const txs = [...own, ...adm, ...byCreator, ...bySponsor, ...deposits]
         .filter((t) => (seen.has(t.txhash) ? false : (seen.add(t.txhash), true)))
         .sort((x, y) => Number(x.height) - Number(y.height));
       return txs
@@ -265,7 +283,7 @@ function liveApi(contract: string): Api {
             timeMs: Date.parse(t.timestamp),
             height: Number(t.height),
             ok: t.code === 0,
-            detail: describe(id, t),
+            detail: describe(id, t) + (t.tx.auth_info?.fee?.granter ? "; gas paid by Rillo's sponsor" : ""),
             ...(lcd.wasmAttr(t.events, "action") === "rillo/set_cap" ? { reason: lcd.wasmAttr(t.events, "reason") } : {}),
           };
         });

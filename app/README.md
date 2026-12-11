@@ -95,9 +95,9 @@ Measured 2026-11-29 on the mock build, after the round 4 landing page (the story
 
 | Check | Budget | Result | Script |
 |---|---|---|---|
-| Initial JS (gzip) | ≤ 60 KB | 38.6 KB, including Borrow and Lend | `npm run build` |
-| Transaction encoding (gzip) | lazy | 16.6 KB, loaded when idle or on Check | |
-| CSS (gzip) | ≤ 12 KB | 7.7 KB | `npm run build` |
+| Initial JS (gzip) | ≤ 60 KB | 48.1 KB on 2026-12-11 (38.6 KB on 2026-11-29), including Borrow and Lend | `npm run build` |
+| Transaction encoding (gzip) | lazy | 16.9 KB, loaded when idle or on Check | |
+| CSS (gzip) | ≤ 12 KB | 8.0 KB | `npm run build` |
 | Fonts | ≤ 90 KB | 24.8 KB (Manrope, one Latin variable WOFF2, preloaded) | |
 | LCP, throttled phone | ≤ 2.0 s | 1.69 to 1.99 s on most screens (landing 1.77 to 1.86 s); the score pages measure 2.02 to 2.07 s, just over | `scripts/perf.mjs` |
 | Layout shift (CLS) | 0 | 0 on every screen (0.0001 to 0.0008 on some landing runs, as the font file lands) | `scripts/perf.mjs` |

@@ -13,11 +13,11 @@ professional audit before mainnet money.
    chain answers, identity, farming, agent lines, timing, griefing, keys, reentrancy,
    migrate, queries. Each asserts the safe behaviour, so it fails while the hole is open.
    File: `src/tests_attacks.rs`.
-2. **First independent audit (A).** A separate agent read the code cold, with a hostile
+2. **First hostile review (A).** A separate AI agent, not a human or third-party auditor, read the code cold, with a hostile
    brief: steal funds, freeze funds, mint unearned credit, bypass KYC, break accounting.
    It wrote each exploit as a failing test and did not see the fixes being written.
    File: `src/tests_audit.rs`.
-3. **Second independent audit (B).** A fresh agent attacked the code after the first round
+3. **Second hostile review (B).** A fresh AI agent attacked the code after the first round
    of fixes, focused on the new accounting and on access control. File:
    `src/tests_audit2.rs`.
    A third fresh agent (C) attacked only 0.3.0's accept step and admin handover, including

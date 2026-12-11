@@ -364,6 +364,9 @@ Sources:
      - Rillo's sponsor key sends each user an `AllowedMsgAllowance` (MsgExecuteContract
        only, with a spend cap and an expiry).
      - ME Pass sets `fee.granter` = sponsor. That second half is unverified.
+   - Verified live on the demo copy (2026-12-11, `demo/growth.mjs`, `demo/runs/<contract>.growth.md`):
+     the sponsor's `AllowedMsgAllowance` (MsgExecuteContract only, 0.01 MEC, 7 days) paid the gas of a
+     borrow and a repay signed by the borrower with `fee.granter` set; the borrower paid only the 1% fee.
    - ME's DAO-only alternative is free-gas accounts (`MsgFreeGasAccount`,
      `x/dao/keeper/msg_server.go:57-63`), and ME's "gas subsidies for quality emerging
      apps" apply "in the early stage after launch" (Operating Guide §1.3). Neither works

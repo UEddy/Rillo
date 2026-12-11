@@ -13,6 +13,7 @@ const KEY: Record<string, "up" | "down"> = {
   mark_default: "down",
   refused_frozen: "down",
   recover: "up",
+  growth_repay: "up",
 };
 
 /** 78 -> "1:18", 1506 -> "25:06": elapsed time since the first step. */

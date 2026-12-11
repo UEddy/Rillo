@@ -41,7 +41,7 @@ reads 2, because three of them used less than half the limit. It raises the tier
 Together these stop bust-out farming, where someone climbs every tier in minutes with
 quick borrow-and-repay rounds and then defaults on the top limit. Reaching the top tier
 takes at least three 7-day loans. Each repayment reports a `promotion` attribute:
-`promoted`, `too_young`, `cooldown`, `low_utilization`, `top_tier` or `none`. The
+`promoted`, `too_young`, `cooldown`, `low_utilization`, `top_tier`, `frozen` or `none`. The
 `credit` query returns `next_promotion_after`. A late repayment costs one tier. A
 verified ME fixed deposit can unlock tier 1 once, and that counts as a promotion for the
 cooldown.
@@ -126,7 +126,7 @@ can be shown on testnet in about 25 minutes. The product's terms are the real se
   - `tests.rs`: the harness: a mock ME Hub that answers the Stargate queries the way the
     chain does, a simulated bank, and every invariant checked after every message.
   - `tests_attacks.rs`, `tests_audit.rs`, `tests_audit2.rs`: one test per attack and per
-    finding of two independent hostile audits. `tests_lifecycle.rs`: full lifecycles.
+    finding of two hostile reviews by separate AI agents (not a third-party audit; SECURITY.md). `tests_lifecycle.rs`: full lifecycles.
     `tests_props.rs`: random action sequences (proptest).
 - [SECURITY.md](SECURITY.md): every finding, its proof test, its fix, and the known limits.
   The contract is unaudited by any third party.
@@ -177,6 +177,11 @@ The demo copy (shortened terms, DEMO.md) runs on `mechain_400-1`:
 - **The agents on their own:** [`demo/runs/me170zs9uj….agents.md`](demo/runs/me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu.agents.md).
   After the run, the underwriter was started by hand and cleared the cap it had set, writing its reason on
   chain. Nothing runs the agents on a schedule yet (`agents.yml` is off until the repo is public).
+- **A bigger pool, tier 2, gas paid by Rillo:** [`demo/runs/me170zs9uj….growth.md`](demo/runs/me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu.growth.md).
+  A lender adds 0.85 MEC (first-loss first). Rillo's sponsor key grants the borrower gas through x/feegrant
+  (contract calls only, 0.01 MEC cap, 7 days). The borrower borrows half the 0.5 MEC limit and repays on time
+  with `fee.granter` set, so the loan cost them the 1% fee and nothing else. That repayment promoted them to
+  tier 2 (1 MEC limit, score 425).
 - **Upgrade through the multisig:** [`demo/runs/me170zs9uj….migrate.md`](demo/runs/me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu.migrate.md).
   med v2.0.20 changed which fixed-deposit query a contract may call. 0.3.1 handles both versions
   (SECURITY.md), and two of the three signers moved the live copy to it.

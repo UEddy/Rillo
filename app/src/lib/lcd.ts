@@ -165,7 +165,22 @@ export interface TxResponse {
   gas_wanted: string;
   timestamp: string;
   events: TxEvent[];
-  tx: { body: { memo: string; messages: { "@type": string; sender?: string; msg?: unknown }[] } };
+  tx: {
+    body: { memo: string; messages: { "@type": string; sender?: string; msg?: unknown }[] };
+    /** fee.granter: set when someone else's x/feegrant allowance paid the gas */
+    auth_info?: { fee?: { granter?: string; amount?: { denom: string; amount: string }[] } };
+  };
+}
+
+/** The latest transactions `sender` signed, newest first (bank sends and fee grants are not contract calls). */
+export async function senderTxs(sender: string, limit = 50): Promise<TxResponse[]> {
+  const q = encodeURIComponent(`message.sender='${sender}'`);
+  const r = await req<{ tx_responses: TxResponse[] }>(
+    `/cosmos/tx/v1beta1/txs?events=${q}&order_by=ORDER_BY_DESC&pagination.limit=${limit}`,
+    undefined,
+    20_000,
+  );
+  return r.tx_responses ?? [];
 }
 
 /** Transactions that executed `contract`, oldest first. */
