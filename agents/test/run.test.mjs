@@ -210,10 +210,10 @@ test("MCP session spend cap refuses before the chain", async (t) => {
   assert.ok(!(await tools.rillo_borrow({ amount: "0.01" })).isError);
   const n = chain.broadcasts;
   const r = await tools.rillo_borrow({ amount: "0.01" });
-  assert.match(r.content[0].text, /more than you can borrow now \(0\.005 MEC, set by this session's spend cap\)/);
+  assert.match(r.content[0].text, /more than you can borrow now \(0\.005 MEC, set by this connection's spend cap\)/);
   assert.equal(chain.broadcasts, n);
   const s = await tools.rillo_line_status({});
-  assert.match(s.content[0].text, /This session's spend cap leaves 0\.005 MEC/);
+  assert.match(s.content[0].text, /This connection's spend cap leaves 0\.005 MEC/);
 });
 
 test("underwriter --check mode reads only: no key, no sends", async (t) => {

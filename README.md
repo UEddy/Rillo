@@ -195,7 +195,10 @@ The demo copy (shortened terms, DEMO.md) runs on `mechain_400-1`:
   bonus.
 - **The agents on their own:** [`demo/runs/me170zs9uj….agents.md`](demo/runs/me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu.agents.md).
   After the run, the underwriter was started by hand and cleared the cap it had set, writing its reason on
-  chain. Nothing runs the agents on a schedule yet: `agents.yml` waits for the repo variable `RILLO_AGENTS_ENABLED` and the agents' keys as repo secrets (Eddy's step).
+  chain. Since 2026-12-11 `agents.yml` runs them from GitHub Actions. Its first run ([48847943538](https://github.com/UEddy/Rillo/actions/runs/48847943538)) found no loan for
+  the keeper and had the underwriter clear the 0.5 MEC cap the AI run's late history had set (tx `FC441B1C…`). The model's reason
+  for it put 0.5 MEC in the wrong place; the Run page shows the correction beside it, and the reason checker now refuses a
+  figure in the wrong role (agents/README.md).
 - **A bigger pool, tier 2, gas paid by Rillo:** [`demo/runs/me170zs9uj….growth.md`](demo/runs/me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu.growth.md).
   A lender adds 0.85 MEC (first-loss first). Rillo's sponsor key (the deployer key, in this demo) grants the borrower gas through x/feegrant
   (contract calls only, 0.01 MEC cap, 7 days). The borrower borrows half the 0.5 MEC limit and repays on time
@@ -241,11 +244,15 @@ The demo copy (shortened terms, DEMO.md) runs on `mechain_400-1`:
   passed, and cleared it one quiet term later. In one session the repayment came late: ME's testnet gateway answered
   403 and the agents' LCD client gave up, and the late repayment cost the borrower two tiers, as it would anyone. The
   client now retries the gateway (`agents/lib/lcd.mjs`). The record keeps that session.
+- **An AI model decides what to borrow for:** [`….ai-open.md`](demo/runs/me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu.ai-open.md).
+  Given a shopping list with prices and priorities, and no amounts, the model checked its line, bought the two most urgent
+  items, skipped what no longer fit, and repaid both on time. Between the tasks the underwriting agent lowered the owner's
+  cap from 1 to 0.5 MEC: 3 of the ME ID's last 5 repaid loans were late.
 - **Try it with no wallet:** the Borrow and Lend screens have "Look without a wallet". It opens the run's borrower
   or lender read-only, and each action is simulated on chain as that address, with nothing signed. The Score screen
   reads the record both by address and by ME ID alone, to show it lives under the ME ID. The Pool screen has a
   calculator for the real terms. The Run screen lists all
-  100 transactions in nine sections (on a phone it opens on their index), and a mistyped address is caught by its bech32 checksum before the chain is asked.
+  105 transactions in nine sections (on a phone it opens on their index), and a mistyped address is caught by its bech32 checksum before the chain is asked.
 - **Check everything, no keys:** `cd deploy && npm ci && npm run judge` re-reads every transaction in the run records and
   every explorer link in the docs (outcome, height, which contract it called and with which kind of key), the code hashes in DEPLOY.md and both admins (CI runs it daily, `onchain.yml`).
 - **Check the admins only:** `node deploy/deploy.mjs --verify me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu deploy/admin.demo.json`.

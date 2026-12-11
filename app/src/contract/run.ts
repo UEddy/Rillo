@@ -163,9 +163,20 @@ export interface RunEntry {
   detail: string;
   /** The underwriting agent's reason, word for word from the chain (set_cap steps only). */
   reason?: string;
+  /** A correction we publish next to a reason the chain can't take back (ERRATA). */
+  erratum?: string;
   /** Mock entries have no real transaction behind them. */
   mock?: boolean;
 }
+
+/**
+ * Reasons on chain that say something wrong. The chain keeps them as written, so the
+ * page shows the correction beside them instead of hiding them (agents/README.md).
+ */
+export const ERRATA: Record<string, string> = {
+  FC441B1C85FCD235DF4CCE575EFBDC48BF93FFBA6708A2DDEDA39D6987F501A5:
+    "Correction: 0.5 MEC was the cap being cleared, not the new limit; the limit went back to 1 MEC. The 10 minutes are how long the cap had held. The reason checker now refuses a figure in the wrong role and falls back to the template.",
+};
 
 export const memoStepId = (memo: string): string | null => {
   const m = memo.match(/^rillo demo: ([a-z_]+)$/);
