@@ -28,15 +28,16 @@ second.
 
 The demo copy `me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu` ran the whole plan on 2026-12-10, from 21:51 to 22:17 UTC. Every hash and
 explorer link is in [`demo/runs/me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu.md`](demo/runs/me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu.md). The web app's Run screen rebuilds the
-same list straight from the chain, from the transaction memos, refused steps included. It shows 78 transactions in nine
+same list straight from the chain, from the transaction memos, refused steps included. It shows 97 transactions in nine
 sections: the deploy hand-over (4), the lifecycle (25), the wallet-signed web-app transactions (6), the three upgrades (9), the
 fixed deposit (3), the growth run (6, `demo/runs/<contract>.growth.md`), the sample shop's pay-later run
-(9, `demo/runs/<contract>.paylater.md`), the linked wallet (13: 10 in `demo/runs/<contract>.link.md`, 3 in `demo/runs/<contract>.agentline.md`) and the agents
-(3: 1 in `demo/runs/<contract>.agents.md`, the line offer and acceptance in `.agentline.md`). The same borrower then
+(9, `demo/runs/<contract>.paylater.md`), the linked wallet (21: 10 in `demo/runs/<contract>.link.md`, 3 in `demo/runs/<contract>.agentline.md`,
+8 in `demo/runs/<contract>.freeze.md`) and the agents (14: 1 in `demo/runs/<contract>.agents.md`, the line offer and acceptance in
+`.agentline.md`, 10 in `.ai.md` and the keeper's default in `.freeze.md`). The same borrower then
 borrowed and repaid in the web app with ME's Meta Earth Wallet:
 [`demo/runs/wallet-e2e.md`](demo/runs/wallet-e2e.md).
 
-Six short records follow the run on the same contract. The Run screen shows all of them, after the
+Short records follow the run on the same contract. The Run screen shows all of them, after the
 lifecycle steps.
 
 - **The upgrade** ([`….migrate.md`](demo/runs/me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu.migrate.md)):
@@ -78,6 +79,23 @@ lifecycle steps.
   - the EVM wallet links again;
   - the main account offers the demo agent a 0.1 MEC line with no expiry, and the agent accepts with its own key;
   - the line stays open: the keyless MCP server (`--watch`) reports 0.1 MEC available to borrow.
+- **An AI model runs the agent's line** ([`….ai.md`](demo/runs/me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu.ai.md), `node demo/ai-agent.mjs <contract> <agent>`;
+  the agent's and underwriter's keys at hidden prompts, the model key from the environment):
+  - a Gemini model (free tier) gets the MCP server's tools and two tasks, buy twice on credit and pay it back, and
+    chooses every call itself;
+  - the underwriting agent lowers the line's cap (the line is 80% used by two loans in one term), with a reason the
+    model words and the validator checks, and clears it one quiet term later;
+  - three sessions: one fully on time, one where ME's testnet gateway answered 403 and the model stopped rather than
+    guess, and the late repayment that followed, which cost the borrower two tiers. The agents' LCD client now retries
+    the gateway.
+- **A default on one wallet freezes the whole ME ID** ([`….freeze.md`](demo/runs/me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu.freeze.md),
+  `node demo/freeze.mjs <contract>`; the borrower's, keeper's and agent's keys at hidden prompts):
+  - the linked EVM wallet borrows 0.05 MEC (loan 14) and doesn't repay;
+  - after due + grace the keeper agent marks it defaulted; the first-loss layer absorbs 0.05 MEC;
+  - refused on chain: the main wallet's borrow and the AI agent's borrow, "credit is frozen for this ME ID";
+  - the EVM wallet repays 0.0505 MEC; the loan is `recovered` and the freeze lifts;
+  - two loans of half the limit, held past the minimum age and repaid on time, promote tier 0 → 1 → 2. The default
+    stays on the record (score 365 before, 300 after).
 - **One person, two wallets, one record** ([`….link.md`](demo/runs/me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu.link.md),
   `node demo/link.mjs <contract> <shop>`; the borrower's and the deployer's keys at hidden prompts):
   - the borrower's main account binds the EVM address of the same key as its ME sub-account (x/kyc
@@ -302,14 +320,14 @@ On testnet, Eddy can't put an existing ME ID on a second address himself:
 **Since 0.4.0, a sub-account can link.** Rillo no longer depends on the Did query for it: the
 EVM wallet sends `link_wallet`, Rillo checks that ME lists it as the ME ID's `sub_account`, and the
 wallet then shares the record (`demo/runs/<contract>.link.md`). The live run shows the shared limit and
-the shop's one-order rule across both wallets; the freeze after a default across both wallets is
-`a_default_on_one_wallet_freezes_the_other` (it wasn't run live, to keep the demo borrower's tier-2 record).
+the shop's one-order rule across both wallets. The freeze after a default across both wallets ran live too
+(`demo/runs/<contract>.freeze.md`; test `a_default_on_one_wallet_freezes_the_other`).
 
 So step 24 only runs if the second wallet really resolves to the borrower's ME ID. The
 runner checks this and otherwise skips the step with that reason. The behaviour itself
 is covered by the contract tests: `default_hits_first_loss_freezes_the_me_id_and_survives_a_new_wallet`
-and `demo_lifecycle_runs_with_demo_timings`. In the video, show the test, or show the
-freeze keyed by ME ID through the `credit` query by ME ID.
+and `demo_lifecycle_runs_with_demo_timings`. In the video, show the linked-wallet freeze
+(`.freeze.md`): the same rule, live, with a wallet ME itself ties to the ME ID.
 
 ## Do the short terms change the logic?
 
