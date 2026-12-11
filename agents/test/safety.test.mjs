@@ -58,6 +58,24 @@ test("keys: the role's variable is read once and removed; the phrase is never ec
   assert.equal(redact(PHRASE), "[redacted secret]", "registered with the redactor");
   await assert.rejects(loadKey("keeper", { interactive: false, env: { [ENV.keeper]: "not a phrase at all" } }), (e) => !e.message.includes("not a phrase") && /not a valid seed phrase/.test(e.message));
   await assert.rejects(loadKey("keeper", { interactive: false, env: {} }), /RILLO_KEEPER_MNEMONIC is not set/);
+  // a rejected secret is described by its shape only, never its content
+  const shapes = [
+    [`"${PHRASE}"`, /quote mark/],
+    [`mnemonic: ${PHRASE}`, /JSON or a key: value/],
+    ["me1vme9jyxeafgqksryhs0z7kqrm4l6ev3plnrcse", /an address/],
+    ["0x" + "ab".repeat(32), /hex private key/],
+    [Array(23).fill("abandon").join(" "), /has 23 words/],
+    [PHRASE.replace(/^\S+/, "Zebra"), /capitals/],
+  ];
+  for (const [bad, why] of shapes) {
+    clearSecrets();
+    await assert.rejects(loadKey("keeper", { interactive: false, env: { [ENV.keeper]: bad } }), (e) => {
+      assert.match(e.message, why);
+      assert.match(e.message, /set RILLO_KEEPER_MNEMONIC to the 12 or 24 words alone/);
+      for (const w of ["abandon", "about", "Zebra", "vme9jy", "abab"]) assert.ok(!e.message.includes(w), `nothing of the secret: ${w}`);
+      return true;
+    });
+  }
   await assert.rejects(loadKey("keeper", { env: { MNEMONIC: PHRASE } }), /MNEMONIC is set/);
   const prompted = await loadKey("agent", { env: {}, prompt: async () => PHRASE });
   assert.equal(prompted.address, address, "same phrase, same address, from the prompt");

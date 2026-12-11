@@ -62,7 +62,23 @@ export async function loadKey(role, { interactive = true, env = process.env, pro
   try {
     return await walletFrom(phrase);
   } catch {
-    // never echo the phrase back, not even in an error
-    throw new Error(`the ${role} key is not a valid seed phrase`);
+    // never echo the phrase back, not even in an error: only its shape
+    throw new Error(`the ${role} key is not a valid seed phrase (${shapeHint(phrase)}); set ${name} to the 12 or 24 words alone, separated by spaces`);
   }
+}
+
+/**
+ * What a rejected secret looks like, without any of its content: Actions logs of a
+ * public repository are public, so this names only the kind of mistake.
+ */
+export function shapeHint(phrase) {
+  const s = String(phrase).trim();
+  if (/^["'`]|["'`]$/.test(s)) return "it starts or ends with a quote mark";
+  if (/[{}:]/.test(s)) return "it holds JSON or a key: value pair, not just the words";
+  if (/^me1[0-9a-z]{38,}$/.test(s)) return "it is an address, not a seed phrase";
+  if (/^(0x)?[0-9a-fA-F]{64}$/.test(s)) return "it is a hex private key; the agents take a seed phrase";
+  const words = s.split(/\s+/).filter(Boolean);
+  if (![12, 15, 18, 21, 24].includes(words.length)) return `it has ${words.length} words; a seed phrase has 12, 15, 18, 21 or 24`;
+  if (words.some((w) => !/^[a-z]+$/.test(w))) return "a word has capitals, digits or punctuation";
+  return "a word is not in the BIP39 English list, or the checksum fails";
 }
