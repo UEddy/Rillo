@@ -82,13 +82,14 @@ test("writeReason: an answer the model was cut off in falls back to the template
 });
 
 test("the template passes the validator for every rule and for clearing", () => {
-  for (const triggers of [[lower.triggers[0]], [lower.triggers[1]], [lower.triggers[2]], lower.triggers]) {
+  const overdue = { rule: "overdue_loan", overdue: 2 };
+  for (const triggers of [[lower.triggers[0]], [lower.triggers[1]], [lower.triggers[2]], [overdue], [...lower.triggers, overdue]]) {
     const d = { ...lower, triggers };
     const r = templateReason(d, cfg);
     assert.equal(validateReason(r, factsFor(d, cfg)), null, r);
   }
   const r = templateReason(clear, cfg);
-  assert.equal(r, "Cap of 0.15 MEC cleared: no late repayments, loan bursts or agent-line strain for 10 minutes. Limit back to 0.2 MEC.");
+  assert.equal(r, "Cap of 0.15 MEC cleared: no late repayments, loan bursts, agent-line strain or overdue loans for 10 minutes. Limit back to 0.2 MEC.");
   assert.equal(validateReason(r, factsFor(clear, cfg)), null);
   for (const denom of ["uusdt"]) {
     const c = { ...cfg, denom };

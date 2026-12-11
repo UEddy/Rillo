@@ -28,8 +28,8 @@ second.
 
 The demo copy `me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu` ran the whole plan on 2026-12-10, from 21:51 to 22:17 UTC. Every hash and
 explorer link is in [`demo/runs/me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu.md`](demo/runs/me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu.md). The web app's Run screen rebuilds the
-same list straight from the chain, from the transaction memos, refused steps included. It shows 97 transactions in nine
-sections: the deploy hand-over (4), the lifecycle (25), the wallet-signed web-app transactions (6), the three upgrades (9), the
+same list straight from the chain, from the transaction memos, refused steps included. It shows 100 transactions in nine
+sections: the deploy hand-over (4), the lifecycle (25), the wallet-signed web-app transactions (6), the four upgrades (12), the
 fixed deposit (3), the growth run (6, `demo/runs/<contract>.growth.md`), the sample shop's pay-later run
 (9, `demo/runs/<contract>.paylater.md`), the linked wallet (21: 10 in `demo/runs/<contract>.link.md`, 3 in `demo/runs/<contract>.agentline.md`,
 8 in `demo/runs/<contract>.freeze.md`) and the agents (14: 1 in `demo/runs/<contract>.agents.md`, the line offer and acceptance in
@@ -73,6 +73,9 @@ lifecycle steps.
 - **The 0.4.1 upgrade** ([`….migrate-0.4.1.md`](demo/runs/me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu.migrate-0.4.1.md)):
   code 113 to code 114. An independent review found that 0.4.0 refused an owner's own wallet as its agent only
   once that wallet had linked itself; 0.4.1 also refuses the sub-account ME lists before it links (SECURITY.md).
+- **The 0.4.2 upgrade** ([`….migrate-0.4.2.md`](demo/runs/me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu.migrate-0.4.2.md)):
+  code 114 to code 120. A default exists only once a keeper marks it; 0.4.2 stops new borrowing on an ME ID as soon
+  as one of its loans is past due and grace, marked or not (SECURITY.md "Version 0.4.2").
 - **0.4.1 on chain, and a live agent line** ([`….agentline.md`](demo/runs/me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu.agentline.md),
   `node demo/agentline.mjs <contract>`; the borrower's and agent's keys at hidden prompts):
   - the EVM wallet unlinks; the main account offers it an agent line and is refused ("an agent cannot be its owner");
@@ -83,7 +86,8 @@ lifecycle steps.
   the agent's and underwriter's keys at hidden prompts, the model key from the environment):
   - a Gemini model (free tier) gets the MCP server's tools and two tasks, buy twice on credit and pay it back, and
     chooses every call itself;
-  - the underwriting agent lowers the line's cap (the line is 80% used by two loans in one term), with a reason the
+  - the underwriting agent lowers the owner's credit cap on the ME ID from 1 to 0.75 MEC (the agent's line is 80% used by
+    two loans in one term; the line itself stays at 0.1 MEC), with a reason the
     model words and the validator checks, and clears it one quiet term later;
   - three sessions: one fully on time, one where ME's testnet gateway answered 403 and the model stopped rather than
     guess, and the late repayment that followed, which cost the borrower two tiers. The agents' LCD client now retries
