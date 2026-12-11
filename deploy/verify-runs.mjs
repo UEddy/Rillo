@@ -192,6 +192,16 @@ function attrsOf(t) {
  * reason), a bare figure of four digits or more as itself, and "loan 9", "order 2", "proposal 6", "code 114",
  * "promotion=promoted", "on_time true", "tier 2", "score 425" as the matching attribute where the tx has one.
  */
+/** Who paid the gas: "gas paid by the sponsor" (or Rillo) needs an x/feegrant granter on the tx; any other payer, none. */
+function gasProblems(text, t) {
+  const out = [];
+  for (const m of (text ?? "").matchAll(/\bgas (?:was )?paid by (?:the )?(\w+)/gi)) {
+    const granter = t.tx.auth_info.fee?.granter ?? "";
+    const sponsored = /^(sponsor|rillo)$/i.test(m[1]);
+    if (sponsored !== (granter !== "")) out.push(`"${m[0]}", but the tx's fee granter is ${granter || "empty"}`);
+  }
+  return out;
+}
 function claimProblems(text, t) {
   if (!text || !t) return [];
   const blob = JSON.stringify([t.tx.body.messages, t.events, t.raw_log]);
@@ -226,6 +236,13 @@ function claimProblems(text, t) {
     if (/\blate\b/i.test(body) && a.on_time !== "false") out.push(`"late", but the tx says on_time=${a.on_time}`);
     if (/\bon time\b(?!:? ?false)/i.test(body) && a.on_time !== "true") out.push(`"on time", but the tx says on_time=${a.on_time}`);
   }
+  // "refused: <reason>" must be the chain's own reason (figures aside): raw_log carries the contract's error text
+  const why = body.match(/\brefused:\s*([^(|]+?)\s*(?:\(|$)/i)?.[1];
+  if (why && t.code !== 0) {
+    const norm = (x) => x.toLowerCase().replace(/[0-9]+/g, "").replace(/[^a-z' ]+/g, " ").replace(/\s+/g, " ").trim();
+    if (!norm(t.raw_log ?? "").includes(norm(why))) out.push(`"refused: ${why}", but the chain's reason is "${(t.raw_log ?? "").replace(/^failed to execute message; message index: \d+: /, "").replace(/: execute wasm contract failed$/, "")}"`);
+  }
+  out.push(...gasProblems(body, t));
   if (a.first_loss_absorbed !== undefined) {
     for (const m of body.matchAll(/\b(first-loss|senior)(?: layer)?(?: \w+)? (?:absorbed|absorbs?|takes|took|pays|paid)\b(?: (\d+(?:\.\d+)?) MEC)?/gi)) {
       const key = /senior/i.test(m[1]) ? "senior_absorbed" : "first_loss_absorbed";
@@ -290,13 +307,46 @@ for (const f of readdirSync(runsDir).filter((x) => x.endsWith(".json")).sort()) 
     const linked = new Set([...md.matchAll(/\/transactions\/([0-9A-Fa-f]{64})/g)].map((m) => m[1].toUpperCase()));
     for (const h of linked) if (!mine.has(h)) bad.push(`${f.replace(/json$/, "md")} links ${h.slice(0, 10)}…, which isn't one of ${f}'s steps`);
     for (const h of mine) if (!linked.has(h)) bad.push(`${f.replace(/json$/, "md")} doesn't link ${h.slice(0, 10)}…, a step of ${f}`);
-    const snap = (x) => (x ? { tier: x.record?.tier ?? x.tier, score: x.score?.score ?? (typeof x.score === "number" ? x.score : undefined) } : null);
-    const before = snap(rec.record_before), after = rec.after ?? snap(rec.record_after);
+    const snap = (x) => (x ? { tier: x.record?.tier ?? x.tier, score: x.score?.score ?? (typeof x.score === "number" ? x.score : undefined), defaults: x.record?.defaults ?? x.defaults } : null);
+    const before = snap(rec.record_before), after = { ...(snap(rec.record_after) ?? {}), ...(rec.after ?? {}) };
+    // defaults after = defaults before + the defaults this record's own transactions booked (mark_default with a loss)
+    const stepTx = await Promise.all(steps.map(async (x) => ({ x, t: await tx(x.hash) })));
+    const booked = stepTx.filter(({ t }) => t && t.code === 0 && kindsOf(t).has("mark_default") && Number(attrsOf(t).loss ?? 0) > 0).length;
+    if (after.defaults === undefined && before?.defaults !== undefined) after.defaults = before.defaults + booked;
+    // each loan this record repaid, and whether the chain called it on time
+    const timing = new Map();
+    for (const { t } of stepTx) {
+      const a = t && t.code === 0 ? attrsOf(t) : {};
+      if (a.loan_id !== undefined && a.on_time !== undefined) timing.set(a.loan_id, a.on_time === "true");
+    }
+    const mdName = f.replace(/json$/, "md");
+    let callLoans = []; // a transcript's tool call names its loan once; its output block below speaks of that loan
     for (const line of md.split("\n").filter((l) => !l.startsWith("|"))) {
-      for (const m of line.matchAll(/\b(before|after):? tier (\d+), score (\d+)/gi)) {
+      if (/^\*\*Tool call\*\*/.test(line)) callLoans = [...line.matchAll(/"loan_id":\s*"?(\d+)/g)].map((m) => m[1]);
+      else if (/^(\*\*Model|#)/.test(line)) callLoans = [];
+      for (const m of line.matchAll(/\b(before|after):? tier (\d+), score (\d+)(?:, (\d+) default)?/gi)) {
         const want = /before/i.test(m[1]) ? before : after;
         if (want && (Number(m[2]) !== Number(want.tier) || (want.score !== undefined && Number(m[3]) !== Number(want.score))))
-          bad.push(`${f.replace(/json$/, "md")}: "${m[0]}", but ${f} has tier ${want.tier}, score ${want.score}`);
+          bad.push(`${mdName}: "${m[0]}", but ${f} has tier ${want.tier}, score ${want.score}`);
+        else if (want && m[4] !== undefined && want.defaults !== undefined && Number(m[4]) !== Number(want.defaults))
+          bad.push(`${mdName}: "${m[0]}", but ${f} gives ${want.defaults} default(s)`);
+      }
+      // prose and transcripts: a line naming loans this record repaid must agree with the chain on late or on time
+      // clause by clause; a clause that names no loan speaks of the last one named on the line (or the tool call's)
+      let carry = callLoans;
+      for (const clause of line.split(/[.;:,](?=\s|$)/)) {
+        const named = [...clause.matchAll(/(?:#|\bloans? )(\d+)\b/gi)].map((m) => m[1]);
+        if (named.length) carry = named;
+        const ids = carry.filter((id) => timing.has(id));
+        const saysLate = /\b(late|past (?:its|their) grace|overdue)\b/i.test(clause), saysOnTime = /\bon time\b/i.test(clause);
+        if (ids.length && saysLate !== saysOnTime)
+          for (const id of ids) if (timing.get(id) !== saysOnTime) bad.push(`${mdName}: says loan ${id} was ${saysOnTime ? "on time" : "late"}, but its repay says on_time=${timing.get(id)}: "${clause.trim().slice(0, 90)}"`);
+      }
+      // "allowance left ...: X umec of Y": Y less the fees this record's sponsored transactions paid
+      const al = line.match(/allowance left[^:]*:.*?(\d+) umec of (\d+)/i);
+      if (al) {
+        const spent = stepTx.filter(({ t }) => t?.tx.auth_info.fee?.granter).reduce((n, { t }) => n + Number(t.tx.auth_info.fee.amount.find((c) => c.denom === "umec")?.amount ?? 0), 0);
+        if (Number(al[2]) - spent !== Number(al[1])) bad.push(`${mdName}: allowance left ${al[1]} of ${al[2]}, but this record's sponsored transactions paid ${spent} umec in fees`);
       }
     }
   }
@@ -319,10 +369,31 @@ const skip = new Set(["node_modules", "target", ".git", "dist", "dist-mepass", "
   }
 })(ROOT);
 const links = [];
+// who each role in a "Signed by" column is: the record's own addresses (its JSON twin), then the demo's fixed roles
+const instDemo = JSON.parse(readFileSync(join(ROOT, "deploy/instantiate.demo.json"), "utf8"));
+const mainRun = JSON.parse(readFileSync(join(runsDir, `${RILLO}.json`), "utf8"));
+const FIXED_ROLES = { underwriter: instDemo.underwriter, treasury: instDemo.treasury, ...(mainRun.addrs ?? {}) };
+function rolesFor(mdPath) {
+  const twin = mdPath.replace(/\.md$/, ".json");
+  const out = { ...FIXED_ROLES };
+  if (mdPath.startsWith(runsDir) && existsSync(twin)) {
+    const rec = JSON.parse(readFileSync(twin, "utf8"));
+    for (const [k, v] of Object.entries({ ...(rec.addrs ?? {}), ...rec })) if (typeof v === "string" && /^me1[0-9a-z]{38,}$/.test(v)) out[k] = v;
+  }
+  return out;
+}
+const sender = (t) => {
+  const m = t.tx.body.messages[0] ?? {};
+  return m.sender ?? m.from_address ?? m.creator ?? m.granter ?? m.owner ?? m.depositor ?? null;
+};
 for (const p of mdFiles.sort()) {
+  const roles = rolesFor(p);
+  let signedCol = -1;
   readFileSync(p, "utf8")
     .split("\n")
     .forEach((line, i) => {
+      if (/^\|\s*#\s*\|/.test(line)) signedCol = line.split("|").map((c) => c.trim()).findIndex((c) => /^(signed by|signer)$/i.test(c));
+      else if (!line.startsWith("|")) signedCol = -1;
       for (const m of line.matchAll(/\/transactions\/([0-9A-Fa-f]{64})/g)) {
         // in a run record's table, the cell before the link is the step's result: it must agree with the tx too
         const cells = line.split("|").map((c) => c.trim());
@@ -330,11 +401,16 @@ for (const p of mdFiles.sort()) {
         const result = relative(ROOT, p).startsWith("demo/runs/") && at > 1 ? cells[at - 1] : null;
         // a "Signed by" cell naming a key type must match the key on chain
         const signer = result !== null ? cells.slice(1, at).find((c) => /\b(eth_)?secp256k1\b/.test(c)) ?? null : null;
-        links.push({ file: relative(ROOT, p), line: i + 1, hash: m[1].toUpperCase(), refused: /refused/i.test(line), result, signer });
+        // and the role it names (keeper, main, sub, agent, ...) must be the address that signed
+        const role = signedCol > 0 && result !== null ? cells[signedCol]?.match(/^([a-z0-9_]+)/i)?.[1].toLowerCase() : undefined;
+        // a step title that says the keeper or the underwriter acts names who signed, too
+        const actor = result !== null ? cells.slice(1, at).join(" ").match(/\b(?:the )?(keeper|underwriter|underwriting)(?: agent)? (?:marks|lowers|clears|sets|reviews|repays|auto-repays|writes)\b/i)?.[1].toLowerCase().replace("underwriting", "underwriter") : undefined;
+        links.push({ file: relative(ROOT, p), line: i + 1, hash: m[1].toUpperCase(), refused: /refused/i.test(line), result, row: result !== null ? line : null, signer, role, roleAddr: role ? roles[role] : undefined, actor, actorAddr: actor ? roles[actor] : undefined });
       }
     });
 }
 const byFile = new Map();
+let rolesChecked = 0, actorsChecked = 0;
 await pool(links, 6, async (l) => {
   const t = await tx(l.hash);
   const r = byFile.get(l.file) ?? { n: 0, bad: [] };
@@ -345,6 +421,11 @@ await pool(links, 6, async (l) => {
     if (l.result) for (const c of claimProblems(l.result.replace(/`/g, ""), t)) r.bad.push(`${l.file}:${l.line}: says ${c}`);
     const got = t.tx.auth_info.signer_infos[0]?.public_key?.["@type"] ?? "";
     if (l.signer && /eth_secp256k1/.test(l.signer) !== /ethsecp256k1/.test(got)) r.bad.push(`${l.file}:${l.line}: says signed by "${l.signer}", but the key on chain is ${got}`);
+    if (l.roleAddr && sender(t) !== l.roleAddr) r.bad.push(`${l.file}:${l.line}: says signed by ${l.role} (${l.roleAddr}), but ${sender(t)} signed it`);
+    if (l.actorAddr && sender(t) !== l.actorAddr) r.bad.push(`${l.file}:${l.line}: says the ${l.actor} acts (${l.actorAddr}), but ${sender(t)} signed it`);
+    if (l.row) for (const c of gasProblems(l.row.replace(l.result ?? "", "").replace(/`/g, ""), t)) r.bad.push(`${l.file}:${l.line}: says ${c}`);
+    if (l.actorAddr) actorsChecked++;
+    if (l.role) rolesChecked += l.roleAddr ? 1 : 0;
   }
   byFile.set(l.file, r);
 });
@@ -352,6 +433,7 @@ for (const [file, r] of [...byFile].sort()) {
   r.bad.forEach(fail);
   if (!r.bad.length) say(`  ok   ${file.replace(RILLO, "<rillo>")}: ${r.n} links`);
 }
+say(`  ok   ${rolesChecked} "Signed by" roles and ${actorsChecked} step titles naming the keeper or underwriter name the address that signed`);
 
 // 7. what each transaction did, and who signed it
 say("\nWhat each transaction did");

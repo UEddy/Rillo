@@ -167,7 +167,7 @@ if (!quote0.eligible) throw new Error(`the buyer must be eligible to start: ${qu
 const over = await call(borrower, shop, { checkout: { reference: "demo-over", amount: String(OVER) } }, [], "refused_over_limit", "over this ME ID's pay-later limit");
 record("refused_over_limit", `The buyer asks for ${mec(OVER)}: refused, over the limit`, over, `refused: ${over.said}`);
 const none = await call(lender, shop, { checkout: { reference: "demo-no-id", amount: "1000000" } }, [], "refused_no_me_id", "Rillo has no record");
-record("refused_no_me_id", "An address with no ME ID asks for 0.01 MEC: refused", none, "refused: Rillo has no record for this address (no ME ID)");
+record("refused_no_me_id", "An address with no ME ID asks for 0.01 MEC: refused", none, "refused: Rillo has no record to go on for this address (no ME ID)");
 
 // 6. the order
 const seller0 = await balance(SELLER);

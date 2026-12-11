@@ -553,7 +553,7 @@ separate admin key that can pause (pause blocks new loans only) and migrate.
   linked-wallet run (0.4.0, code 113), signed as eth_secp256k1 through `deploy/ethsign.mjs`.
   `demo/agentline.mjs`: 0.4.1 on chain (code 114) and the demo agent's live 0.1 MEC line, left open for `--watch`.
   `demo/ai-agent.mjs`: a model (Gemini free tier, key as a proxy network secret, `NODE_USE_ENV_PROXY=1`) drives the agent
-  through the MCP server; `demo/runs/<contract>.ai.md` puts three sessions of 2026-12-11 together, one with a late repay.
+  through the MCP server; `demo/runs/<contract>.ai.md` puts three sessions of 2026-12-11 together, one with a late repay. `--open` gives the model a shopping list with priorities and no amounts (`.ai-open.md`).
   `demo/freeze.mjs`: the linked EVM wallet defaults, the keeper marks it, the main wallet and the agent are refused,
   repaying thaws it, and two qualifying loans climb back; resumable from its saved `.freeze.json`.
   `deploy/migrate.mjs` names its record after the version (`.migrate-0.4.0.md`, `.migrate-0.4.1.md`, `.migrate-0.4.2.md`; 0.3.1's is `.migrate.md`).

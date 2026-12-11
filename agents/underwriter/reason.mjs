@@ -35,7 +35,7 @@ export function factsFor(decision, cfg) {
   } else if (decision.action === "clear") {
     f.push(`cap now: ${show(decision.capNow, d)}`);
     f.push(`ladder limit after clearing: ${show(decision.ladder, d)}`);
-    f.push(`no rule has fired for ${duration(decision.clearAfterSecs)} or more`);
+    f.push(`this underwriter's cap has held for ${duration(decision.clearAfterSecs)} or more, and no rule fires now`);
   }
   return f;
 }
@@ -44,7 +44,7 @@ export function factsFor(decision, cfg) {
 export function templateReason(decision, cfg) {
   const d = cfg.denom;
   if (decision.action === "clear") {
-    return `Cap of ${show(decision.capNow, d)} cleared: no late repayments, loan bursts, agent-line strain or overdue loans for ${duration(decision.clearAfterSecs)}. Limit back to ${show(decision.ladder, d)}.`;
+    return `Cap of ${show(decision.capNow, d)} cleared: it has held for ${duration(decision.clearAfterSecs)}, and no rule fires now (no late repayments, loan bursts, agent-line strain or overdue loans). Limit back to ${show(decision.ladder, d)}.`;
   }
   const parts = decision.triggers.map((t) => {
     if (t.rule === "late_repayments") return `${t.late} of the last ${t.closed} repaid loans were late`;

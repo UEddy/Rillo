@@ -89,7 +89,7 @@ test("the template passes the validator for every rule and for clearing", () => 
     assert.equal(validateReason(r, factsFor(d, cfg)), null, r);
   }
   const r = templateReason(clear, cfg);
-  assert.equal(r, "Cap of 0.15 MEC cleared: no late repayments, loan bursts, agent-line strain or overdue loans for 10 minutes. Limit back to 0.2 MEC.");
+  assert.equal(r, "Cap of 0.15 MEC cleared: it has held for 10 minutes, and no rule fires now (no late repayments, loan bursts, agent-line strain or overdue loans). Limit back to 0.2 MEC.");
   assert.equal(validateReason(r, factsFor(clear, cfg)), null);
   for (const denom of ["uusdt"]) {
     const c = { ...cfg, denom };

@@ -584,7 +584,7 @@ const ACT = {
   },
   refused_single_signer: async (s) => ({
     r: await send(s, { execute: { proposal_id: Number(st.props.unpause) } }, [], "Proposal must have passed", MULTISIG),
-    summary: "refused: one signer can't execute alone",
+    summary: "refused: Proposal must have passed and not yet been executed (one signer can't execute alone)",
   }),
   ms_unpause_vote: async (s) => ({ r: await vote(s, st.props.unpause), summary: `proposal ${st.props.unpause}: 2 of 2 votes, passed` }),
   ms_unpause_execute: async (s) => {
