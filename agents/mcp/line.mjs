@@ -33,6 +33,9 @@ export function lineStatus({ line, credit, cfg, pool, ownerId, now, sessionCap =
   if (cfg.paused) blockers.push("the contract is paused for new loans");
   if (!pool.new_loans_open) blockers.push("the pool is closed to new loans (first-loss below its minimum)");
   if (credit.frozen) blockers.push("the owner's ME ID is frozen by an unpaid default");
+  // 0.4.3: nothing available although the limit isn't used up means a loan is past due and grace
+  else if (BigInt(credit.available) === 0n && BigInt(credit.limit) > BigInt(credit.record.outstanding))
+    blockers.push("a loan of the owner's ME ID is past due and grace: nothing can be borrowed until it's repaid");
   if (!ownerId) blockers.push("the owner's address no longer resolves to an ME ID");
   else if (ownerId.did !== line.did) blockers.push("the owner's address now holds a different ME ID");
   else if (!ownerId.active || ownerId.level < cfg.min_kyc_level) blockers.push(`the owner's ME ID is not active at level ${cfg.min_kyc_level} or higher`);

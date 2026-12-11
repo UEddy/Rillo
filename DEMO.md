@@ -28,12 +28,14 @@ second.
 
 The demo copy `me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu` ran the whole plan on 2026-12-10, from 21:51 to 22:17 UTC. Every hash and
 explorer link is in [`demo/runs/me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu.md`](demo/runs/me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu.md). The web app's Run screen rebuilds the
-same list straight from the chain, from the transaction memos, refused steps included. It shows 105 transactions in nine
-sections: the deploy hand-over (4), the lifecycle (25), the wallet-signed web-app transactions (6), the four upgrades (12), the
+same list straight from the chain, from the transaction memos, refused steps included. On 2026-12-11 it showed 118 transactions in ten
+sections: the deploy hand-over (4), the lifecycle (25), the wallet-signed web-app transactions (6), the five upgrades (15), the
 fixed deposit (3), the growth run (6, `demo/runs/<contract>.growth.md`), the sample shop's pay-later run
 (9, `demo/runs/<contract>.paylater.md`), the linked wallet (21: 10 in `demo/runs/<contract>.link.md`, 3 in `demo/runs/<contract>.agentline.md`,
-8 in `demo/runs/<contract>.freeze.md`) and the agents (19: 1 in `demo/runs/<contract>.agents.md`, the line offer and acceptance in
-`.agentline.md`, 10 in `.ai.md`, 5 in `.ai-open.md` and the keeper's default in `.freeze.md`). The same borrower then
+8 in `demo/runs/<contract>.freeze.md`), the loan past grace (9, `demo/runs/<contract>.overdue.md`) and the agents (20: 1 in
+`demo/runs/<contract>.agents.md`, the line offer and acceptance in `.agentline.md`, 10 in `.ai.md`, 5 in `.ai-open.md`, the
+keeper's default in `.freeze.md`, and the underwriter's first unattended change from GitHub Actions). The agents' section
+keeps growing while they run on their own, so the total on the page is higher later. The same borrower then
 borrowed and repaid in the web app with ME's Meta Earth Wallet:
 [`demo/runs/wallet-e2e.md`](demo/runs/wallet-e2e.md).
 
@@ -76,6 +78,12 @@ lifecycle steps.
 - **The 0.4.2 upgrade** ([`….migrate-0.4.2.md`](demo/runs/me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu.migrate-0.4.2.md)):
   code 114 to code 120. A default exists only once a keeper marks it; 0.4.2 stops new borrowing on an ME ID as soon
   as one of its loans is past due and grace, marked or not (SECURITY.md "Version 0.4.2").
+- **The 0.4.3 upgrade** ([`….migrate-0.4.3.md`](demo/runs/me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu.migrate-0.4.3.md)): code 120 to code 129. Tier 2 and
+  up need a score of 400, so the run's borrower (tier 2, score 300) now has tier 1's limit; the credit query shows no
+  free credit while a loan is past grace; no promotion meanwhile (SECURITY.md "Version 0.4.3").
+- **A loan past grace, a second person** ([`….overdue.md`](demo/runs/me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu.overdue.md)): `node demo/overdue.mjs <rillo>
+  <shop>`. A new testnet ME ID reaches tier 1, leaves a small loan unpaid past due and grace, and is refused by Rillo
+  and by the shop before anyone marks it; an on-time repayment meanwhile reports `promotion: overdue`.
 - **0.4.1 on chain, and a live agent line** ([`….agentline.md`](demo/runs/me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu.agentline.md),
   `node demo/agentline.mjs <contract>`; the borrower's and agent's keys at hidden prompts):
   - the EVM wallet unlinks; the main account offers it an agent line and is refused ("an agent cannot be its owner");
