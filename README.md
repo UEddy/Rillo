@@ -6,6 +6,8 @@ a wallet address. Repaying on time unlocks larger limits, and a person can exten
 of their credit to an AI agent. The project is an entry for the HARBOR hackathon, On-chain
 Finance and Trading track. Judges: start with [JUDGES.md](JUDGES.md).
 
+**Try it, no wallet or signup:** https://ueddy.github.io/Rillo/ (reads the live testnet contract in your browser).
+
 ## How it works
 
 **Who can borrow.** Only an address with an active ME ID at KYC level 2 (advanced
@@ -36,8 +38,8 @@ deployed yet). Testnet has no USDT, so the real-settings testnet config uses the
 repayment always counts as on time (never late). It adds +25 to the score only if the loan
 used at least 50% of its limit, so dust loans can't farm it. For apps reading the `credit`
 query: `repaid_on_time` counts exactly those scoring repayments (on time and at least 50% of the
-limit), not every on-time repayment. The demo borrower repaid six loans on time and the field
-reads 3, because three of them used less than half the limit. It raises the tier by one only if all of these hold:
+limit), not every on-time repayment. So the demo borrower's field reads less than the
+number of loans its run records show repaid on time: several of them used less than half the limit on purpose. It raises the tier by one only if all of these hold:
 1. **Utilization:** the loan used at least 50% of the limit at the time
    (`min_utilization_bps`). Dust loans don't count.
 2. **Age:** the loan was outstanding at least `min_promotion_age_secs` (7 days). Repaying
@@ -178,7 +180,7 @@ The demo copy (shortened terms, DEMO.md) runs on `mechain_400-1`:
 
 | What | Address / code | |
 |---|---|---|
-| Rillo contract 0.4.1 | `me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu` (code 114; 0.3.0 was code 110, 0.3.1 code 111, 0.4.0 code 113) | [explorer](https://www.explorer-testnet.me/en-US/accountDetails/me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu?netType=hub) |
+| Rillo contract 0.4.2 | `me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu` (code 120; 0.3.0 was code 110, 0.3.1 code 111, 0.4.0 code 113, 0.4.1 code 114) | [explorer](https://www.explorer-testnet.me/en-US/accountDetails/me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu?netType=hub) |
 | Sample shop: pay-later contract that reads Rillo (`contracts/rillo-paylater`) | `me1q8afd22a4xc8cquen7zlzpuy8tqw0h63d0r38j45w5q5yl5wd09s3gtnmp` (code 112, no wasm admin) | [explorer](https://www.explorer-testnet.me/en-US/accountDetails/me1q8afd22a4xc8cquen7zlzpuy8tqw0h63d0r38j45w5q5yl5wd09s3gtnmp?netType=hub) |
 | Admin: 2-of-3 multisig, cw3-fixed-multisig v1.1.2 | `me1j9l4pdzxc76luadt9wu7neywt4x22jadw75dczjd83ums35nejqsyweqzt` (code 109) | [explorer](https://www.explorer-testnet.me/en-US/accountDetails/me1j9l4pdzxc76luadt9wu7neywt4x22jadw75dczjd83ums35nejqsyweqzt?netType=hub) |
 
@@ -218,7 +220,9 @@ The demo copy (shortened terms, DEMO.md) runs on `mechain_400-1`:
   [`….migrate-0.4.0.md`](demo/runs/me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu.migrate-0.4.0.md)
   (0.3.1 to 0.4.0: linked wallets) and
   [`….migrate-0.4.1.md`](demo/runs/me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu.migrate-0.4.1.md)
-  (0.4.0 to 0.4.1: an owner's own ME sub-account can't be its agent). Each time two of the three signers moved the
+  (0.4.0 to 0.4.1: an owner's own ME sub-account can't be its agent) and
+  [`….migrate-0.4.2.md`](demo/runs/me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu.migrate-0.4.2.md)
+  (0.4.1 to 0.4.2: no new loan while one is past due and grace, even before a keeper marks it). Each time two of the three signers moved the
   live copy; same address, same state.
 - **A live agent line:** [`….agentline.md`](demo/runs/me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu.agentline.md). On 0.4.1 the
   borrower's main account is refused an agent line to its own unlinked EVM wallet; then it offers the demo agent a
@@ -232,7 +236,8 @@ The demo copy (shortened terms, DEMO.md) runs on `mechain_400-1`:
   default stays on the record: the score went from 365 to 300.
 - **An AI model runs the agent's line:** [`….ai.md`](demo/runs/me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu.ai.md).
   A Gemini model (free tier), given only the MCP server's tools and a task, chose every call itself. It borrowed twice and
-  repaid. The underwriting agent then lowered the line's cap, with a reason the model worded and the validator
+  repaid. The underwriting agent then lowered the owner's credit cap (1 to 0.75 MEC on the ME ID; the agent's own 0.1 MEC line
+  wasn't changed), with a reason the model worded and the validator
   passed, and cleared it one quiet term later. In one session the repayment came late: ME's testnet gateway answered
   403 and the agents' LCD client gave up, and the late repayment cost the borrower two tiers, as it would anyone. The
   client now retries the gateway (`agents/lib/lcd.mjs`). The record keeps that session.
@@ -240,7 +245,7 @@ The demo copy (shortened terms, DEMO.md) runs on `mechain_400-1`:
   or lender read-only, and each action is simulated on chain as that address, with nothing signed. The Score screen
   reads the record both by address and by ME ID alone, to show it lives under the ME ID. The Pool screen has a
   calculator for the real terms. The Run screen lists all
-  97 transactions in nine sections (on a phone it opens on their index), and a mistyped address is caught by its bech32 checksum before the chain is asked.
+  100 transactions in nine sections (on a phone it opens on their index), and a mistyped address is caught by its bech32 checksum before the chain is asked.
 - **Check everything, no keys:** `cd deploy && npm ci && npm run judge` re-reads every transaction in the run records and
   every explorer link in the docs (outcome, height, which contract it called and with which kind of key), the code hashes in DEPLOY.md and both admins (CI runs it daily, `onchain.yml`).
 - **Check the admins only:** `node deploy/deploy.mjs --verify me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu deploy/admin.demo.json`.

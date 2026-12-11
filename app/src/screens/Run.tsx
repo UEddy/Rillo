@@ -59,7 +59,8 @@ function Timeline({ entries }: { entries: RunEntry[] }) {
       const id = window.location.hash.slice(1);
       if (!id) return;
       setOpen((s) => (s.has(id) ? s : new Set([...s, id])));
-      requestAnimationFrame(() => document.getElementById(id)?.scrollIntoView());
+      // element ids carry a prefix: "app" alone would also name the page root
+      requestAnimationFrame(() => document.getElementById(`run-${id}`)?.scrollIntoView());
     };
     go();
     window.addEventListener("hashchange", go);
@@ -160,7 +161,7 @@ function Timeline({ entries }: { entries: RunEntry[] }) {
         return (
           <details
             class="run-phase"
-            id={g.phase}
+            id={`run-${g.phase}`}
             open={open.has(g.phase)}
             onToggle={(ev) => toggle(g.phase, (ev.currentTarget as HTMLDetailsElement).open)}
           >

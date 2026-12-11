@@ -192,6 +192,7 @@ const FIXES: [RegExp, (m: RegExpMatchArray) => string][] = [
   [/verification level (\d+) is below the required level (\d+)/, (m) => `Apply for Advanced Verification (level ${m[2]}) on ME's faucet page, in the Testnet ME ID tab.`],
   [/borrowing is paused/, () => "The admin has paused new loans. Repaying and withdrawing still work."],
   [/credit is frozen/, () => "Repay the defaulted loan in full. That unfreezes this ME ID at tier 0."],
+  [/loan (\d+) of this ME ID is past due and grace/, (m) => `Loan #${m[1]} is past its grace period. Repay it first; until then this ME ID can't borrow more.`],
   [/requested (\d+) exceeds available credit (\d+)/, (m) => `You asked for ${umec(m[1])} including the fee, but ${umec(m[2])} is available. Borrow less, or repay an open loan first.`],
   [/too many active loans.*max (\d+)/, (m) => `Each ME ID can have ${m[1]} loans open at once. Repay one first.`],
   [/pool has (\d+) idle liquidity, (\d+) requested/, (m) => `The pool has ${umec(m[1])} free to lend right now. Borrow that much or less, or try again after repayments come in.`],

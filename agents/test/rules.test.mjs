@@ -42,9 +42,9 @@ test("settings scale with the contract's loan term", () => {
   assert.equal(settingsFor({ ...cfg, loan_term_secs: 1_209_600 }).burstWindowSecs, 1_209_600);
 });
 
-test("the app's sample borrower triggers nothing", () => {
+test("the app's sample borrower: its repaid default and one late loan count as two late (rule 1 only)", () => {
   const d = evaluate({ cfg, credit: mockCredit[MOCK.borrower], loans: mockLoans[DID], lines: mockLines[DID], now: Math.floor(Date.now() / 1000), me: ME, lastSetCap: null });
-  assert.equal(d.action, "none");
+  assert.deepEqual(d.triggers.map((t) => [t.rule, t.late]), [["late_repayments", 2]]);
 });
 
 test("rule 1: two late repayments among the last five lower the cap to half the ladder limit", () => {
@@ -153,6 +153,36 @@ test("clear: only its own cap, only after a quiet loan term", () => {
   assert.equal(admin.action, "none", "an admin's cap is never cleared");
   assert.match(admin.why, /not this underwriter/);
   assert.equal(ev({ credit: capped, lastSetCap: null }).action, "none", "unknown setter: left alone");
+});
+
+test("rule 1: a loan repaid after a default counts as late, however it closed", () => {
+  const loans = [
+    loan({ opened: NOW - 5000, closed: NOW - 4300 }), // late
+    loan({ opened: NOW - 3000, closed: NOW - 2900, status: "recovered" }), // defaulted, then repaid
+  ];
+  const d = ev({ loans, credit: credit({ limit: "50000000" }, { tier: 1 }) });
+  assert.equal(d.action, "lower");
+  assert.deepEqual(d.triggers.map((t) => [t.rule, t.late]), [["late_repayments", 2]]);
+});
+
+test("rule 4: a loan past due and unpaid lowers the cap to half the ladder limit", () => {
+  const d = ev({ loans: [loan({ opened: NOW - 700, status: "active" })], credit: credit({ limit: "50000000" }, { tier: 1 }) });
+  assert.equal(d.action, "lower");
+  assert.equal(d.cap, "25000000");
+  assert.deepEqual(d.triggers.map((t) => [t.rule, t.overdue]), [["overdue_loan", 1]]);
+  assert.equal(ev({ loans: [loan({ opened: NOW - 500, status: "active" })], credit: credit({ limit: "50000000" }, { tier: 1 }) }).action, "none", "not before it is due");
+});
+
+test("clear: never while a loan is overdue, even after a quiet term (judge 9)", () => {
+  // what happened on 2026-12-11: the cap set at 10:16 was cleared at 10:27 while loans 12 and 13 were overdue
+  const capped = credit({ limit: "25000000" }, { tier: 1, cap: "25000000" });
+  const overdue = [loan({ opened: NOW - 700, status: "active" })];
+  const d = ev({ credit: capped, loans: overdue, lastSetCap: { by: ME, at: NOW - 601, cap: "25000000" } });
+  assert.notEqual(d.action, "clear");
+  assert.match(d.why, /nothing is cleared/);
+  // once it is repaid (late), the late-repayment rule alone is one late loan: the cap clears after its quiet term
+  const repaidLate = [loan({ opened: NOW - 700, closed: NOW - 50 })];
+  assert.equal(ev({ credit: capped, loans: repaidLate, lastSetCap: { by: ME, at: NOW - 601, cap: "25000000" } }).action, "clear");
 });
 
 test("lastSetCapFrom reads the newest set_cap for the ME ID from tx search", () => {

@@ -190,6 +190,9 @@ test("full simulated run: underwriter, keeper and MCP server on the mock chain",
       [3, "repaid"],
     ],
   );
+  // the words say how each closed: an agent must see its default even after it was repaid
+  assert.match(loans.content[0].text, /^#2: .*defaulted, then repaid$/m);
+  assert.match(loans.content[0].text, /^#3: .*repaid on time$/m);
 
   // every fee paid in the run respected the floor
   for (const x of chain.txs) assert.ok(BigInt(x.fee.amount[0].amount) >= 10_000n);
