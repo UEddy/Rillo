@@ -74,6 +74,14 @@ export type ExecuteMsg =
       };
     }
   | {
+      link_wallet: {
+        main: string;
+      };
+    }
+  | {
+      unlink_wallet: {};
+    }
+  | {
       agent_borrow: {
         amount: Uint128;
       };
@@ -243,6 +251,11 @@ export type QueryMsg =
       vault: {
         did: string;
       };
+    }
+  | {
+      linked_wallet: {
+        address: string;
+      };
     };
 /**
  * A human readable address.
@@ -264,6 +277,11 @@ export type Addr = string;
 export type Nullable_LineOffer = LineOffer | null;
 /**
  * This interface was referenced by `RilloContract`'s JSON-Schema
+ * via the `definition` "Nullable_Addr".
+ */
+export type Nullable_Addr = Addr | null;
+/**
+ * This interface was referenced by `RilloContract`'s JSON-Schema
  * via the `definition` "LoanStatus".
  */
 export type LoanStatus = ("active" | "repaid" | "defaulted") | "recovered";
@@ -280,6 +298,7 @@ export interface RilloContract {
   response_to_credit?: CreditResponse;
   response_to_credit_by_address?: CreditResponse;
   response_to_lender?: LenderResponse;
+  response_to_linked_wallet?: Nullable_Addr;
   response_to_loan?: Loan;
   response_to_loans?: LoansResponse;
   response_to_loans_by_did?: LoansResponse;

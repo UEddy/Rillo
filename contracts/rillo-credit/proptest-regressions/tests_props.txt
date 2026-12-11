@@ -6,3 +6,4 @@
 # everyone who runs the test benefits from these saved cases.
 cc afaf89f1d6a3581f1368e89a779b401125894e009ca23a4c3c4309b0421783e2 # shrinks to acts = [Withdraw { who: 0, junior: false, pct: 1 }]
 cc 0c50a6a0e99ff978f058e54af4f083a1d663c7c5d28ace593dee952ee207873c # shrinks to acts = [Deposit { who: 0, junior: false, amount: 1 }]
+cc 727299957e9488d66235439c61a622844f530c73d6058912bc6075326cfe0849 # shrinks to acts = [LinkBob, ToggleBobSub, LinkedBorrow(1)]

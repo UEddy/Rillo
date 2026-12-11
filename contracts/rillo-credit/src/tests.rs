@@ -46,6 +46,8 @@ pub(crate) struct MeHub {
     /// with `MsgDoFixedDepositForSctPrompt` (ids in `sct_indexed`). Off: mainnet's 1e9eff8.
     pub(crate) v2_0_20: bool,
     pub(crate) sct_indexed: HashSet<u64>,
+    /// main address -> the EVM sub-account ME lists for its ME ID (DidInfo.sub_account)
+    pub(crate) subs: HashMap<String, String>,
 }
 
 pub(crate) fn read_varint(b: &[u8], i: &mut usize) -> u64 {
@@ -101,10 +103,11 @@ impl Querier for MeHub {
                     .get(&addr)
                     .cloned()
                     .unwrap_or_else(|| addr.clone());
+                let sub = self.subs.get(&addr).cloned().unwrap_or_default();
                 match self.dids.get(&addr) {
                     Some((did, status, lvl)) => SystemResult::Ok(ContractResult::Ok(
                         format!(
-                            r#"{{"info":{{"did":"{did}","address":"{shown}","pubkey":"","status":"{status}","regionId":"","kycLevel":"{lvl}","sub_account":""}}}}"#
+                            r#"{{"info":{{"did":"{did}","address":"{shown}","pubkey":"","status":"{status}","regionId":"","kycLevel":"{lvl}","sub_account":"{sub}"}}}}"#
                         )
                         .into_bytes()
                         .into(),

@@ -187,6 +187,8 @@ pub const OFFERS: Map<(&str, &Addr), LineOffer> = Map::new("line_offers");
 pub const OFFERS_BY_AGENT: Map<(&Addr, &str), ()> = Map::new("line_offers_by_agent");
 pub const LINES_BY_DID: Map<(&str, &Addr), ()> = Map::new("lines_by_did");
 pub const VAULTS: Map<&str, Uint128> = Map::new("vaults");
+/// Linked wallet -> the main account whose ME ID lists it as `sub_account` (contract 0.4.0).
+pub const WALLET_LINKS: Map<&Addr, Addr> = Map::new("wallet_links");
 /// Active loans by (due time in seconds, loan id), so overdue principal is found
 /// without scanning every loan.
 pub const ACTIVE_BY_DUE: Map<(u64, u64), ()> = Map::new("active_by_due");

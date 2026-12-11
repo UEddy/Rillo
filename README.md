@@ -13,6 +13,12 @@ verification) or higher. The contract asks ME Hub directly through the whitelist
 Stargate query `/metaearth.did.Query/Did`. Credit records are keyed by ME ID, so moving
 to a new wallet doesn't reset a history or escape a default.
 
+**One person, two wallets, one record (0.4.0).** ME lets an ME ID bind one EVM wallet as its
+sub-account (x/kyc `MsgCreateSubAccount`), but ME's Did query doesn't resolve it. That wallet can
+send `link_wallet`: Rillo asks ME which wallet the ME ID's main account lists, links only that one,
+and asks again on every later use. A linked wallet borrows, repays and is frozen on the same record
+as the main account. A wallet that holds its own ME ID can't link.
+
 **Where the money comes from.** Lenders deposit into one of two layers:
 - **First-loss.** It takes losses first. In return its capital earns 3× the fee share
   per unit that senior earns (`junior_weight_bps` 30000). New loans are only open while
@@ -133,7 +139,7 @@ can be shown on testnet in about 25 minutes. The product's terms are the real se
     chain does, a simulated bank, and every invariant checked after every message.
   - `tests_attacks.rs`, `tests_audit.rs`, `tests_audit2.rs`: one test per attack and per
     finding of two hostile reviews by separate AI agents (not a third-party audit; SECURITY.md). `tests_lifecycle.rs`: full lifecycles.
-    `tests_props.rs`: random action sequences (proptest).
+    `tests_props.rs`: random action sequences (proptest). `tests_link.rs`: linked wallets (0.4.0).
 - [SECURITY.md](SECURITY.md): every finding, its proof test, its fix, and the known limits.
   The contract is unaudited by any third party.
 - `contracts/rillo-paylater/`: a sample shop's pay-later contract that decides with a Rillo record
@@ -142,7 +148,8 @@ can be shown on testnet in about 25 minutes. The product's terms are the real se
 - `deploy/`: upload and instantiate on testnet (`deploy.mjs <config.json>`), and the two
   configs. See [DEPLOY.md](DEPLOY.md).
 - `demo/run.mjs`: runs the full lifecycle against the demo copy and prints every tx with
-  an explorer link. See [DEMO.md](DEMO.md).
+  an explorer link. See [DEMO.md](DEMO.md). `demo/link.mjs` runs the linked-wallet record, with the
+  EVM wallet signing through `deploy/ethsign.mjs` (eth_secp256k1 for Cosmos txs, tested against a me-hub vector).
 - `agents/`: the underwriting agent, the keeper and the MCP server that gives an AI agent
   its Rillo line as tools. Only the underwriter uses a model, and only to word its
   on-chain reason; rules decide. See [agents/README.md](agents/README.md).
@@ -171,13 +178,13 @@ The demo copy (shortened terms, DEMO.md) runs on `mechain_400-1`:
 
 | What | Address / code | |
 |---|---|---|
-| Rillo contract 0.3.1 | `me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu` (code 111; 0.3.0 was code 110) | [explorer](https://www.explorer-testnet.me/en-US/accountDetails/me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu?netType=hub) |
+| Rillo contract 0.4.0 | `me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu` (code 113; 0.3.0 was code 110, 0.3.1 code 111) | [explorer](https://www.explorer-testnet.me/en-US/accountDetails/me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu?netType=hub) |
 | Sample shop: pay-later contract that reads Rillo (`contracts/rillo-paylater`) | `me1q8afd22a4xc8cquen7zlzpuy8tqw0h63d0r38j45w5q5yl5wd09s3gtnmp` (code 112, no wasm admin) | [explorer](https://www.explorer-testnet.me/en-US/accountDetails/me1q8afd22a4xc8cquen7zlzpuy8tqw0h63d0r38j45w5q5yl5wd09s3gtnmp?netType=hub) |
 | Admin: 2-of-3 multisig, cw3-fixed-multisig v1.1.2 | `me1j9l4pdzxc76luadt9wu7neywt4x22jadw75dczjd83ums35nejqsyweqzt` (code 109) | [explorer](https://www.explorer-testnet.me/en-US/accountDetails/me1j9l4pdzxc76luadt9wu7neywt4x22jadw75dczjd83ums35nejqsyweqzt?netType=hub) |
 
 - **Run records:** [`demo/runs/me170zs9uj….md`](demo/runs/me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu.md). That's the full lifecycle, 25 of 26
-  steps with tx hashes. Step 24 needs a second wallet with the same ME ID, which testnet doesn't
-  have.
+  steps with tx hashes. Step 24 needs a second wallet that ME's Did query resolves to the same ME ID, which only ME
+  can make; the linked-wallet record below shows a second wallet on the same record instead.
 - **Wallet records:** [`demo/runs/wallet-e2e.md`](demo/runs/wallet-e2e.md) has six borrows and repays
   signed in the web app with ME's own Meta Earth Wallet.
 - **ME fixed deposit, on chain:** [`demo/runs/me170zs9uj….commitment.md`](demo/runs/me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu.commitment.md).
@@ -200,14 +207,21 @@ The demo copy (shortened terms, DEMO.md) runs on `mechain_400-1`:
   second order while the first was open and again once it was overdue, then paid it back. An address with no ME ID
   was refused. The buyer's Rillo record was the same before and after: the shop only reads it. The Score screen asks
   the shop, live, what it would front the address you look up.
-- **Upgrade through the multisig:** [`demo/runs/me170zs9uj….migrate.md`](demo/runs/me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu.migrate.md).
-  med v2.0.20 changed which fixed-deposit query a contract may call. 0.3.1 handles both versions
-  (SECURITY.md), and two of the three signers moved the live copy to it.
+- **One person, two wallets, one record:** [`demo/runs/me170zs9uj….link.md`](demo/runs/me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu.link.md).
+  The borrower binds the EVM address of their own key as ME sub-account. Before it links, Rillo refuses it a
+  loan (ME's Did query doesn't know it); a wallet ME doesn't list is refused the link. Then the EVM wallet, signing
+  as eth_secp256k1, links itself, borrows 0.05 MEC on the ME ID's record, checks out at the pay-later shop (code 112,
+  unchanged since before 0.4.0), pays and repays. While its order was open, the main wallet was refused a second one:
+  same ME ID, same one open order.
+- **Upgrades through the multisig:** [`….migrate.md`](demo/runs/me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu.migrate.md)
+  (0.3.0 to 0.3.1: med v2.0.20 changed which fixed-deposit query a contract may call; 0.3.1 handles both versions) and
+  [`….migrate-0.4.0.md`](demo/runs/me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu.migrate-0.4.0.md)
+  (0.3.1 to 0.4.0: linked wallets). Each time two of the three signers moved the live copy; same address, same state.
 - **Try it with no wallet:** the Borrow and Lend screens have "Look without a wallet". It opens the run's borrower
   or lender read-only, and each action is simulated on chain as that address, with nothing signed. The Score screen
   reads the record both by address and by ME ID alone, to show it lives under the ME ID. The Pool screen has a
   calculator for the real terms. The Run screen lists all
-  57 transactions in eight sections, and a mistyped address is caught by its bech32 checksum before the chain is asked.
+  70 transactions in nine sections, and a mistyped address is caught by its bech32 checksum before the chain is asked.
 - **Check it yourself, no keys:** `node deploy/deploy.mjs --verify me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu deploy/admin.demo.json`.
   It reads both admin powers back and checks the code hashes against the pinned builds.
 

@@ -225,6 +225,52 @@ query. The unit tests passed throughout because the mock ME Hub answered the old
 - **Lesson kept.** Every ME-specific call is now tested against the node's actual version,
   and CLAUDE.md's verified facts name the me-hub commit each fact comes from.
 
+## Version 0.4.0: linked wallets (an ME ID's EVM sub-account)
+
+**Why.** ME lets an ME ID's main account bind one EVM wallet as its sub-account
+(`MsgCreateSubAccount`, me-hub `x/kyc/keeper/msg_server_sub_account.go`, unchanged from `1e9eff8` to
+v2.0.20). ME requires the main account's key to be secp256k1 and the sub-account to be the
+eth_secp256k1 address of that same key, one per ME ID. ME's Did query doesn't resolve a sub-account
+("DID not found"), so up to 0.3.1 Rillo treated the person's EVM wallet as a stranger.
+
+**The rule.** The EVM wallet sends `link_wallet { main }`. Rillo stores the link only if all hold:
+- the sender has no ME ID of its own, by the same Did check as everywhere else (`WalletHasMeId`);
+- `main` is not the sender, and ME's Did answer for `main` passes every existing check, A7 included
+  (the answer must name `main` itself);
+- that answer lists the sender as `sub_account` (`NotSubAccount` otherwise);
+- the ME ID is active and at the minimum KYC level.
+
+**Checked again on every use, not trusted from storage.** `resolve_identity` (`meid.rs`) asks ME
+about the address first. Only if ME says it has no ME ID does Rillo look at a stored link, and then
+it asks ME about the main account again and requires the same `sub_account` answer. So a link stops
+counting at once, with nothing to clean up, when ME lists another wallet or none, when ME moves the
+ME ID to a new address (A7), or when the ME ID goes inactive. A wallet that later gets its own ME ID
+is judged by that one. Every place that resolves an address (borrowing, the commitment bonus, the vault, agent lines,
+`credit_by_address`) now goes through this one function; repaying was always open to anyone.
+
+**What it can't do.** Loans, limits, freezes and vaults stay keyed by ME ID, so a second wallet
+shares the one record: it can't add a limit or escape a default. An owner can't make its own linked
+wallet its AI agent (`SelfAgent`, as for the main address). Only the linked wallet can `unlink_wallet`.
+Neither message takes funds.
+
+- **Tests** (`tests_link.rs`, each broken once on purpose by removing its rule; all were caught):
+  `a_linked_wallet_borrows_on_the_same_record`, `a_default_on_one_wallet_freezes_the_other`,
+  `only_the_wallet_me_lists_can_link`, `linking_needs_an_active_me_id_at_the_contract_level`,
+  `a_link_me_no_longer_backs_stops_counting` (ME drops the sub-account; ME re-binds the main),
+  `an_inactive_me_id_stops_the_linked_wallet_too`, `an_owner_cannot_make_its_own_linked_wallet_its_agent`,
+  `the_linked_wallet_repays_and_uses_the_me_ids_vault`, `unlinking_ends_the_link`,
+  `link_and_unlink_take_no_funds`, `migrates_from_0_3_1`. The proptest sequences gained link, linked-borrow
+  and ME-drops-the-sub-account actions, with the invariant that a linked borrow succeeds only with a stored
+  link that ME still lists, and lands on the main account's ME ID. `tools/vm-smoke` runs the link checks
+  on the built wasm in cosmwasm-vm 1.4.1.
+- **On chain.** The demo copy moved from code 111 to code 113 through its multisig
+  (`demo/runs/<contract>.migrate-0.4.0.md`). `demo/link.mjs` then ran the whole path with the EVM wallet
+  signing as eth_secp256k1 (`deploy/ethsign.mjs`), including both refusals (`demo/runs/<contract>.link.md`).
+- **Limits.**
+  - The stored link stays after ME stops backing it. It is inert, and the wallet can remove it.
+  - The cross-wallet freeze after a default is proved by test, not on chain (DEMO.md).
+  - The two hostile reviews above predate 0.4.0; it has not had one of its own.
+
 ## The sample pay-later shop (contracts/rillo-paylater 0.1.0)
 
 Not part of Rillo. It is a sample integration that shows another app deciding with a Rillo record:

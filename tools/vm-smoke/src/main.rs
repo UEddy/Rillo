@@ -79,7 +79,7 @@ impl Querier for MeHubV2020 {
                 if addr != "alice" {
                     return answer(SystemResult::Ok(ContractResult::Err("did not found".into())));
                 }
-                ok(r#"{"info":{"did":"2612107060538","address":"alice","pubkey":"","status":"DID_STATUS_ACTIVE","regionId":"me_earth","kycLevel":"KYC_LEVEL_TWO","sub_account":""}}"#.into())
+                ok(r#"{"info":{"did":"2612107060538","address":"alice","pubkey":"","status":"DID_STATUS_ACTIVE","regionId":"me_earth","kycLevel":"KYC_LEVEL_TWO","sub_account":"alice_evm"}}"#.into())
             }
             "/metaearth.wstaking.Query/FixedDepositForSctPrompt" => {
                 let (_, id) = field1_and_id(data.as_slice());
@@ -157,6 +157,18 @@ fn main() {
     assert_eq!(c["record"]["commitment_verified"], json!(true), "{c}");
     assert_eq!(c["record"]["tier"], json!(1), "{c}");
     println!("ok    rillo (v2.0.20) credit: tier 1, commitment verified, score {}", c["score"]["score"]);
+
+    // Linked wallets (0.4.0): ME lists alice_evm as the sub-account of alice's ME ID; the Did
+    // query alone doesn't resolve it. After link_wallet it reads and borrows on alice's record.
+    match execute::<_, _, _, _, Empty>(&mut me, mock_env(), mock_info(&a("mallory"), &[]), json!({"link_wallet": {"main": a("alice")}})) {
+        ContractResult::Err(e) if e.contains("sub-account") => println!("ok    rillo (v2.0.20) refuses a wallet ME doesn't list"),
+        r => panic!("unlisted wallet: expected a refusal, got {r:?}"),
+    }
+    ok("rillo (v2.0.20) link_wallet alice_evm -> alice", execute(&mut me, mock_env(), mock_info(&a("alice_evm"), &[]), json!({"link_wallet": {"main": a("alice")}})));
+    let linked = query(&mut me, mock_env(), json!({"credit_by_address": {"address": a("alice_evm")}})).unwrap();
+    let main_rec = query(&mut me, mock_env(), json!({"credit_by_address": {"address": a("alice")}})).unwrap();
+    assert_eq!(linked, main_rec, "the linked wallet must read alice's record");
+    println!("ok    rillo (v2.0.20) the linked wallet reads alice's record");
 
     // The pay-later shop: its Rillo queries are answered with the Rillo wasm's own answers
     // from the run above (config, and alice's record after the commitment: tier 1).
