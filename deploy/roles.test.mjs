@@ -33,12 +33,14 @@ test("a malformed admin or treasury is refused", () => {
   assert.throws(() => checkRoles({ underwriter: UNDERWRITER, admin: "x" }), /admin/);
 });
 
-test("the shipped configs leave the underwriter empty, so deploying them as-is is refused", async () => {
+test("the demo config names its own underwriter; the real-settings config refuses until filled", async () => {
   const { readFileSync } = await import("node:fs");
-  for (const f of ["instantiate.demo.json", "instantiate.testnet.json"]) {
-    const msg = JSON.parse(readFileSync(new URL(f, import.meta.url), "utf8"));
-    assert.throws(() => checkRoles(msg), /underwriter is empty/, f);
-  }
+  const read = (f) => JSON.parse(readFileSync(new URL(f, import.meta.url), "utf8"));
+  const demo = read("instantiate.demo.json");
+  assert.equal(demo.admin, "", "admin stays empty: the deployer, until the handover");
+  assert.equal(checkRoles(demo), undefined);
+  assert.notEqual(demo.underwriter, demo.treasury);
+  assert.throws(() => checkRoles(read("instantiate.testnet.json")), /underwriter is empty/);
 });
 
 test("isMeAddress", () => {

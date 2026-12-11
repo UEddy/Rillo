@@ -5,7 +5,7 @@ import { useWallet, Connect, WhoBar, Action, type Built, type WalletState } from
 import { useAsync, href } from "../lib/hooks";
 import { mecNumber, parseMec, when, relative, duration, isMeAddress, tsToMs } from "../lib/format";
 import { wasmAttr, type TxEvent } from "../lib/lcd";
-import { DENOM, LCD } from "../config";
+import { DENOM, LCD, RUN_BORROWER } from "../config";
 import { Notice, Loading, ReadError, Addr } from "../components/ui";
 import { PROMOTION_WORDS } from "../contract/promotion";
 import type { MeId } from "../lib/lcd";
@@ -19,20 +19,23 @@ interface Account {
   lines: AgentLine[];
   offers: LineOffer[];
   balance: bigint;
+  /** The pool's money free to lend now (pool.idle); a loan above it is refused. */
+  idle: bigint | null;
 }
 
 async function loadAccount(address: string): Promise<Account> {
   const a = api();
   // credit_by_address resolves the ME ID itself, so it joins the first round
   const [me, cfg, balance, credit] = await Promise.all([a.meId(address), a.config(), a.balance(address), a.creditByAddress(address).catch(() => undefined)]);
-  if (!me) return { me, cfg, loans: [], vault: "0", lines: [], offers: [], balance };
-  const [loans, vault, lines, offers] = await Promise.all([
+  if (!me) return { me, cfg, loans: [], vault: "0", lines: [], offers: [], balance, idle: null };
+  const [loans, vault, lines, offers, idle] = await Promise.all([
     a.loansByDid(me.did),
     a.vault(me.did).catch(() => "0"),
     a.agentLinesByDid(me.did).catch(() => []),
     a.agentOffersByDid(me.did).catch(() => []),
+    a.pool().then((p) => BigInt(p.pool.idle)).catch(() => null),
   ]);
-  return { me, cfg, credit, loans, vault, lines, offers, balance };
+  return { me, cfg, credit, loans, vault, lines, offers, balance, idle };
 }
 
 const TABS = ["Borrow", "Repay", "More"] as const;
@@ -40,16 +43,18 @@ type Tab = (typeof TABS)[number];
 
 export default function Borrow() {
   const w = useWallet("borrower");
-  const address = w.signer?.address ?? w.sampleAddress;
+  const address = w.signer?.address ?? w.sampleAddress ?? w.watching;
+  const lookFirst = RUN_BORROWER ? { address: RUN_BORROWER, who: "the borrower from the recorded run" } : undefined;
   // the heading is drawn by app.tsx so it paints before this chunk loads
-  return <section>{address ? <Signed w={w} address={address} /> : <Connect w={w} needsMeId />}</section>;
+  return <section>{address ? <Signed w={w} address={address} /> : <Connect w={w} needsMeId lookFirst={lookFirst} />}</section>;
 }
 
 function Signed({ w, address }: { w: WalletState; address: string }) {
   const acc = useAsync(() => loadAccount(address), [address]);
   const [picked, setTab] = useState<Tab | null>(null);
-  if (acc.state === "loading") return <Loading what="your account" />;
+  // after an action, reload keeps the panels (and the action's result) on screen
   if (acc.state === "error") return <ReadError error={acc.error} retry={acc.reload} what="your account" />;
+  if (!acc.data) return <Loading what="your account" />;
   const d = acc.data;
   const reload = acc.reload;
   const active = d.loans.filter((l) => l.status === "active").sort((x, y) => tsToMs(x.due_at) - tsToMs(y.due_at));
@@ -94,7 +99,14 @@ function Signed({ w, address }: { w: WalletState; address: string }) {
             </div>
             <div>
               <span class="label">You can borrow</span>
-              <b class={d.credit.frozen ? "bad" : ""}>{d.credit.frozen ? "Frozen" : mecNumber(d.credit.available)}</b>
+              <b class={d.credit.frozen ? "bad" : ""}>
+                {d.credit.frozen
+                  ? "Frozen"
+                  : mecNumber(d.idle !== null && d.idle < BigInt(d.credit.available) ? d.idle : BigInt(d.credit.available))}
+              </b>
+              {!d.credit.frozen && d.idle !== null && d.idle < BigInt(d.credit.available) && (
+                <span class="small muted">the pool has only this much free now</span>
+              )}
             </div>
             <div>
               <span class="label">Owed</span>
@@ -170,8 +182,10 @@ function BorrowPanel({ w, d, onDone }: { w: WalletState; d: Account; onDone: () 
   const [v, setV] = useState("");
   const cfg = d.cfg;
   const avail = BigInt(d.credit!.available);
-  // the limit covers principal + fee
-  const maxPrincipal = (avail * 10_000n) / (10_000n + BigInt(cfg.fee_bps));
+  // the limit covers principal + fee; the pool can only lend what it holds idle
+  const byCredit = (avail * 10_000n) / (10_000n + BigInt(cfg.fee_bps));
+  const poolBound = d.idle !== null && d.idle < byCredit;
+  const maxPrincipal = poolBound ? d.idle! : byCredit;
   const build = (): Built | { invalid: string } => {
     const u = parseMec(v);
     if (u === null || u <= 0n) return { invalid: "Enter an amount, like 0.1." };
@@ -226,7 +240,11 @@ function BorrowPanel({ w, d, onDone }: { w: WalletState; d: Account; onDone: () 
         value={v}
         set={setV}
         max={maxPrincipal}
-        hint={`Up to ${mecNumber(maxPrincipal)} MEC: your available ${mecNumber(avail)} MEC covers the loan and its ${cfg.fee_bps / 100}% fee.`}
+        hint={
+          poolBound
+            ? `Up to ${mecNumber(maxPrincipal)} MEC: that is all the pool has free to lend right now (your credit would allow ${mecNumber(byCredit)} MEC).`
+            : `Up to ${mecNumber(maxPrincipal)} MEC: your available ${mecNumber(avail)} MEC covers the loan and its ${cfg.fee_bps / 100}% fee.`
+        }
       />
       <Action
         w={w}
@@ -257,8 +275,10 @@ function BorrowPanel({ w, d, onDone }: { w: WalletState; d: Account; onDone: () 
 function RepayPanel({ w, d, onDone }: { w: WalletState; d: Account; onDone: () => void }) {
   const open = d.loans.filter((l) => l.status === "active" || l.status === "defaulted").sort((a, b) => tsToMs(a.due_at) - tsToMs(b.due_at));
   const [id, setId] = useState<number | null>(open[0]?.id ?? null);
-  if (!open.length) return <p class="muted">Nothing to repay. Every loan on this ME ID is settled.</p>;
-  const loan = open.find((l) => l.id === id) ?? open[0];
+  // the loan just repaid: keeps the Action (and its receipt) mounted after the reload empties `open`
+  const [held, setHeld] = useState<Loan | null>(null);
+  const loan = open.find((l) => l.id === id) ?? open[0] ?? held;
+  if (!loan) return <p class="muted">Nothing to repay. Every loan on this ME ID is settled.</p>;
   const owed = BigInt(loan.principal) + BigInt(loan.fee) - BigInt(loan.repaid);
   const build = (): Built => ({ msg: { repay: { loan_id: loan.id } }, funds: [{ denom: DENOM, amount: owed.toString() }], memo: memo("repay") });
   const describe = (ev: TxEvent[]) => {
@@ -281,6 +301,7 @@ function RepayPanel({ w, d, onDone }: { w: WalletState; d: Account; onDone: () =
   };
   return (
     <>
+      {open.length ? (
       <fieldset style={{ border: 0, padding: 0, margin: 0 }}>
         <legend class="label">Which loan</legend>
         <ul class="rows">
@@ -304,13 +325,20 @@ function RepayPanel({ w, d, onDone }: { w: WalletState; d: Account; onDone: () =
           })}
         </ul>
       </fieldset>
+      ) : (
+        <p class="muted">Nothing else to repay. Every loan on this ME ID is settled.</p>
+      )}
       <Action
         w={w}
         contract={api().contract}
         build={build}
         check={`Check repaying #${loan.id}`}
         confirm="Repay in wallet"
-        onDone={onDone}
+        finalOnceDone={!open.length}
+        onDone={() => {
+          setHeld(loan);
+          onDone();
+        }}
         describe={describe}
         mockPreview={() => (
           <>
@@ -533,19 +561,32 @@ interface FixedDeposit {
   account: string;
   principal: { denom: string; amount: string };
   end_time: string;
+  /** Whether a contract can read it. med v2.0.20 lets contracts read only deposits made with
+   * MsgDoFixedDepositForSctPrompt (me-hub d5d0e10c app/keepers/wasm_me_query.go); the LCD serves
+   * the same lookup at fixed_deposit_for_sct_prompt/<id>. A node without that route (older med,
+   * mainnet 1e9eff8) answers 501, and there the old query still serves contracts. */
+  readable: boolean;
+}
+
+async function sctReadable(id: string): Promise<boolean> {
+  const r = await fetch(`${LCD}/metaearth/wstaking/fixed_deposit_for_sct_prompt/${encodeURIComponent(id)}`);
+  return r.ok || r.status === 501 || r.status === 404;
 }
 
 function CommitPanel({ w, d, address, onDone }: { w: WalletState; d: Account; address: string; onDone: () => void }) {
   const cfg = d.cfg;
+  const used = !!d.credit?.record.commitment_verified;
   const deps = useAsync(async (): Promise<FixedDeposit[]> => {
-    if (api().mock) return [];
+    // nothing to read once the bonus is used, and mock mode has no deposits
+    if (api().mock || used) return [];
     // me-hub proto/metaearth/wstaking/query.proto: FixedDepositByAcct, query_type NOT_EXPIRED
     const r = await fetch(`${LCD}/metaearth/wstaking/fixed_deposit_by_acct/${address}/NOT_EXPIRED`);
     if (!r.ok) throw new Error("Couldn't read your fixed deposits from the chain.");
-    return ((await r.json()) as { FixedDeposit: FixedDeposit[] }).FixedDeposit ?? [];
+    const list = ((await r.json()) as { FixedDeposit: Omit<FixedDeposit, "readable">[] }).FixedDeposit ?? [];
+    return Promise.all(list.map(async (f) => ({ ...f, readable: await sctReadable(f.id).catch(() => false) })));
   }, [address]);
   const [id, setId] = useState<string | null>(null);
-  if (d.credit?.record.commitment_verified) return <p>This ME ID already used its commitment bonus (+30 to the score).</p>;
+  if (used) return <p>This ME ID already used its commitment bonus (+30 to the score).</p>;
   const min = BigInt(cfg.commitment_min_amount);
   return (
     <>
@@ -553,13 +594,19 @@ function CommitPanel({ w, d, address, onDone }: { w: WalletState; d: Account; ad
         Show an ME fixed deposit of {mecNumber(min)} MEC or more, still locked: +30 score once, and tier 0 becomes tier 1. The contract only
         reads it.
       </p>
+      {!api().mock && (
+        <p class="small muted">
+          ME Hub v2.0.20 lets a contract read only fixed deposits made with its newer message. Meta Earth Wallet 3.5.10 still makes the
+          older kind, so make the deposit with ME's own command line instead:{" "}
+          <code class="mono">med tx wstaking deposit-fixed-for-sct-prompt {String(min)}umec 1</code> (amount in umec, term in days).
+        </p>
+      )}
       {deps.state === "loading" && <Loading what="your fixed deposits" />}
       {deps.state === "error" && <ReadError error={deps.error} retry={deps.reload} what="your fixed deposits" />}
       {deps.state === "ok" &&
         (deps.data.length === 0 ? (
           <p class="muted">
-            {api().mock ? "Sample data has no fixed deposits." : "No locked fixed deposit on this address."} Make one in the Meta Earth Wallet,
-            under staking.
+            {api().mock ? "Sample data has no fixed deposits." : "No locked fixed deposit on this address."}
           </p>
         ) : (
           <>
@@ -567,7 +614,8 @@ function CommitPanel({ w, d, address, onDone }: { w: WalletState; d: Account; ad
               <legend class="label">Which deposit</legend>
               <ul class="rows">
                 {deps.data.map((f) => {
-                  const ok = f.principal.denom === cfg.commitment_denom && BigInt(f.principal.amount) >= min;
+                  const big = f.principal.denom === cfg.commitment_denom && BigInt(f.principal.amount) >= min;
+                  const ok = big && f.readable;
                   return (
                     <li>
                       <label style={{ display: "flex", gap: 10, alignItems: "center", minHeight: 44 }}>
@@ -575,7 +623,13 @@ function CommitPanel({ w, d, address, onDone }: { w: WalletState; d: Account; ad
                         <span>
                           #{f.id} · {mecNumber(f.principal.amount)} MEC
                           <br />
-                          <span class={`small ${ok ? "muted" : "warn"}`}>{ok ? `locked until ${when(Date.parse(f.end_time))}` : `below the ${mecNumber(min)} MEC minimum`}</span>
+                          <span class={`small ${ok ? "muted" : "warn"}`}>
+                            {ok
+                              ? `locked until ${when(Date.parse(f.end_time))}`
+                              : !big
+                                ? `below the ${mecNumber(min)} MEC minimum`
+                                : "made with ME's older deposit message, which contracts can't read since ME Hub v2.0.20"}
+                          </span>
                         </span>
                       </label>
                     </li>

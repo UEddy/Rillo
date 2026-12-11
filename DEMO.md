@@ -15,7 +15,7 @@ loan, which is about 26% a year on the 14-day term.
 | Minimum loan age for promotion | 60 s | 604,800 s (7 days) |
 | Promotion cooldown | 60 s | 604,800 s (7 days) |
 | Fee per loan | 1% (100 bps) | 1% (100 bps) |
-| Credit limits by tier | 0.2 / 0.5 / 1 / 2 MEC | 5 / 20 / 50 / 150 MEC |
+| Credit limits by tier | 0.2 / 0.5 / 1 / 2 MEC | 5 / 20 / 50 / 150 (USDT for mainnet; MEC in this testnet config, as testnet has no USDT) |
 | Commitment minimum | 0.04 MEC | 1 MEC |
 | Everything else | same | same |
 
@@ -23,6 +23,91 @@ Both configs pass the contract's `validate_config`, checked by the test
 `shipped_configs_pass_validation`. The test `demo_lifecycle_runs_with_demo_timings`
 replays this exact plan, amounts and timings, and checks every window edge to the
 second.
+
+## The recorded run
+
+The demo copy `me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu` ran the whole plan on 2026-12-10, from 21:51 to 22:17 UTC. Every hash and
+explorer link is in [`demo/runs/me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu.md`](demo/runs/me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu.md). The web app's Run screen rebuilds the
+same list straight from the chain, from the transaction memos, refused steps included. It shows 97 transactions in nine
+sections: the deploy hand-over (4), the lifecycle (25), the wallet-signed web-app transactions (6), the three upgrades (9), the
+fixed deposit (3), the growth run (6, `demo/runs/<contract>.growth.md`), the sample shop's pay-later run
+(9, `demo/runs/<contract>.paylater.md`), the linked wallet (21: 10 in `demo/runs/<contract>.link.md`, 3 in `demo/runs/<contract>.agentline.md`,
+8 in `demo/runs/<contract>.freeze.md`) and the agents (14: 1 in `demo/runs/<contract>.agents.md`, the line offer and acceptance in
+`.agentline.md`, 10 in `.ai.md` and the keeper's default in `.freeze.md`). The same borrower then
+borrowed and repaid in the web app with ME's Meta Earth Wallet:
+[`demo/runs/wallet-e2e.md`](demo/runs/wallet-e2e.md).
+
+Short records follow the run on the same contract. The Run screen shows all of them, after the
+lifecycle steps.
+
+- **The upgrade** ([`….migrate.md`](demo/runs/me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu.migrate.md)):
+  - testnet moved to med v2.0.20, which changed which fixed-deposit query a contract may call;
+  - two of the three signers moved the live copy to 0.3.1 (`node deploy/migrate.mjs`);
+  - the deployer only paid for the upload.
+- **The commitment bonus** ([`….commitment.md`](demo/runs/me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu.commitment.md),
+  `node demo/commitment.mjs <contract>`):
+  - the borrower locks 0.05 MEC in an ME Hub fixed deposit for a day;
+  - Rillo refuses another person's deposit, because ME's query ignores the address, so Rillo checks the owner itself;
+  - Rillo verifies the borrower's own deposit: +30 to the score, once per ME ID.
+- **The growth run** ([`….growth.md`](demo/runs/me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu.growth.md),
+  `node demo/growth.mjs <contract>`):
+  - a lender adds 0.15 MEC first-loss, then 0.7 MEC senior (first-loss first, so the ratio holds);
+  - Rillo's sponsor key (the deployer key, in this demo) grants the borrower gas with x/feegrant: an `AllowedMsgAllowance` for
+    `MsgExecuteContract` only, over a 0.01 MEC, 7-day `BasicAllowance`;
+  - the borrower borrows 0.25 MEC and repays 0.2525 MEC on time, both with `fee.granter` = sponsor. Their
+    balance moved by the 1% fee only; the gas (two fee-floor txs, 0.0002 MEC) came out of the allowance;
+  - the repayment reports `promotion=promoted`: tier 2, a 1 MEC limit, score 425.
+
+- **Another app on the same record** ([`….paylater.md`](demo/runs/me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu.paylater.md),
+  `node demo/paylater.mjs <contract> <seller address>`):
+  - a sample shop uploads its own pay-later contract (`contracts/rillo-paylater`, code 112) and opens it against
+    this Rillo copy: tier 1 and up, at most half the free Rillo credit and 0.1 MEC, 180 s to pay (short, to
+    show an overdue order). It funds a 0.15 MEC float;
+  - refused: 0.11 MEC (over the cap), and 0.01 MEC from an address with no ME ID;
+  - the tier-2 buyer checks out 0.03 MEC; the shop pays the seller at once;
+  - refused: a second order while the first is open, and again once it is overdue;
+  - the buyer pays it back, late; the ME ID can buy again;
+  - the buyer's Rillo record is read before and after, and is unchanged: the shop only reads it.
+- **The 0.4.0 upgrade** ([`….migrate-0.4.0.md`](demo/runs/me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu.migrate-0.4.0.md)):
+  the same three multisig steps moved the copy from code 111 to code 113 (linked wallets).
+- **The 0.4.1 upgrade** ([`….migrate-0.4.1.md`](demo/runs/me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu.migrate-0.4.1.md)):
+  code 113 to code 114. An independent review found that 0.4.0 refused an owner's own wallet as its agent only
+  once that wallet had linked itself; 0.4.1 also refuses the sub-account ME lists before it links (SECURITY.md).
+- **0.4.1 on chain, and a live agent line** ([`….agentline.md`](demo/runs/me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu.agentline.md),
+  `node demo/agentline.mjs <contract>`; the borrower's and agent's keys at hidden prompts):
+  - the EVM wallet unlinks; the main account offers it an agent line and is refused ("an agent cannot be its owner");
+  - the EVM wallet links again;
+  - the main account offers the demo agent a 0.1 MEC line with no expiry, and the agent accepts with its own key;
+  - the line stays open: the keyless MCP server (`--watch`) reports 0.1 MEC available to borrow.
+- **An AI model runs the agent's line** ([`….ai.md`](demo/runs/me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu.ai.md), `node demo/ai-agent.mjs <contract> <agent>`;
+  the agent's and underwriter's keys at hidden prompts, the model key from the environment):
+  - a Gemini model (free tier) gets the MCP server's tools and two tasks, buy twice on credit and pay it back, and
+    chooses every call itself;
+  - the underwriting agent lowers the line's cap (the line is 80% used by two loans in one term), with a reason the
+    model words and the validator checks, and clears it one quiet term later;
+  - three sessions: one fully on time, one where ME's testnet gateway answered 403 and the model stopped rather than
+    guess, and the late repayment that followed, which cost the borrower two tiers. The agents' LCD client now retries
+    the gateway.
+- **A default on one wallet freezes the whole ME ID** ([`….freeze.md`](demo/runs/me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu.freeze.md),
+  `node demo/freeze.mjs <contract>`; the borrower's, keeper's and agent's keys at hidden prompts):
+  - the linked EVM wallet borrows 0.05 MEC (loan 14) and doesn't repay;
+  - after due + grace the keeper agent marks it defaulted; the first-loss layer absorbs 0.05 MEC;
+  - refused on chain: the main wallet's borrow and the AI agent's borrow, "credit is frozen for this ME ID";
+  - the EVM wallet repays 0.0505 MEC; the loan is `recovered` and the freeze lifts;
+  - two loans of half the limit, held past the minimum age and repaid on time, promote tier 0 → 1 → 2. The default
+    stays on the record (score 365 before, 300 after).
+- **One person, two wallets, one record** ([`….link.md`](demo/runs/me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu.link.md),
+  `node demo/link.mjs <contract> <shop>`; the borrower's and the deployer's keys at hidden prompts):
+  - the borrower's main account binds the EVM address of the same key as its ME sub-account (x/kyc
+    `MsgCreateSubAccount`); ME's Did query answers "DID not found" for that address;
+  - refused: the EVM wallet borrowing before it links ("this address has no ME ID"), and a wallet ME doesn't
+    list linking to the borrower's ME ID;
+  - the EVM wallet links itself, signing as eth_secp256k1; `credit_by_address` for it now returns the main
+    account's record, field for field;
+  - it borrows 0.05 MEC (loan 9, on ME ID 2612107060538), checks out 0.01 MEC at the pay-later shop, whose code
+    predates 0.4.0, and the main wallet is refused a second order there: one ME ID, one open order;
+  - it pays the order and repays the loan on time. The loan was under half the limit on purpose, so the score
+    doesn't move (the anti-farming rule).
 
 ## What the run shows
 
@@ -232,11 +317,17 @@ On testnet, Eddy can't put an existing ME ID on a second address himself:
   the Did query doesn't resolve sub-accounts (`x/did/keeper/grpc_query.go:17-39`). It
   would be refused for having no ME ID, not for being frozen.
 
+**Since 0.4.0, a sub-account can link.** Rillo no longer depends on the Did query for it: the
+EVM wallet sends `link_wallet`, Rillo checks that ME lists it as the ME ID's `sub_account`, and the
+wallet then shares the record (`demo/runs/<contract>.link.md`). The live run shows the shared limit and
+the shop's one-order rule across both wallets. The freeze after a default across both wallets ran live too
+(`demo/runs/<contract>.freeze.md`; test `a_default_on_one_wallet_freezes_the_other`).
+
 So step 24 only runs if the second wallet really resolves to the borrower's ME ID. The
 runner checks this and otherwise skips the step with that reason. The behaviour itself
 is covered by the contract tests: `default_hits_first_loss_freezes_the_me_id_and_survives_a_new_wallet`
-and `demo_lifecycle_runs_with_demo_timings`. In the video, show the test, or show the
-freeze keyed by ME ID through the `credit` query by ME ID.
+and `demo_lifecycle_runs_with_demo_timings`. In the video, show the linked-wallet freeze
+(`.freeze.md`): the same rule, live, with a wallet ME itself ties to the ME ID.
 
 ## Do the short terms change the logic?
 
@@ -267,14 +358,15 @@ default events (`score.rs`, `contract.rs` in `apply_payment`, `promotion_check` 
 3. **A default pauses all new loans until recovery.** It nearly empties first-loss,
    which drops below the 10% minimum ratio (asserted in the demo test). That holds at
    any term. With the small demo pool, one default pauses everyone. Size the real pool
-   so one tier-0 default doesn't empty first-loss.
+   so one tier-0 default doesn't empty first-loss: first-loss ≥ 10% of the pool + 0.9 × the
+   loss to absorb (README, "Who it is for").
 4. **The windows are tight but workable.** In the demo:
    - auto-repay has 120 s (about 24 blocks),
    - the late repayment has 300 s (about 60 blocks),
    - the promotion repayment has to wait 60 s.
 
    The runner waits on chain time and refuses to act outside a window.
-5. **The commitment bonus isn't in the run.** The demo minimum (0.04 MEC) is scaled from
-   tier 0. I didn't check whether ME's fixed deposits have an on-chain minimum above it.
-   The bonus counts as a promotion: it starts the cooldown, so it can't be stacked with
+5. **The commitment bonus runs after the run** (`demo/commitment.mjs`, its own record). The demo
+   minimum (0.04 MEC) is above ME's own fixed-deposit minimum of 0.01 MEC
+   (me-hub `x/wstaking/keeper/msg_server_fixed_deposit.go`, `minDepositAmount`). The bonus counts as a promotion: it starts the cooldown, so it can't be stacked with
    an immediate loan promotion (test `commitment_bonus_starts_the_cooldown`).

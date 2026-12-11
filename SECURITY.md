@@ -13,11 +13,11 @@ professional audit before mainnet money.
    chain answers, identity, farming, agent lines, timing, griefing, keys, reentrancy,
    migrate, queries. Each asserts the safe behaviour, so it fails while the hole is open.
    File: `src/tests_attacks.rs`.
-2. **First independent audit (A).** A separate agent read the code cold, with a hostile
+2. **First hostile review (A).** A separate AI agent, not a human or third-party auditor, read the code cold, with a hostile
    brief: steal funds, freeze funds, mint unearned credit, bypass KYC, break accounting.
    It wrote each exploit as a failing test and did not see the fixes being written.
    File: `src/tests_audit.rs`.
-3. **Second independent audit (B).** A fresh agent attacked the code after the first round
+3. **Second hostile review (B).** A fresh AI agent attacked the code after the first round
    of fixes, focused on the new accounting and on access control. File:
    `src/tests_audit2.rs`.
    A third fresh agent (C) attacked only 0.3.0's accept step and admin handover, including
@@ -103,7 +103,7 @@ Severity:
 | F-06 | Low | **The auto-repay window could pre-empt promotion.** A stranger could auto-repay early and deny the step up. | `the_auto_repay_window_cannot_pre_empt_promotion` | Fixed `6dae2dd`: `autorepay_window_secs ≤ loan_term_secs − min_promotion_age_secs`. |
 | F-10 | Low | **Admin and underwriter could be the same key.** | `admin_and_underwriter_must_differ` | Fixed `6dae2dd`: enforced in config, ProposeAdmin and AcceptAdmin. |
 | F-12 | Low | **Treasury (or admin or underwriter) could be the contract**, so fees would sit uncounted. | `the_treasury_cannot_be_the_contract` | Fixed `6dae2dd` |
-| F-13 / B5 | Low | **Migrate checked nothing.** 0.1.x state also lacks the new indexes. | `migrate_refuses_foreign_state_and_downgrades`, `b5_migrate_refuses_state_without_the_new_indexes` | Fixed `6dae2dd` and `fd2f4db`: migrate refuses foreign contract state, a downgrade, and state older than 0.2.0. Only the wasm admin can call migrate; wasmd enforces that. |
+| F-13 / B5 | Low | **Migrate checked nothing.** 0.1.x state also lacks the new indexes. | `migrate_refuses_foreign_state_and_downgrades`, `b5_migrate_refuses_state_without_the_new_indexes` | Fixed `6dae2dd` and `fd2f4db`: migrate refuses foreign contract state, a downgrade, and state older than 0.2.0 (raised to 0.3.0 in 0.3.0, Known limit 12). Only the wasm admin can call migrate; wasmd enforces that. |
 | B4 | Low | **The admin could re-lock deposits** by raising `loan_term_secs`, because the lock was computed from the current config. | `b4_config_change_cannot_relock_deposits` | Fixed `fd2f4db`: the unlock time is fixed at deposit. |
 | A9 | Info | **An unknown numeric KYC level ("9") counted as verified.** | `a9_unknown_numeric_kyc_level_is_not_treated_as_verified`, `bad_chain_answers_never_grant_credit` | Fixed `6dae2dd`: only me-hub's enum values 0 to 5 are accepted (`proto/metaearth/did/did.proto:16-21`). Anything else fails closed. |
 | F-11 | Info | **SetCap with an empty reason produced an empty attribute**, which wasmd rejects. | `set_cap_needs_a_reason` | Fixed `6dae2dd`: `EmptyReason` error. |
@@ -164,7 +164,8 @@ every message:
 ### Both admin powers are held by a 2-of-3 multisig
 
 - The multisig is CosmWasm's own `cw3-fixed-multisig` from cw-plus tag `v1.1.2`, built
-  unmodified (one lockfile patch release, DEPLOY.md §1), sha256 `68015cf2...`. Three signers
+  unmodified source with a lockfile that moves cosmwasm-std 1.4.0 to 1.5.11 (DEPLOY.md §1;
+  1.4.0 frees memory with the wrong size and aborts on the chain's VM), sha256 `abd1ee3b...`. Three signers
   of weight 1, threshold `absolute_count: 2`. It has no wasm admin, so its code and voters
   can't be changed. Built by a script that fails unless the result has the recorded hash.
 - Rillo's own `admin` (pause, config, write-offs, cap overrides) moves through Rillo's
@@ -185,10 +186,155 @@ every message:
     update the wasm admin, propose a new admin: all refused)
   - `migrate_only_by_the_multisig`
   - `before_handover_the_multisig_has_no_power`
-- **Honest limit: on testnet one person (Eddy) holds all three signer keys.** That shows
+- **Honest limit: on testnet one party holds all three signer keys** (the demo copy's
+  throwaway testnet keys). That shows
   the mechanism works (no single key acts, the deployer keeps nothing), not that the
   powers are split between people. On mainnet the three keys would go to separate people
   or separate devices.
+
+## Version 0.3.1: ME Hub changed which fixed-deposit query contracts may call
+
+**Found on chain, not by an auditor.** The first live `verify_commitment` (2026-12-10) was refused
+for every deposit id, the borrower's own included, with `DepositNotEligible`. The cause was the
+chain, not the contract's checks. The testnet node runs med v2.0.20 (me-hub `d5d0e10c`, read from
+`/cosmos/base/tendermint/v1beta1/node_info`). That version took
+`/metaearth.wstaking.Query/FixedDeposit` off the contract allow-list
+(`app/keepers/wasm_me_query.go`) and put `/metaearth.wstaking.Query/FixedDepositForSctPrompt`
+in its place. The new query takes the same request and returns the same response, but it
+answers only for deposits made with the new `MsgDoFixedDepositForSctPrompt`
+(`x/wstaking/keeper/query_fixed_deposit.go`). Mainnet's `1e9eff8` still has only the old
+query. The unit tests passed throughout because the mock ME Hub answered the old path.
+
+- **Fix (0.3.1, `meid.rs query_fixed_deposit`).** The contract asks `FixedDepositForSctPrompt`
+  first and falls back to `FixedDeposit`, so one build works on both chains. Every check on
+  the answer stays in the contract, whichever path answered. That covers the owner (ME's query
+  still ignores the address), the denom, the amount and the remaining lock time.
+- **Tests that failed first.** The mock ME Hub now plays either chain (`MeHub.v2_0_20`):
+  - `commitment_reads_the_sct_prompt_query_on_v2_0_20`
+  - `commitment_on_v2_0_20_still_checks_the_owner`
+  - `commitment_on_v2_0_20_refuses_a_deposit_made_without_the_sct_prompt_tx`
+
+  `tools/vm-smoke` now runs the same checks on the built wasm, in cosmwasm-vm 1.4.1, against a
+  querier with v2.0.20's allow-list. The 0.3.0 wasm fails there exactly as it did on chain.
+- **On chain.** The demo copy moved from code 110 (0.3.0) to code 111 (0.3.1) through its
+  2-of-3 multisig (`deploy/migrate.mjs`, record `demo/runs/<contract>.migrate.md`). Then
+  `demo/commitment.mjs` made an ME fixed deposit with the new message and had someone else's
+  deposit refused as not owned ("fixed deposit does not belong to the sender"). Last, it
+  verified the borrower's own deposit for the +30 bonus (record
+  `demo/runs/<contract>.commitment.md`).
+- **Lesson kept.** Every ME-specific call is now tested against the node's actual version,
+  and CLAUDE.md's verified facts name the me-hub commit each fact comes from.
+
+## Version 0.4.0: linked wallets (an ME ID's EVM sub-account)
+
+**Why.** ME lets an ME ID's main account bind one EVM wallet as its sub-account
+(`MsgCreateSubAccount`, me-hub `x/kyc/keeper/msg_server_sub_account.go`, unchanged from `1e9eff8` to
+v2.0.20). ME requires the main account's key to be secp256k1 and the sub-account to be the
+eth_secp256k1 address of that same key, one per ME ID. ME's Did query doesn't resolve a sub-account
+("DID not found"), so up to 0.3.1 Rillo treated the person's EVM wallet as a stranger.
+
+**The rule.** The EVM wallet sends `link_wallet { main }`. Rillo stores the link only if all hold:
+- the sender has no ME ID of its own, by the same Did check as everywhere else (`WalletHasMeId`);
+- `main` is not the sender, and ME's Did answer for `main` passes every existing check, A7 included
+  (the answer must name `main` itself);
+- that answer lists the sender as `sub_account` (`NotSubAccount` otherwise);
+- the ME ID is active and at the minimum KYC level.
+
+**Checked again on every use, not trusted from storage.** `resolve_identity` (`meid.rs`) asks ME
+about the address first. Only if ME says it has no ME ID does Rillo look at a stored link, and then
+it asks ME about the main account again and requires the same `sub_account` answer. So a link stops
+counting at once, with nothing to clean up, when ME lists another wallet or none, when ME moves the
+ME ID to a new address (A7), or when the ME ID goes inactive. A wallet that later gets its own ME ID
+is judged by that one. Every place that resolves an address (borrowing, the commitment bonus, the vault, agent lines,
+`credit_by_address`) now goes through this one function; repaying was always open to anyone.
+
+**What it can't do.** Loans, limits, freezes and vaults stay keyed by ME ID, so a second wallet
+shares the one record: it can't add a limit or escape a default. An owner can't make its own linked
+wallet its AI agent (`SelfAgent`, as for the main address); 0.4.1 extends this to the sub-account
+before it links (below). Only the linked wallet can `unlink_wallet`.
+Neither message takes funds.
+
+- **Tests** (`tests_link.rs`, each broken once on purpose by removing its rule; all were caught):
+  `a_linked_wallet_borrows_on_the_same_record`, `a_default_on_one_wallet_freezes_the_other`,
+  `only_the_wallet_me_lists_can_link`, `linking_needs_an_active_me_id_at_the_contract_level`,
+  `a_link_me_no_longer_backs_stops_counting` (ME drops the sub-account; ME re-binds the main),
+  `an_inactive_me_id_stops_the_linked_wallet_too`, `an_owner_cannot_make_its_own_linked_wallet_its_agent`,
+  `the_linked_wallet_repays_and_uses_the_me_ids_vault`, `unlinking_ends_the_link`,
+  `link_and_unlink_take_no_funds`, `migrates_from_0_3_1`. The proptest sequences gained link, linked-borrow
+  and ME-drops-the-sub-account actions, with the invariant that a linked borrow succeeds only with a stored
+  link that ME still lists, and lands on the main account's ME ID. `tools/vm-smoke` runs the link checks
+  on the built wasm in cosmwasm-vm 1.4.1.
+- **On chain.** The demo copy moved from code 111 to code 113 through its multisig
+  (`demo/runs/<contract>.migrate-0.4.0.md`). `demo/link.mjs` then ran the whole path with the EVM wallet
+  signing as eth_secp256k1 (`deploy/ethsign.mjs`), including both refusals (`demo/runs/<contract>.link.md`).
+- **Limits.**
+  - The stored link stays after ME stops backing it. It is inert, and the wallet can remove it.
+  - The cross-wallet freeze after a default is proved by test, not on chain (DEMO.md).
+  - The two hostile reviews above predate 0.4.0; it has not had one of its own.
+
+## Version 0.4.1: an owner's own sub-account can't be its agent, linked or not
+
+**Finding (independent review of 0.4.0, 2026-12-11).** 0.4.0 refused `SelfAgent` by resolving the agent
+address through `resolve_identity`. That only knows the EVM sub-account once it has linked itself. So an
+owner could offer a line to its own sub-account *before* linking it, accept it with that wallet (whose
+key the owner holds), and present the person's own borrowing as an "agent's". The debt still landed on
+the owner's ME ID, so no money was at risk; what broke was the meaning of an agent line, which the
+underwriter and other apps read as a second party acting for the person.
+
+**Fix.** A new `same_person(owner, wallet)` in `contract.rs` is true when `wallet` is the `sub_account`
+ME lists for the owner's ME ID (linked to Rillo or not), or when Rillo resolves `wallet` to the same ME
+ID. It is checked at all three points: the offer (`open_agent_line`), the acceptance
+(`accept_agent_line`, for a wallet ME starts listing after the offer) and every agent borrow (for a
+line that was live before ME listed the wallet). Each refuses with `SelfAgent`.
+
+- **Tests** (`tests_link.rs`; all three failed against 0.4.0's check and pass now; restoring the old
+  check makes them fail again): `an_owner_cannot_offer_a_line_to_its_me_sub_account_before_it_links`,
+  `a_wallet_me_lists_after_the_offer_cannot_accept_it`,
+  `a_live_line_stops_once_me_lists_the_agent_as_the_owners_sub_account`.
+- **On chain.** The demo copy moved from code 113 to code 114 through its multisig
+  (`demo/runs/<contract>.migrate-0.4.1.md`). `demo/agentline.mjs` then had the EVM wallet unlink, the main
+  account offer it a line and be refused ("an agent cannot be its owner"), the wallet relink, and the demo
+  agent accept a real line that stays open (`demo/runs/<contract>.agentline.md`).
+
+## The sample pay-later shop (contracts/rillo-paylater 0.1.0)
+
+Not part of Rillo. It is a sample integration that shows another app deciding with a Rillo record:
+a shop's buy-now-pay-later checkout. The shop pays the seller from its own float at checkout, and
+the buyer owes the shop. It holds no Rillo power and sends Rillo nothing; it makes two queries.
+
+- **What it trusts.** Rillo's `config` (at instantiate) and `credit_by_address` (at every checkout
+  and quote). The second resolves the buyer's ME ID on chain with Rillo's own checks, including
+  A7 (an old address's stale Did entry doesn't count), so the shop keys everything by the ME ID
+  Rillo returns, never by the address.
+- **What it enforces, each with a test that fails when the rule is removed** (all 7 were broken
+  once on purpose):
+  - an address with no ME ID, a frozen record (an unpaid Rillo default) or a tier below
+    `min_tier` gets no order. A frozen record is refused even by a shop that takes tier 0;
+  - an order is at most `limit_share_bps` of the credit Rillo has free (`available`, so money
+    owed to Rillo lowers it) and at most `max_order`;
+  - one open order per ME ID, whichever of its addresses asks; past the term it is reported
+    as overdue;
+  - `Pay` takes exactly the amount owed (anyone may pay, as on Rillo); `Withdraw` is the owner's
+    and only up to the float; `Checkout` takes no funds;
+  - instantiate refuses an address that doesn't answer Rillo's config query, a denom other
+    than the one Rillo lends (the limits are amounts of it) and a `min_tier` outside Rillo's ladder.
+- **Tests.** 14, in cw-multi-test next to the real Rillo contract and a mock ME Hub. Every
+  Rillo record in them is built only through Rillo's messages: borrow, repay, default.
+  After every shop call they check that the float plus what buyers owe equals what the owner
+  put in less what it took out. `the_shop_only_reads_rillo` checks that a checkout and a
+  payment leave the Rillo record and Rillo's balance as they were. `tools/vm-smoke` runs the
+  built wasm in cosmwasm-vm 1.4.1 on the Rillo wasm's own answers.
+- **On chain.** Code 112, no wasm admin (it can't be migrated). `demo/paylater.mjs` ran it
+  against the demo copy (record `demo/runs/<contract>.paylater.md`). It read the buyer's Rillo
+  record before and after, and the record didn't change.
+- **Limits, accepted for a sample.**
+  - The owner is one key (the deployer key here); a real shop would hold it in a multisig.
+  - A buyer who never pays only loses pay later at this shop. Nothing reports it to Rillo, by
+    design: Rillo takes no records from other contracts, so no contract can mark a person down.
+  - When Rillo's query fails, wasmd hides Rillo's reason from the calling contract (the shop sees
+    "Querier contract error: codespace: wasm, code: 9"), so the shop can only say that Rillo had no
+    record. For an address with no ME ID that is the reason; the app words it so.
+  - The two hostile reviews above predate it; it has not had one of its own.
 
 ## Known limits (accepted, with reasoning)
 
@@ -235,16 +381,62 @@ every message:
 11. **Unknown KYC levels fail closed.** A future ME level above 5 needs a contract
     upgrade.
 12. **No path from 0.1.x or 0.2.x.** Migrating from anything older than 0.3.0 is refused; nothing was deployed from them.
+13. **Deposits made in Meta Earth Wallet don't count on v2.0.20.** Wallet 3.5.10 (its code, read)
+    sends only `MsgDoFixedDeposit`. On med v2.0.20 no contract can read such a deposit, and the LCD
+    answers `fixed deposit not found ... for sct prompt` for it (deposit 18 on testnet). The fix
+    belongs to ME, not to Rillo. Until then, the web app checks each deposit against
+    `fixed_deposit_for_sct_prompt/<id>` before offering it, says why an old-style one can't be used,
+    and names ME's command for the new kind (`med tx wstaking deposit-fixed-for-sct-prompt`, me-hub
+    v2.0.20 `x/wstaking/client/cli/tx_do_fixed_deposit.go`). That command wasn't run here;
+    `demo/commitment.mjs` sends the same message.
+14. **Under the real settings, testnet's fixed deposits are too short for the commitment bonus.** The
+    bonus needs a deposit that stays locked at least one more loan term (A11): 14 days with
+    `instantiate.testnet.json`. ME counts a deposit's term in days (`TermToDuration`, me-hub
+    `x/wstaking/keeper/msg_server_fixed_deposit.go`), and testnet offers one term only, 1 day in region
+    `me_earth` (`/metaearth/wstaking/fixed_deposit_cfg`, read 2026-12-11). So on testnet the bonus works
+    only on the demo copy (600 s term). Which terms mainnet regions offer wasn't read (no mainnet
+    endpoint, CLAUDE.md open question 4). A separate, shorter lock setting would make the bonus easier
+    to reach but weaker as a signal, so the rule stays tied to the loan term.
+15. **Rillo can't tell who holds an agent's key.** Since 0.4.1 an owner can't give a line to any wallet
+    ME ties to its own ME ID: the main account, the `sub_account` ME lists (linked or not), or any address
+    Rillo resolves to that ME ID. A second plain key the owner makes for themselves is still accepted:
+    ME has no record tying it to the person, so no contract on ME Hub can see the tie. No money is at
+    risk. An agent borrows only on its owner's record, inside the line's cap and the owner's own limit,
+    and every agent loan is the owner's debt. What it limits is what an agent loan proves: that the owner
+    gave that key a line, not that a separate party used it. Apps reading agent lines (the underwriter
+    included) should read them that way.
+16. **The gas grant covers contract calls to any contract.** The sponsor's grant is an x/feegrant
+    `AllowedMsgAllowance` for `MsgExecuteContract`. The Cosmos SDK's `AllowedMsgAllowance` (x/feegrant `filtered_fee.go`) checks message type URLs only, so a
+    borrower could spend it on another contract's calls. It is bounded by its spend cap and expiry (0.01
+    MEC and 7 days in `demo/growth.mjs`) and by the sponsor choosing whom to grant. Limiting it to Rillo
+    would need a custom allowance type; whether ME Hub's app registers any beyond the SDK's three wasn't
+    checked.
+17. **`repaid_on_time` counts scoring repayments only.** A loan repaid on time that used less than
+    `min_utilization_bps` (50%) of its limit closes as on time, without a late mark. The repayment's
+    `on_time` attribute says `true`, but the record's `repaid_on_time` count doesn't grow, because only a
+    loan of real size earns the score (README "How it works"). This is the anti-farming rule, not a
+    bug.
+18. **The demo copy's live state moves.** The demo borrower's tier and score on the live Run and Score
+    pages are what the chain says now, after every recorded run, including a late AI repayment and a
+    default on purpose (`demo/runs/<contract>.ai.md`, `.freeze.md`). Each record's own figures are checked
+    against the transaction that made them (`npm run judge`), not against today's state.
 
 ## Not verified
 
-- **Mock chain only.** All tests run against a mock ME Hub. The Did and FixedDeposit
-  answer shapes follow me-hub's source and the live testnet LCD's JSON, and the re-bind
-  behaviour (A7) was read in me-hub `1e9eff8`. None of it has been run as a transaction
-  on chain yet: the contract isn't deployed.
-- **The deploy handover has not run on chain.** `deploy.mjs`'s order is tested with a
-  recorded fake client (`deploy/multisig.test.mjs`) and the contract side with the real
-  cw3-fixed-multisig in cw-multi-test; the first real run is Eddy's testnet deploy.
+- **The unit tests use a mock chain.** The Did and fixed-deposit answer shapes come from
+  me-hub's source and the live LCD. The re-bind behaviour (A7) was read in me-hub `1e9eff8` and
+  has not been triggered on chain. These paths have run as real transactions on testnet
+  (DEMO.md, `demo/runs/`):
+  - the deploy and the multisig handover;
+  - the 26-step lifecycle (25 sent);
+  - six wallet-signed loans;
+  - the 0.3.1 migration;
+  - the commitment bonus with a refused foreign deposit.
+
+  The mock missed one chain change, med v2.0.20's new fixed-deposit query, until the live run
+  (0.3.1 above).
+- **Mainnet is untested.** Nothing runs there. Its fixed-deposit path, the old
+  `FixedDeposit` query, is covered by the tests and by the fallback, not by a live transaction.
 - **Left as Info (third audit):** an empty `treasury` defaults to the deployer, which then
   still receives protocol fees after the handover (income, not control; set a treasury key
   to avoid it); Rillo's pending admin isn't queryable, so a later stale `ProposeAdmin` by

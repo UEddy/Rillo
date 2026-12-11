@@ -1,0 +1,52 @@
+{
+  "contract": "me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu",
+  "chain": "mechain_400-1",
+  "finished": "2026-12-10T23:25:58.864Z",
+  "borrower": "me1fpcsz0ldu7wy3wqf2jk5u6hzsatrqrqrmkaus6",
+  "did": "2612107060538",
+  "fixed_deposit": {
+    "id": "19",
+    "term_days": 1,
+    "rate": "0.300000000000000000",
+    "principal": {
+      "denom": "umec",
+      "amount": "5000000"
+    },
+    "end_time": "2026-12-11T23:25:42.556035095Z"
+  },
+  "before": {
+    "tier": 1,
+    "score": 370
+  },
+  "after": {
+    "tier": 1,
+    "score": 400,
+    "commitment_bonus": 30
+  },
+  "steps": [
+    {
+      "id": "fixed_deposit",
+      "title": "Borrower locks 0.05 MEC in an ME fixed deposit (1 day)",
+      "hash": "C215F9A52CF51BC9FA70509BFCCDFF4F573079728486FD37F4306A50B1832710",
+      "height": 5781087,
+      "code": 0,
+      "result": "fixed deposit 19: 0.05 MEC locked until 2026-12-11T23:25:42.556035095Z"
+    },
+    {
+      "id": "refused_foreign_deposit",
+      "title": "Borrower names fixed deposit 17, owned by me1ule9a4as636cme7exz4y76m9c927gdxsvt75fc: refused",
+      "hash": "28D003F2142BB4552651FDD702CCB0391C07A8AFBCC7B7C5E3A012EA5ABB49DA",
+      "height": 5781088,
+      "code": 5,
+      "result": "refused: fixed deposit 17 does not belong to the sender"
+    },
+    {
+      "id": "verify_commitment",
+      "title": "Borrower proves fixed deposit 19: Rillo reads it from ME Hub and adds the commitment bonus",
+      "hash": "175DD116610DFB9065D5818D068D1A0102FDDE98246EE537F44F39857083CD7E",
+      "height": 5781089,
+      "code": 0,
+      "result": "commitment verified: tier 1, score 400"
+    }
+  ]
+}

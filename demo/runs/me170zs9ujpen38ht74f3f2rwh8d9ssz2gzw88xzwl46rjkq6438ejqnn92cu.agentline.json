@@ -1,0 +1,58 @@
+{
+  "contract": "me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu",
+  "chain": "mechain_400-1",
+  "finished": "2026-12-11T09:47:40.698Z",
+  "main": "me1fpcsz0ldu7wy3wqf2jk5u6hzsatrqrqrmkaus6",
+  "sub": "me1ca92l7k03cmqnw4u00ksq2hl2zgc828pgywwph",
+  "agent": "me15703aqlkxhv93uacfez403hwzpn5y2883aaplt",
+  "did": "2612107060538",
+  "cap": "10000000",
+  "steps": [
+    {
+      "id": "unlink",
+      "title": "The EVM sub-account unlinks itself from Rillo",
+      "hash": "2256A2CF4D4B8FE84D9ABDDEB69313E3B994B3EAE3505062B3BD080B99C79470",
+      "height": 5788660,
+      "refused": false,
+      "signer": "EVM sub-account (eth_secp256k1)",
+      "result": "unlinked; ME still lists it as the ME ID's sub-account"
+    },
+    {
+      "id": "self_agent",
+      "title": "The main account offers its own unlinked EVM wallet an agent line",
+      "hash": "2B4FDDF0B9558B77FBB915E092EEF88BB02E5D5F4227E23FCB858FA069C8BCBB",
+      "height": 5788662,
+      "refused": true,
+      "signer": "main (secp256k1)",
+      "result": "refused: an agent cannot be its owner"
+    },
+    {
+      "id": "relink",
+      "title": "The EVM sub-account links itself again",
+      "hash": "08757487FDE06417C36B08D6738791B3D170B4A2DEE53F1F08ED8AC6AEA3BC2A",
+      "height": 5788663,
+      "refused": false,
+      "signer": "EVM sub-account (eth_secp256k1)",
+      "result": "linked to me1fpcsz0ldu7wy3wqf2jk5u6hzsatrqrqrmkaus6, ME ID 2612107060538"
+    },
+    {
+      "id": "offer",
+      "title": "The main account offers the demo agent a line",
+      "hash": "84FFB66F0991D3D41D23B18960312C3129ECB8DBFA0B1A8684CD1EC5A81CBFAF",
+      "height": 5788665,
+      "refused": false,
+      "signer": "main (secp256k1)",
+      "result": "cap 0.1 MEC, no expiry; the agent must accept before 2026-12-11T09:57:28.000Z"
+    },
+    {
+      "id": "accept",
+      "title": "The agent accepts with its own key",
+      "hash": "26D738C4D01C96F251023B6A47870FD4C09CF4E4B0A8C7F5ADC2A9E8E00C0B84",
+      "height": 5788666,
+      "refused": false,
+      "signer": "agent (secp256k1)",
+      "result": "line live: cap 0.1 MEC on ME ID 2612107060538"
+    }
+  ],
+  "mcp_status": "Rillo line for agent me15703aqlkxhv93uacfez403hwzpn5y2883aaplt\nOwner ME ID 2612107060538: active, level 2.\nCap 0.1 MEC, outstanding 0 MEC, line room 0.1 MEC.\nOwner's own available credit allows up to 0.990099 MEC (the 1% fee counts against the owner's limit).\nAvailable to borrow now: 0.1 MEC.\nThe line has no expiry.\nEach loan runs 10 minutes, with 5 minutes of grace; the debt is recorded on the owner's ME ID."
+}
