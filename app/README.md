@@ -34,7 +34,8 @@ and the file says where each was confirmed. `REPO` is Eddy's own repository, not
 visitor's own record from the address ME Pass shows, plus the pool and the run. Research, the
 registration steps and what Eddy must do in ME Pass are in [MINIAPP.md](MINIAPP.md).
 
-Tests: `npm run test:mepass` (bridge and packer), then `node scripts/test-mepass-e2e.mjs` (the
+Tests: `npm run test:terms` (the Pool screen's real-terms calculator against the README's numbers),
+`npm run test:mepass` (bridge and packer), then `node scripts/test-mepass-e2e.mjs` (the
 package in Chromium from a file URL, with a fake ME Pass host).
 
 ## Screens and URLs

@@ -2288,8 +2288,25 @@ html:not(.lit) .nav.tone .brand .dot {
 @media (max-width: 639px) {
   /* the contract address is wider than a phone: wrap it rather than hide it behind a scroll */
   .onchain .snippet {
-    white-space: pre-wrap;
-    overflow-wrap: anywhere;
     font-size: 12px;
+  }
+  /* four figures in one row squeeze their notes onto four lines: two by two instead */
+  .figs.four {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* Pool: the real-terms calculator's three sliders */
+.econ-inputs {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px 24px;
+}
+.econ-inputs label {
+  display: block;
+}
+@media (max-width: 639px) {
+  .econ-inputs {
+    grid-template-columns: 1fr;
   }
 }

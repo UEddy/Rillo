@@ -568,8 +568,10 @@ async function sctReadable(id: string): Promise<boolean> {
 
 function CommitPanel({ w, d, address, onDone }: { w: WalletState; d: Account; address: string; onDone: () => void }) {
   const cfg = d.cfg;
+  const used = !!d.credit?.record.commitment_verified;
   const deps = useAsync(async (): Promise<FixedDeposit[]> => {
-    if (api().mock) return [];
+    // nothing to read once the bonus is used, and mock mode has no deposits
+    if (api().mock || used) return [];
     // me-hub proto/metaearth/wstaking/query.proto: FixedDepositByAcct, query_type NOT_EXPIRED
     const r = await fetch(`${LCD}/metaearth/wstaking/fixed_deposit_by_acct/${address}/NOT_EXPIRED`);
     if (!r.ok) throw new Error("Couldn't read your fixed deposits from the chain.");
@@ -577,7 +579,7 @@ function CommitPanel({ w, d, address, onDone }: { w: WalletState; d: Account; ad
     return Promise.all(list.map(async (f) => ({ ...f, readable: await sctReadable(f.id).catch(() => false) })));
   }, [address]);
   const [id, setId] = useState<string | null>(null);
-  if (d.credit?.record.commitment_verified) return <p>This ME ID already used its commitment bonus (+30 to the score).</p>;
+  if (used) return <p>This ME ID already used its commitment bonus (+30 to the score).</p>;
   const min = BigInt(cfg.commitment_min_amount);
   return (
     <>

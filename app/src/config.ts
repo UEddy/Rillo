@@ -20,6 +20,8 @@ export const RILLO_CONTRACT: string = (import.meta.env.VITE_RILLO_CONTRACT as st
  * instead of after the run's transactions load. Empty for any other contract.
  */
 export const RUN_BORROWER = RILLO_CONTRACT === DEPLOYED_CONTRACT ? "me1fpcsz0ldu7wy3wqf2jk5u6hzsatrqrqrmkaus6" : "";
+/** The recorded run's lender (steps 9 and 10), for Lend's read-only "Look without a wallet". */
+export const RUN_LENDER = RILLO_CONTRACT === DEPLOYED_CONTRACT ? "me1pvkzqy7h2c35ttpj077qlsfszym2mx70tq9ey5" : "";
 
 export const CHAIN_ID = "mechain_400-1";
 export const LCD = "https://beta-hub-1317.explorer-testnet.me";

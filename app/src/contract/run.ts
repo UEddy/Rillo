@@ -5,7 +5,7 @@
 export type Actor = "lender" | "borrower" | "agent" | "keeper" | "underwriter" | "signer" | "second" | "deployer";
 
 /** Which record a step belongs to; the Run screen shows each as its own section. */
-export type Phase = "deploy" | "run" | "app" | "migrate" | "commitment";
+export type Phase = "deploy" | "run" | "app" | "migrate" | "commitment" | "agents";
 
 export interface StepDef {
   id: string;
@@ -65,6 +65,9 @@ export const STEPS: StepDef[] = [
   { id: "fixed_deposit", phase: "commitment", actor: "borrower", title: "Borrower locks MEC in an ME fixed deposit", why: "ME Hub's own savings product: the money stays locked until the term ends." },
   { id: "refused_foreign_deposit", phase: "commitment", actor: "borrower", title: "Borrower names someone else's fixed deposit", why: "Refused: ME's query looks a deposit up by id alone, so Rillo checks the owner itself.", refused: true },
   { id: "verify_commitment", phase: "commitment", actor: "borrower", title: "Borrower proves their own fixed deposit", why: "Rillo reads the deposit from ME Hub and adds the commitment bonus, once per ME ID." },
+  // agents/, started by hand after the run, with memos "rillo underwriter: <action>" / "rillo keeper: <kind>"
+  { id: "agents_underwriter", phase: "agents", actor: "underwriter", title: "The underwriting agent reviews the record", why: "Its hard rules decide; its reason is written on chain." },
+  { id: "agents_keeper", phase: "agents", actor: "keeper", title: "The keeper acts on a due loan", why: "Not AI: it repays from the vault or marks a default, only when the chain says it may." },
 ];
 
 export const stepById = new Map(STEPS.map((s) => [s.id, s]));
@@ -86,6 +89,7 @@ export const PHASES: { phase: Phase; title: string; lead: string; record: string
   { phase: "app", title: "In the web app, with Meta Earth Wallet", lead: "The same borrower, signing in ME's own wallet extension.", record: "demo/runs/wallet-e2e.md" },
   { phase: "migrate", title: "Upgrade to 0.3.1", lead: "ME Hub testnet moved to med v2.0.20; two of three signers moved Rillo with it.", record: "SECURITY.md" },
   { phase: "commitment", title: "ME fixed deposit: the commitment bonus", lead: "A locked ME Hub fixed deposit, read by the contract through ME's own query.", record: "demo/runs" },
+  { phase: "agents", title: "The agents, on their own runs", lead: "Started by hand with their own keys, outside the scripted run: each acts only when its rules say so.", record: "demo/runs" },
 ];
 
 const DEPLOY_MEMOS: Record<string, string> = {
@@ -120,6 +124,8 @@ export const memoStepId = (memo: string): string | null => {
   if (m) return m[1];
   const app = memo.match(/^rillo app: (borrow|repay|deposit|withdraw|fund vault)$/);
   if (app) return `app_${app[1].replace(" ", "_")}`;
+  if (/^rillo underwriter: /.test(memo)) return "agents_underwriter";
+  if (/^rillo keeper: /.test(memo)) return "agents_keeper";
   return DEPLOY_MEMOS[memo] ?? null;
 };
 

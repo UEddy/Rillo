@@ -25,10 +25,13 @@ Rillo keeps 10% of each fee (`protocol_fee_bps` 1000).
 limit covers principal plus fee. With the real 14-day term that's about 26% a year.
 
 **Credit limits and promotion.** Everyone starts at tier 0. With the real settings the
-four tiers are 5 / 20 / 50 / 150 (MEC on testnet, which has no USDT). An on-time
+four tiers are 5 / 20 / 50 / 150 USDT, the product's terms for mainnet (bank denom `uusdt`, not
+deployed yet). Testnet has no USDT, so the real-settings testnet config uses the same numbers in MEC. An on-time
 repayment always counts as on time (never late). It adds +25 to the score only if the loan
-used at least 50% of its limit, so dust loans can't farm it. It raises the tier by one only
-if all of these hold:
+used at least 50% of its limit, so dust loans can't farm it. For apps reading the `credit`
+query: `repaid_on_time` counts exactly those scoring repayments (on time and at least 50% of the
+limit), not every on-time repayment. The demo borrower repaid five loans on time and the field
+reads 2, because three of them used less than half the limit. It raises the tier by one only if all of these hold:
 1. **Utilization:** the loan used at least 50% of the limit at the time
    (`min_utilization_bps`). Dust loans don't count.
 2. **Age:** the loan was outstanding at least `min_promotion_age_secs` (7 days). Repaying
@@ -108,7 +111,7 @@ None of this is measured demand: Rillo has only run on testnet with test MEC.
 | Auto-repay window | 2 days before due | 120 s before due |
 | Promotion: minimum loan age / cooldown | 7 days / 7 days | 60 s / 60 s |
 | Fee per loan | 1% | 1% |
-| Limits by tier (testnet, MEC) | 5 / 20 / 50 / 150 | 0.2 / 0.5 / 1 / 2 |
+| Limits by tier | 5 / 20 / 50 / 150 (USDT for mainnet; MEC in this testnet config) | 0.2 / 0.5 / 1 / 2 MEC |
 
 The demo copy is a separate contract with shortened durations, so the whole lifecycle
 can be shown on testnet in about 25 minutes. The product's terms are the real settings.
@@ -171,12 +174,17 @@ The demo copy (shortened terms, DEMO.md) runs on `mechain_400-1`:
   The borrower locks MEC in an ME Hub fixed deposit, and Rillo refuses someone else's deposit.
   Then Rillo reads the borrower's own deposit through ME's Stargate query and adds the commitment
   bonus.
+- **The agents on their own:** [`demo/runs/me170zs9uj….agents.md`](demo/runs/me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu.agents.md).
+  After the run, the underwriter was started by hand and cleared the cap it had set, writing its reason on
+  chain. Nothing runs the agents on a schedule yet (`agents.yml` is off until the repo is public).
 - **Upgrade through the multisig:** [`demo/runs/me170zs9uj….migrate.md`](demo/runs/me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu.migrate.md).
   med v2.0.20 changed which fixed-deposit query a contract may call. 0.3.1 handles both versions
   (SECURITY.md), and two of the three signers moved the live copy to it.
-- **Try it with no wallet:** the web app's Borrow screen has "Look without a wallet". It opens the run's borrower
-  read-only, and each action is simulated on chain as that borrower, with nothing signed. The Run screen lists all
-  41 transactions in five sections, and a mistyped address is caught by its bech32 checksum before the chain is asked.
+- **Try it with no wallet:** the Borrow and Lend screens have "Look without a wallet". It opens the run's borrower
+  or lender read-only, and each action is simulated on chain as that address, with nothing signed. The Score screen
+  reads the record both by address and by ME ID alone, to show it lives under the ME ID. The Pool screen has a
+  calculator for the real terms. The Run screen lists all
+  42 transactions in six sections, and a mistyped address is caught by its bech32 checksum before the chain is asked.
 - **Check it yourself, no keys:** `node deploy/deploy.mjs --verify me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu deploy/admin.demo.json`.
   It reads both admin powers back and checks the code hashes against the pinned builds.
 

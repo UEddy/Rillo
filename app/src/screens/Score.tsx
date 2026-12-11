@@ -15,6 +15,8 @@ interface ScoreData {
   credit?: CreditResponse;
   loans: Loan[];
   last: Awaited<ReturnType<ReturnType<typeof api>["lastPromotion"]>>;
+  /** The record read by ME ID alone; it matches the one read through the address. */
+  byDid?: CreditResponse;
 }
 
 async function load(address: string): Promise<ScoreData> {
@@ -29,8 +31,12 @@ async function load(address: string): Promise<ScoreData> {
     }),
   ]);
   if (!me) return { me, cfg, loans: [], last: null };
-  const [loans, last] = await Promise.all([a.loansByDid(me.did), a.lastPromotion(me.did).catch(() => null)]);
-  return { me, cfg, credit, loans, last };
+  const [loans, last, byDid] = await Promise.all([
+    a.loansByDid(me.did),
+    a.lastPromotion(me.did).catch(() => null),
+    a.creditByDid(me.did).catch(() => undefined),
+  ]);
+  return { me, cfg, credit, loans, last, byDid };
 }
 
 const STATUS: Record<string, [string, string]> = {
@@ -135,7 +141,7 @@ function Body({ d, now, address }: { d: ScoreData; now: number; address: string 
       </Notice>
     );
   }
-  const { cfg, credit, loans, me, last } = d;
+  const { cfg, credit, loans, me, last, byDid } = d;
   const state = ladderState(cfg, credit, loans, now);
   const b = credit.score;
   const open = loans.filter((l) => l.status === "active");
@@ -236,6 +242,35 @@ function Body({ d, now, address }: { d: ScoreData; now: number; address: string 
             )}
           </ul>
         </section>
+
+        {byDid && (
+          <section aria-labelledby="h-key">
+            <h2 id="h-key" style={{ marginBottom: 16 }}>
+              Kept under the ME ID, not the address
+            </h2>
+            <ul class="rows">
+              <li>
+                <span class="k">Read by this address</span>
+                <span class="v">
+                  {credit.score.score} · tier {credit.record.tier}
+                </span>
+              </li>
+              <li>
+                <span class="k">Read by ME ID alone</span>
+                <span class="v">
+                  {byDid.score.score} · tier {byDid.record.tier}
+                </span>
+              </li>
+            </ul>
+            <p class="small muted" style={{ marginTop: 8 }}>
+              {byDid.record.did === credit.record.did && byDid.score.score === credit.score.score && byDid.limit === credit.limit
+                ? `The same record for ME ID ${byDid.record.did}, read live both ways (the credit_by_address and credit queries). `
+                : "The two reads differ right now; reload in a moment. "}
+              The address only finds the ME ID, through ME Hub's own Did query. The score, the limit and any freeze are stored under the ME
+              ID, so a new wallet gets none of them, and if ME moves this ME ID to another address, the record goes with it.
+            </p>
+          </section>
+        )}
 
         <section aria-labelledby="h-loans">
           <h2 id="h-loans" style={{ marginBottom: 16 }}>
