@@ -278,6 +278,14 @@ query. The unit tests passed throughout because the mock ME Hub answered the old
     and names ME's command for the new kind (`med tx wstaking deposit-fixed-for-sct-prompt`, me-hub
     v2.0.20 `x/wstaking/client/cli/tx_do_fixed_deposit.go`). That command wasn't run here;
     `demo/commitment.mjs` sends the same message.
+14. **Under the real settings, testnet's fixed deposits are too short for the commitment bonus.** The
+    bonus needs a deposit that stays locked at least one more loan term (A11): 14 days with
+    `instantiate.testnet.json`. ME counts a deposit's term in days (`TermToDuration`, me-hub
+    `x/wstaking/keeper/msg_server_fixed_deposit.go`), and testnet offers one term only, 1 day in region
+    `me_earth` (`/metaearth/wstaking/fixed_deposit_cfg`, read 2026-12-11). So on testnet the bonus works
+    only on the demo copy (600 s term). Which terms mainnet regions offer wasn't read (no mainnet
+    endpoint, CLAUDE.md open question 4). A separate, shorter lock setting would make the bonus easier
+    to reach but weaker as a signal, so the rule stays tied to the loan term.
 
 ## Not verified
 

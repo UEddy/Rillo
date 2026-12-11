@@ -104,6 +104,16 @@ function Before({ tall }: { tall: boolean }) {
               <li>A wallet you can throw away after a default.</li>
               <li>Loans that need more collateral than you borrow.</li>
             </ul>
+            {RUN_BORROWER && (
+              <p class="hero-live fade" style={{ "--i": 1 } as never}>
+                <a class="btn" href={href({ name: "score", address: RUN_BORROWER })}>
+                  See a live credit record <span class="arrow" aria-hidden="true">→</span>
+                </a>
+                <a class="link" href={href({ name: "run" })}>
+                  The testnet run, step by step
+                </a>
+              </p>
+            )}
           </div>
           <div class="hero-object">
             <Blocks
@@ -230,6 +240,7 @@ function AgentProof() {
   }
 }`}</code>
         </pre>
+        <p class="small muted">Use an agent-only testnet key here, never a wallet you hold money in: the agent's key can only draw on the line its owner offered.</p>
       </div>
     </>
   );

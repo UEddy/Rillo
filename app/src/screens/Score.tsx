@@ -8,6 +8,7 @@ import { Lookup, Tries } from "./Home";
 import { useAsync, useNow, href } from "../lib/hooks";
 import { mecNumber, tsToMs, when, relative, isMeAddress } from "../lib/format";
 import { ChainError, type MeId } from "../lib/lcd";
+import { LCD, RILLO_CONTRACT } from "../config";
 
 interface ScoreData {
   me: MeId | null;
@@ -323,7 +324,50 @@ function Body({ d, now, address }: { d: ScoreData; now: number; address: string 
             </ul>
           )}
         </section>
+
+        {!api().mock && <ForApps address={address} />}
       </div>
     </div>
+  );
+}
+
+/**
+ * For other ME apps: the same record, read the way any app or contract would. The URL is
+ * the live LCD's smart-query route (no key, any origin), and the Rust lines use the
+ * contract's own message types (crate rillo-credit, feature "library").
+ */
+function ForApps({ address }: { address: string }) {
+  const q = btoa(JSON.stringify({ credit_by_address: { address } }));
+  const url = `${LCD}/cosmwasm/wasm/v1/contract/${RILLO_CONTRACT}/smart/${q}`;
+  return (
+    <section aria-labelledby="h-apps">
+      <details>
+        <summary>
+          <h2 id="h-apps" style={{ display: "inline", fontSize: "inherit" }}>
+            Use this record in your own app
+          </h2>
+        </summary>
+        <p class="small muted" style={{ marginTop: 12 }}>
+          Any ME app can read the same score, limit and freeze with no key and no backend. One GET, from a browser or a server:
+        </p>
+        <p class="small">
+          <a class="link mono" href={url} target="_blank" rel="noopener noreferrer" style={{ overflowWrap: "anywhere" }}>
+            {url}
+          </a>
+        </p>
+        <p class="small muted">From another CosmWasm contract on ME Hub, with Rillo's own message types:</p>
+        <div class="onchain" style={{ marginTop: 0 }}>
+          <pre class="snippet" tabIndex={0} aria-label="Rust: query a Rillo credit record from another contract">
+            <code>{`use rillo_credit::msg::{CreditResponse, QueryMsg};
+
+let c: CreditResponse = deps.querier.query_wasm_smart(
+    rillo,
+    &QueryMsg::CreditByAddress { address },
+)?;
+if c.frozen { /* an unpaid default under this ME ID */ }`}</code>
+          </pre>
+        </div>
+      </details>
+    </section>
   );
 }

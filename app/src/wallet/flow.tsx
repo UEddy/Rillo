@@ -376,18 +376,19 @@ export function Action(props: {
         )}
         {ph.k === "ready" && (
           <div class="btnrow" style={{ alignItems: "center" }}>
-            <button class="btn primary" onClick={sign} disabled={mock || !w.signer} aria-describedby={mock ? "mock-sign" : w.watching ? "watch-sign" : undefined}>
-              {props.confirm}
-            </button>
+            {!mock && w.watching ? (
+              <button class="btn" onClick={() => w.watch(null)}>
+                Connect a wallet to do this yourself
+              </button>
+            ) : (
+              <button class="btn primary" onClick={sign} disabled={mock || !w.signer} aria-describedby={mock ? "mock-sign" : undefined}>
+                {props.confirm}
+              </button>
+            )}
             <button class="linkbtn" onClick={() => setPh({ k: "idle" })}>
               Change the amount
             </button>
           </div>
-        )}
-        {ph.k === "ready" && !mock && w.watching && (
-          <p id="watch-sign" class="small muted">
-            Connect a wallet to do this as yourself.
-          </p>
         )}
         {ph.k === "ready" && mock && (
           <p id="mock-sign" class="small muted">
