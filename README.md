@@ -224,6 +224,12 @@ The demo copy (shortened terms, DEMO.md) runs on `mechain_400-1`:
   borrower's main account is refused an agent line to its own unlinked EVM wallet; then it offers the demo agent a
   0.1 MEC line, the agent accepts with its own key, and the line stays open, so anyone can read it with the keyless
   MCP server (`--watch`, agents/README.md).
+- **A default on one wallet freezes the whole ME ID:** [`….freeze.md`](demo/runs/me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu.freeze.md).
+  The linked EVM wallet borrows 0.05 MEC and doesn't repay. After due and grace, the keeper agent marks it defaulted
+  and the first-loss layer takes the loss. Then the main wallet, which never missed a payment, and the person's AI
+  agent are both refused on chain: "credit is frozen for this ME ID". The EVM wallet repays, the pool gets its money
+  back, and the freeze lifts. Two loans of half the limit, repaid on time, take the record back from tier 0 to tier 2. The
+  default stays on the record: the score went from 365 to 300.
 - **An AI model runs the agent's line:** [`….ai.md`](demo/runs/me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu.ai.md).
   A Gemini model (free tier), given only the MCP server's tools and a task, chose every call itself. It borrowed twice and
   repaid. The underwriting agent then lowered the line's cap, with a reason the model worded and the validator
@@ -234,7 +240,7 @@ The demo copy (shortened terms, DEMO.md) runs on `mechain_400-1`:
   or lender read-only, and each action is simulated on chain as that address, with nothing signed. The Score screen
   reads the record both by address and by ME ID alone, to show it lives under the ME ID. The Pool screen has a
   calculator for the real terms. The Run screen lists all
-  78 transactions in nine sections (the lifecycle open, the rest a tap away), and a mistyped address is caught by its bech32 checksum before the chain is asked.
+  97 transactions in nine sections (on a phone it opens on their index), and a mistyped address is caught by its bech32 checksum before the chain is asked.
 - **Check everything, no keys:** `cd deploy && npm ci && npm run judge` re-reads every transaction in the run records and
   every explorer link in the docs (outcome, height, which contract it called and with which kind of key), the code hashes in DEPLOY.md and both admins (CI runs it daily, `onchain.yml`).
 - **Check the admins only:** `node deploy/deploy.mjs --verify me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu deploy/admin.demo.json`.
