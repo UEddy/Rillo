@@ -1,4 +1,5 @@
-//! Smoke test: instantiate and execute the built wasm files inside cosmwasm-vm 1.4.1,
+//! Smoke test: instantiate and execute the built wasm files (Rillo, its admin multisig and
+//! the sample pay-later shop) inside cosmwasm-vm 1.4.1,
 //! the same VM as ME Hub (wasmvm v1.4.1). cosmwasm-check only validates a wasm
 //! statically; this runs it, so allocator and memory bugs show up before a chain does.
 //!
@@ -156,5 +157,39 @@ fn main() {
     assert_eq!(c["record"]["commitment_verified"], json!(true), "{c}");
     assert_eq!(c["record"]["tier"], json!(1), "{c}");
     println!("ok    rillo (v2.0.20) credit: tier 1, commitment verified, score {}", c["score"]["score"]);
+
+    // The pay-later shop: its Rillo queries are answered with the Rillo wasm's own answers
+    // from the run above (config, and alice's record after the commitment: tier 1).
+    let rillo_config = query(&mut me, mock_env(), json!({"config": {}})).unwrap();
+    let alice_credit = query(&mut me, mock_env(), json!({"credit_by_address": {"address": a("alice")}})).unwrap();
+    let mut shop_querier: MockQuerier<Empty> = MockQuerier::new(&[(&mock_env().contract.address.to_string(), &coins(100_000_000, "umec"))]);
+    shop_querier.update_wasm(move |q| match q {
+        cosmwasm_std::WasmQuery::Smart { contract_addr, msg } if contract_addr == "rillo" => {
+            let m: serde_json::Value = serde_json::from_slice(msg).unwrap();
+            if m.get("config").is_some() {
+                SystemResult::Ok(ContractResult::Ok(rillo_config.clone()))
+            } else if m["credit_by_address"]["address"] == json!("alice") {
+                SystemResult::Ok(ContractResult::Ok(alice_credit.clone()))
+            } else {
+                SystemResult::Ok(ContractResult::Err("this address has no ME ID".into()))
+            }
+        }
+        _ => SystemResult::Err(SystemError::NoSuchContract { addr: "?".into() }),
+    });
+    let wasm = std::fs::read(dir.join("rillo_paylater.wasm")).unwrap();
+    let backend = Backend { api: MockApi::default(), storage: MockStorage::default(), querier: shop_querier };
+    let mut shop = Instance::from_code(&wasm, backend, InstanceOptions { gas_limit: 500_000_000_000, print_debug: false }, None).unwrap();
+    let init = json!({"owner": null, "rillo": a("rillo"), "denom": "umec", "seller": a("seller"), "term_secs": 600,
+        "min_tier": 1, "limit_share_bps": 5000, "max_order": "30000000"});
+    ok("paylater instantiate (reads Rillo's config)", instantiate(&mut shop, mock_env(), mock_info(&a("shop"), &[]), init));
+    let qt: serde_json::Value = serde_json::from_slice(&query(&mut shop, mock_env(), json!({"quote": {"address": a("alice")}})).unwrap()).unwrap();
+    assert_eq!(qt["eligible"], json!(true), "{qt}");
+    assert_eq!(qt["max_amount"], json!("25000000"), "{qt}");
+    println!("ok    paylater quote for alice: tier {}, up to {}", qt["rillo_tier"], qt["max_amount"]);
+    ok("paylater checkout (alice, 0.01 MEC)", execute(&mut shop, mock_env(), mock_info(&a("alice"), &[]), json!({"checkout": {"reference": "smoke", "amount": "1000000"}})));
+    match execute::<_, _, _, _, Empty>(&mut shop, mock_env(), mock_info(&a("carol"), &[]), json!({"checkout": {"reference": "smoke", "amount": "1"}})) {
+        ContractResult::Err(e) if e.contains("no record") => println!("ok    paylater refuses an address with no ME ID"),
+        r => panic!("no ME ID: expected a refusal, got {r:?}"),
+    }
     println!("all wasm runs passed in cosmwasm-vm 1.4.1");
 }
