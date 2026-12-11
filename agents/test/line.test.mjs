@@ -43,6 +43,8 @@ test("each blocker zeroes the line", () => {
     [(b) => (b.credit.record.active_loans = 2), /active loans/],
     [(b) => (b.cfg = { ...mockConfig, paused: true }), /paused/],
     [(b) => (b.pool = { ...mockPool, new_loans_open: false }), /closed/],
+    // 0.4.3: the credit query shows nothing available while a loan is past grace, limit unused
+    [(b) => (b.credit.available = "0"), /past due and grace/],
   ];
   for (const [mut, re] of cases) {
     const b = base();
@@ -70,4 +72,13 @@ test("repay: only this agent's own loans, never more than owed", () => {
   assert.match(refuseRepay({ ...l, agent: null }, MOCK.agent, 1n), /not taken by this agent/);
   assert.match(refuseRepay({ ...l, status: "repaid" }, MOCK.agent, 1n), /already repaid/);
   assert.match(refuseRepay(null, MOCK.agent, 1n), /no loan/);
+});
+
+test("a limit used up exactly is not read as past grace", () => {
+  const b = base();
+  b.credit.available = "0";
+  b.credit.record.outstanding = b.credit.limit;
+  const s = lineStatus(b);
+  assert.equal(s.available, 0n);
+  assert.ok(!s.blockers.some((x) => /past due/.test(x)), s.blockers.join(";"));
 });

@@ -1,7 +1,7 @@
 import { useEffect, useRef } from "preact/hooks";
 import { api } from "../contract/api";
 import type { AgentLine, Config, CreditResponse, Loan } from "../contract/types";
-import { ladderState, PROMOTION_WORDS } from "../contract/promotion";
+import { ladderState, PROMOTION_WORDS, effectiveTier, pastGraceLoan, TIER_MIN_SCORE } from "../contract/promotion";
 import { Ladder, Locks } from "../components/Ladder";
 import { Addr, Loading, Notice, ReadError, TxLink } from "../components/ui";
 import { Lookup, Tries } from "./Home";
@@ -173,6 +173,8 @@ function Body({ d, now, address }: { d: ScoreData; now: number; address: string 
   const raw = b.base + b.on_time_bonus + b.commitment_bonus - b.late_penalty - b.default_penalty - b.unresolved_penalty;
   const adj = b.score - raw;
   const canBorrow = me!.level >= cfg.min_kyc_level;
+  const heldAt = credit.frozen ? credit.record.tier : effectiveTier(credit.record.tier, b.score);
+  const late = pastGraceLoan(cfg, loans, now);
 
   return (
     <div class="stack" style={{ "--gap": "32px" } as never}>
@@ -211,6 +213,23 @@ function Body({ d, now, address }: { d: ScoreData; now: number; address: string 
       </div>
 
       <div class="s-7 stack" style={{ "--gap": "56px" } as never}>
+        {late && !credit.frozen && (
+          <Notice tone="bad" title="A loan is past due and grace.">
+            <p>
+              Loan #{late.id} was due {relative(tsToMs(late.due_at), now)} and its grace is over. Nobody has marked it defaulted yet, but no wallet or
+              agent of this ME ID can borrow, the record shows no free credit to apps that read it, and the tier can't rise until it's repaid.
+            </p>
+          </Notice>
+        )}
+        {heldAt < credit.record.tier && (
+          <Notice title={`Held at tier ${heldAt}'s limit by the score.`}>
+            <p>
+              Repayments earned tier {credit.record.tier}, but tier {heldAt + 1} and up lend only at a score of{" "}
+              {TIER_MIN_SCORE[Math.min(heldAt + 1, TIER_MIN_SCORE.length - 1)]} or more. This score is {b.score}, so the limit is tier {heldAt}'s. On-time
+              repayments of half the limit raise it; late ones and defaults lower it.
+            </p>
+          </Notice>
+        )}
         {credit.frozen && (
           <Notice tone="bad" title="Frozen.">
             <p>A loan defaulted. No wallet with this ME ID can borrow until it's repaid. Repaying unfreezes it at tier 0.</p>

@@ -58,7 +58,7 @@ jobs:
           cosmwasm-check --available-capabilities iterator,staking,stargate,cosmwasm_1_1,cosmwasm_1_2,cosmwasm_1_3,cosmwasm_1_4 artifacts/rillo_credit.wasm artifacts/cw3_fixed_multisig.wasm artifacts/rillo_paylater.wasm
           ls -l artifacts
           sha256sum artifacts/*.wasm
-      # The build must be the one on chain: deploy/multisig.mjs pins the sha256 of Rillo's code 120
+      # The build must be the one on chain: deploy/multisig.mjs pins the sha256 of Rillo's code 129
       # and of the multisig's code 109, and deploy/verify-runs.mjs checks the chain against the same pins.
       - name: The build matches the pinned (deployed) hashes
         run: |

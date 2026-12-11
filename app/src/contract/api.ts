@@ -144,9 +144,10 @@ function describe(id: string | null, t: lcd.TxResponse): string {
     const m = t.tx.body.messages[0] as { sub_account?: string };
     return `ME now lists ${shortAddr(m.sub_account ?? "")} as this ME ID's sub-account`;
   }
-  if (id === "growth_fund_lender" || id === "link_gas") {
+  if (id === "growth_fund_lender" || id === "link_gas" || id === "overdue_fund") {
     const m = t.tx.body.messages[0] as { amount?: { amount: string }[] };
-    return `${mecNumber(m.amount?.[0]?.amount ?? "0")} MEC sent to the ${id === "link_gas" ? "EVM wallet" : "lender"}`;
+    const to = id === "link_gas" ? "EVM wallet" : id === "overdue_fund" ? "new borrower, for gas" : "lender";
+    return `${mecNumber(m.amount?.[0]?.amount ?? "0")} MEC sent to the ${to}`;
   }
   if (id === "growth_grant_gas") {
     const m = t.tx.body.messages[0] as {
@@ -311,14 +312,14 @@ function liveApi(contract: string): Api {
       const toUs = (t: lcd.TxResponse) => ours.has((t.tx.body.messages[0] as { contract?: string } | undefined)?.contract ?? "");
       const creator = await lcd.contractCreator(contract).catch(() => "");
       const [own, adm, byCreator, bySponsor, shop] = await Promise.all([
-        lcd.contractTxs(contract, 200),
-        admin === contract ? [] : lcd.contractTxs(admin, 100).catch(() => []),
-        creator ? lcd.creatorTxs(creator, 200).then((ts) => ts.filter(toUs)).catch(() => []) : [],
+        lcd.contractTxs(contract),
+        admin === contract ? [] : lcd.contractTxs(admin).catch(() => []),
+        creator ? lcd.creatorTxs(creator).then((ts) => ts.filter(toUs)).catch(() => []) : [],
         // demo/growth.mjs: the creator key funds the lender and grants gas; neither is a contract call
         // demo/paylater.mjs: the same key uploads and opens the sample shop
-        // demo/link.mjs: and sends the linked wallet its gas money
-        creator ? lcd.senderTxs(creator).then((ts) => ts.filter((t) => /^(rillo growth: |rillo paylater: |rillo-paylater \d|rillo link: )/.test(t.tx.body.memo))).catch(() => []) : [],
-        PAYLATER_SHOP ? lcd.contractTxs(PAYLATER_SHOP, 50).catch(() => []) : [],
+        // demo/link.mjs and demo/overdue.mjs: and sends the linked wallet, or the second borrower, its gas money
+        creator ? lcd.senderTxs(creator).then((ts) => ts.filter((t) => /^(rillo growth: |rillo paylater: |rillo-paylater \d|rillo link: |rillo overdue: )/.test(t.tx.body.memo))).catch(() => []) : [],
+        PAYLATER_SHOP ? lcd.contractTxs(PAYLATER_SHOP).catch(() => []) : [],
       ]);
       // the fixed deposit behind a verified commitment is a tx to ME's wstaking module, not to Rillo
       const committers = [

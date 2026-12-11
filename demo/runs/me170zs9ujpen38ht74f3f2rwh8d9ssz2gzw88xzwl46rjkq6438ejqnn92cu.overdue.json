@@ -1,0 +1,217 @@
+{
+  "contract": "me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu",
+  "chain": "mechain_400-1",
+  "shop": "me1q8afd22a4xc8cquen7zlzpuy8tqw0h63d0r38j45w5q5yl5wd09s3gtnmp",
+  "did": "2612117228666",
+  "borrower": "me1wg7g4kckvn6zd2rnqteln2rxstg704cdcrhx2g",
+  "deployer": "me1dydk7m4gu29sejwdul98qtsxwtdux5ttngtekp",
+  "record_before": {
+    "did": "2612117228666",
+    "record": {
+      "did": "2612117228666",
+      "first_seen": "1797015259411740117",
+      "loans_taken": 0,
+      "active_loans": 0,
+      "repaid_on_time": 0,
+      "repaid_late": 0,
+      "defaults": 0,
+      "unresolved_defaults": 0,
+      "total_borrowed": "0",
+      "total_repaid": "0",
+      "outstanding": "0",
+      "tier": 0,
+      "last_promoted_at": null,
+      "cap": null,
+      "commitment_verified": false,
+      "last_activity": "1797015259411740117"
+    },
+    "score": {
+      "score": 500,
+      "base": 500,
+      "on_time_bonus": 0,
+      "commitment_bonus": 0,
+      "late_penalty": 0,
+      "default_penalty": 0,
+      "unresolved_penalty": 0
+    },
+    "limit": "20000000",
+    "available": "20000000",
+    "next_tier_limit": "50000000",
+    "next_promotion_after": null,
+    "frozen": false
+  },
+  "snapshots": {
+    "shop_before": {
+      "eligible": true,
+      "reason": null,
+      "did": "2612117228666",
+      "rillo_tier": 1,
+      "rillo_score": 525,
+      "rillo_frozen": false,
+      "rillo_available": "50000000",
+      "max_amount": "10000000",
+      "open_order": null
+    },
+    "past_grace": {
+      "at": 1797016278,
+      "credit": {
+        "did": "2612117228666",
+        "record": {
+          "did": "2612117228666",
+          "first_seen": "1797015269245321184",
+          "loans_taken": 3,
+          "active_loans": 2,
+          "repaid_on_time": 1,
+          "repaid_late": 0,
+          "defaults": 0,
+          "unresolved_defaults": 0,
+          "total_borrowed": "36000000",
+          "total_repaid": "10100000",
+          "outstanding": "26260000",
+          "tier": 1,
+          "last_promoted_at": "1797015352817837619",
+          "cap": null,
+          "commitment_verified": false,
+          "last_activity": "1797015987792300444"
+        },
+        "score": {
+          "score": 525,
+          "base": 500,
+          "on_time_bonus": 25,
+          "commitment_bonus": 0,
+          "late_penalty": 0,
+          "default_penalty": 0,
+          "unresolved_penalty": 0
+        },
+        "limit": "50000000",
+        "available": "0",
+        "next_tier_limit": "100000000",
+        "next_promotion_after": "1797015412817837619",
+        "frozen": false
+      },
+      "loan_status": "active",
+      "shop_quote": {
+        "eligible": false,
+        "reason": "Rillo shows no free credit for this ME ID right now",
+        "did": "2612117228666",
+        "rillo_tier": 1,
+        "rillo_score": 525,
+        "rillo_frozen": false,
+        "rillo_available": "0",
+        "max_amount": "0",
+        "open_order": null
+      }
+    }
+  },
+  "steps": [
+    {
+      "id": "fund",
+      "title": "The deployer sends the new borrower gas money",
+      "hash": "964281EE2DBF4726A090C971E72F605707673BA9B0AC2810E40D5B176BD0325B",
+      "height": 5795329,
+      "refused": false,
+      "signer": "deployer (secp256k1)",
+      "result": "0.05 MEC"
+    },
+    {
+      "id": "first_borrow",
+      "title": "The new ME ID borrows half its tier-0 limit",
+      "hash": "62237D8EFE96F397FA5ADE83722007CC5409CF6B31DFD542CEC6FFC129DC75E8",
+      "height": 5795330,
+      "refused": false,
+      "signer": "borrower (secp256k1)",
+      "result": "loan 19: 0.1 MEC",
+      "loan_id": 19
+    },
+    {
+      "id": "first_repay",
+      "title": "Repaid on time after the minimum age",
+      "hash": "39DAC558B31D39F64D2C7199264BF8AF41449380AB8796E8D0A2AC56CA6EA677",
+      "height": 5795347,
+      "refused": false,
+      "signer": "borrower (secp256k1)",
+      "result": "0.101 MEC; on time: true, promotion: promoted, tier 1, score 525"
+    },
+    {
+      "id": "small_borrow",
+      "title": "A small loan, left unpaid",
+      "hash": "BEE3F2D09AA93AE3F0F9201A19CE7D1AB1C68D2F152B6609D0766A19EE36D15E",
+      "height": 5795348,
+      "refused": false,
+      "signer": "borrower (secp256k1)",
+      "result": "loan 20: 0.01 MEC",
+      "loan_id": 20
+    },
+    {
+      "id": "second_borrow",
+      "title": "Inside the small loan's grace, it borrows half its tier-1 limit",
+      "hash": "A753B5D0AD3DB40FCD2FDF2F96D4D5D55E0ACB2DA20893FAB0AF81EAA5585195",
+      "height": 5795476,
+      "refused": false,
+      "signer": "borrower (secp256k1)",
+      "result": "loan 21: 0.25 MEC",
+      "loan_id": 21
+    },
+    {
+      "id": "refused_borrow",
+      "title": "Past due + grace, unmarked: the borrower asks for another loan",
+      "hash": "C8A432930730F372504107378A6A7DF9CE11A7F7CA5CD7AC6446BFAFE67FE836",
+      "height": 5795537,
+      "refused": true,
+      "signer": "borrower (secp256k1)",
+      "result": "refused: loan 20 of this ME ID is past due and grace: repay it before borrowing again"
+    },
+    {
+      "id": "refused_checkout",
+      "title": "The same buyer checks out at the pay-later shop",
+      "hash": "BCFF54A095799398B2BF387643C8A236E6AE8F84D04DB9D1597DD6D58A1DA44C",
+      "height": 5795538,
+      "refused": true,
+      "signer": "borrower (secp256k1)",
+      "result": "refused: Rillo shows no free credit for this ME ID right now"
+    },
+    {
+      "id": "second_repay",
+      "title": "The second loan is repaid on time",
+      "hash": "2A28235809169FB006320A25B2A2959CCA50316A56F42177BAB4E1C3501FA692",
+      "height": 5795539,
+      "refused": false,
+      "signer": "borrower (secp256k1)",
+      "result": "loan 21: 0.2525 MEC; on time: true, promotion: overdue, tier 1"
+    },
+    {
+      "id": "small_repay",
+      "title": "The small loan is repaid, late",
+      "hash": "68A7B2B95AFB3546375F9A52FE378598CCBF3F2EE60BDCC0B6EECDF127C45E6B",
+      "height": 5795540,
+      "refused": false,
+      "signer": "borrower (secp256k1)",
+      "result": "loan 20: 0.0101 MEC; on time: false, tier 0, score 520"
+    }
+  ],
+  "finished": "2026-12-11T19:11:51.289Z",
+  "record_after": {
+    "did": "2612117228666",
+    "first_seen": "1797015269245321184",
+    "loans_taken": 3,
+    "active_loans": 0,
+    "repaid_on_time": 2,
+    "repaid_late": 1,
+    "defaults": 0,
+    "unresolved_defaults": 0,
+    "total_borrowed": "36000000",
+    "total_repaid": "36360000",
+    "outstanding": "0",
+    "tier": 0,
+    "last_promoted_at": "1797015352817837619",
+    "cap": null,
+    "commitment_verified": false,
+    "last_activity": "1797016302848652833"
+  },
+  "after": {
+    "tier": 0,
+    "score": 520,
+    "limit": "20000000",
+    "available": "20000000"
+  }
+}
