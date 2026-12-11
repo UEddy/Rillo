@@ -9,7 +9,8 @@ credit to an AI agent, and any ME app can read the record.
 
 ## Minute 0 to 2: see it working
 
-1. Open the experience link (in the submission form) or run the app locally: `cd app && npm ci && npm run dev`.
+1. Open the experience link, https://ueddy.github.io/Rillo/ (GitHub Pages, deployed from `main`), or run the app
+   locally: `cd app && npm ci && npm run dev`.
    It reads ME Hub testnet straight from your browser; there is no backend.
 2. **Run** (`?v=run`) lists 97 transactions in nine sections, rebuilt live from the chain by their memos,
    refused ones included (the lifecycle is open; tap any other section to open it): deploy and hand-over, the 25-step lifecycle with a late payment and a default,
