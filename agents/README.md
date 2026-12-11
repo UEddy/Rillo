@@ -81,8 +81,9 @@ The lowest cap wins. Caps are rounded down to 0.01 of the display unit.
 - **It never raises a limit.** It proposes a cap only if it is strictly below the
   borrower's current limit (a sweep test checks every tier).
 - **It clears only its own caps.** It clears a cap only if the last `set_cap` for that ME
-  ID was sent by this underwriter, and only after a full loan term with no rule firing. An overdue
-  loan is a rule firing, so a cap is never cleared while the ME ID owes overdue money.
+  ID was sent by this underwriter, once that cap has held a full loan term and no rule fires at
+  that pass. It judges the record as it is at each pass; it doesn't replay the moments in between.
+  An overdue loan is a rule firing, so a cap is never cleared while the ME ID owes overdue money.
   It never clears a cap the admin set, or one whose setter it can't confirm.
 - **It leaves frozen ME IDs alone.** An unpaid default already holds a frozen limit at 0.
 
@@ -162,7 +163,7 @@ Safety, in the order a write meets it:
    startup).
 2. **Refused before the chain.** It refuses anything over what the line can lend right
    now: the smallest of the line's room, the owner's available credit (the 1% fee
-   included), the pool's idle cash, and an optional per-session spend cap
+   included), the pool's idle cash, and an optional per-connection spend cap (one MCP client connection, one server process)
    (`RILLO_SESSION_CAP`, e.g. `"0.1"`). It also refuses whenever something blocks the
    line: revoked, expired, owner frozen or no longer verified, too many active loans,
    paused, or pool closed.
@@ -234,17 +235,27 @@ and `RILLO_SESSION_CAP` set. Claude Code is the setup this project documents and
 - **The recorded demo** runs the agents from `demo/run.mjs` at the right moments
   (DEMO.md), so it needs no hosting.
 - **The real product's** schedule is `.github/workflows/agents.yml`: one keeper pass and
-  one underwriter pass an hour. It is off until the repository variable
-  `RILLO_AGENTS_ENABLED` is `true`. Costs and limits are in RESEARCH.md §2.
+  one underwriter pass an hour, as GitHub's scheduler allows (it can be hours late). It
+  runs only while the repository variable `RILLO_AGENTS_ENABLED` is `true` (on since 2026-12-11). Costs and limits are in RESEARCH.md §2.
+  Each key secret (`RILLO_KEEPER_MNEMONIC`, `RILLO_UNDERWRITER_MNEMONIC`) holds the seed
+  words alone, separated by spaces: no quote marks, no JSON, not the address. If one
+  doesn't parse, the run stops before signing anything and says which of those it looks
+  like, without printing any of it (`shapeHint` in lib/keys.mjs).
 
 ## What isn't verified yet
 
-- **Live runs so far are hand-started.** On the testnet demo copy, `demo/run.mjs` drove the
-  agents for steps 15, 16, 17, 19 and 22 (demo/runs/<contract>.md). After the run, the
-  underwriter was started on its own and cleared its cap (demo/runs/<contract>.agents.md).
-  Nothing runs them on a schedule: `.github/workflows/agents.yml` stays off until the repo
-  is public and `RILLO_AGENTS_ENABLED` is set. The MCP steps used a scripted MCP client,
-  not an AI client session.
+- **One unattended run so far.** On the testnet demo copy, `demo/run.mjs` drove the agents
+  for steps 15, 16, 17, 19 and 22 (demo/runs/<contract>.md), and the underwriter was later
+  started by hand (demo/runs/<contract>.agents.md). `agents.yml` has been on since
+  2026-12-11. Its first run (https://github.com/UEddy/Rillo/actions/runs/48847943538) found no loan for the keeper and cleared the
+  0.5 MEC cap the underwriter had set after the AI run's late repayments (tx FC441B1C85FCD235DF4CCE575EFBDC48BF93FFBA6708A2DDEDA39D6987F501A5).
+  The model's reason read "The cap is cleared to 0.5 MEC …": every figure was in its facts,
+  but 0.5 MEC was the old cap. The validator only checked that numbers came from the facts;
+  it now also checks each figure's role (`rolesFor`, `roleProblem`), and the Run page prints
+  a correction beside that reason (`ERRATA` in app/src/contract/run.ts), since the chain keeps
+  it as written. GitHub starts scheduled runs when it can (19 starts of this hourly
+  workflow from Dec 2 to Dec 11), so a pass can be hours late. The MCP steps of the
+  main run used a scripted MCP client; the AI sessions are in demo/runs/<contract>.ai.md.
 - **Exact chain error text.** The live CosmJS client's simulation errors are parsed for
   the contract's own words (`cleanChainError`). The format is taken from wasmd's message
   layout and tested on a sample; a live refusal may read slightly differently.

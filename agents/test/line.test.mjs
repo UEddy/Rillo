@@ -60,7 +60,7 @@ test("a borrow over the available amount is refused, naming the limit", () => {
   assert.deepEqual(refuseBorrow(5_000_001n, s), { over: true, which: "the line's cap" });
   assert.equal(refuseBorrow(0n, s), "the amount must be more than zero");
   const sess = lineStatus({ ...base(), sessionCap: 1_000_000n });
-  assert.deepEqual(refuseBorrow(2_000_000n, sess), { over: true, which: "this session's spend cap" });
+  assert.deepEqual(refuseBorrow(2_000_000n, sess), { over: true, which: "this connection's spend cap" });
 });
 
 test("repay: only this agent's own loans, never more than owed", () => {

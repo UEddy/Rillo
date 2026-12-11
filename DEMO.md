@@ -28,12 +28,12 @@ second.
 
 The demo copy `me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu` ran the whole plan on 2026-12-10, from 21:51 to 22:17 UTC. Every hash and
 explorer link is in [`demo/runs/me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu.md`](demo/runs/me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu.md). The web app's Run screen rebuilds the
-same list straight from the chain, from the transaction memos, refused steps included. It shows 100 transactions in nine
+same list straight from the chain, from the transaction memos, refused steps included. It shows 105 transactions in nine
 sections: the deploy hand-over (4), the lifecycle (25), the wallet-signed web-app transactions (6), the four upgrades (12), the
 fixed deposit (3), the growth run (6, `demo/runs/<contract>.growth.md`), the sample shop's pay-later run
 (9, `demo/runs/<contract>.paylater.md`), the linked wallet (21: 10 in `demo/runs/<contract>.link.md`, 3 in `demo/runs/<contract>.agentline.md`,
-8 in `demo/runs/<contract>.freeze.md`) and the agents (14: 1 in `demo/runs/<contract>.agents.md`, the line offer and acceptance in
-`.agentline.md`, 10 in `.ai.md` and the keeper's default in `.freeze.md`). The same borrower then
+8 in `demo/runs/<contract>.freeze.md`) and the agents (19: 1 in `demo/runs/<contract>.agents.md`, the line offer and acceptance in
+`.agentline.md`, 10 in `.ai.md`, 5 in `.ai-open.md` and the keeper's default in `.freeze.md`). The same borrower then
 borrowed and repaid in the web app with ME's Meta Earth Wallet:
 [`demo/runs/wallet-e2e.md`](demo/runs/wallet-e2e.md).
 
@@ -92,6 +92,10 @@ lifecycle steps.
   - three sessions: one fully on time, one where ME's testnet gateway answered 403 and the model stopped rather than
     guess, and the late repayment that followed, which cost the borrower two tiers. The agents' LCD client now retries
     the gateway.
+- **An AI model decides what to borrow for** ([`….ai-open.md`](demo/runs/me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu.ai-open.md),
+  `node demo/ai-agent.mjs <contract> <agent> --open`): a shopping list with prices and priorities instead of amounts. The
+  needed items don't all fit the connection's 0.09 MEC cap; the model bought the two most urgent (#17, #18), skipped the
+  rest, and repaid both on time. The underwriting agent lowered the owner's cap from 1 to 0.5 MEC between the tasks.
 - **A default on one wallet freezes the whole ME ID** ([`….freeze.md`](demo/runs/me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu.freeze.md),
   `node demo/freeze.mjs <contract>`; the borrower's, keeper's and agent's keys at hidden prompts):
   - the linked EVM wallet borrows 0.05 MEC (loan 14) and doesn't repay;

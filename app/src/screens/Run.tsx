@@ -141,6 +141,11 @@ function Timeline({ entries }: { entries: RunEntry[] }) {
                         Its reason, on chain: <q>{e.reason}</q>
                       </span>
                     )}
+                    {e.erratum && (
+                      <span class="small bad" style={{ display: "block", marginTop: 4 }}>
+                        {e.erratum}
+                      </span>
+                    )}
                     {key && e.step && (
                       <span class="small" style={{ display: "block", marginTop: 6 }}>
                         {e.step.why}
