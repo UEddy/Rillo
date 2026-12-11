@@ -26,6 +26,7 @@ export function factsFor(decision, cfg) {
     for (const t of decision.triggers) {
       if (t.rule === "late_repayments") f.push(`late repayments: ${t.late} of the last ${t.closed} repaid loans`);
       if (t.rule === "loan_burst") f.push(`loans opened in the last ${duration(t.windowSecs)}: ${t.opened}`);
+      if (t.rule === "overdue_loan") f.push(`loans past due and unpaid now: ${t.overdue}`);
       if (t.rule === "agent_line_strain") {
         f.push(`agent line used: ${plain(t.outstanding, d)} of ${show(t.lineCap, d)} (${t.usedPct}%)`);
         f.push(`agent loans in the last ${duration(t.windowSecs)}: ${t.agentLoans}, the latest ${show(t.last, d)} after ${show(t.prev, d)}`);
@@ -43,11 +44,12 @@ export function factsFor(decision, cfg) {
 export function templateReason(decision, cfg) {
   const d = cfg.denom;
   if (decision.action === "clear") {
-    return `Cap of ${show(decision.capNow, d)} cleared: no late repayments, loan bursts or agent-line strain for ${duration(decision.clearAfterSecs)}. Limit back to ${show(decision.ladder, d)}.`;
+    return `Cap of ${show(decision.capNow, d)} cleared: no late repayments, loan bursts, agent-line strain or overdue loans for ${duration(decision.clearAfterSecs)}. Limit back to ${show(decision.ladder, d)}.`;
   }
   const parts = decision.triggers.map((t) => {
     if (t.rule === "late_repayments") return `${t.late} of the last ${t.closed} repaid loans were late`;
     if (t.rule === "loan_burst") return `${t.opened} loans opened in ${duration(t.windowSecs)}`;
+    if (t.rule === "overdue_loan") return `${t.overdue} loan${t.overdue === 1 ? "" : "s"} past due and unpaid`;
     if (t.rule === "agent_line_strain") return `agent line ${t.usedPct}% used and its borrowing rising (${plain(t.prev, d)} then ${plain(t.last, d)} ${unitOf(d).display})`;
     return t.rule;
   });

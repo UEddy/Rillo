@@ -6,7 +6,7 @@
 // 1. The node is mechain_400-1.
 // 2. The live Rillo copy: both admin powers are the 2-of-3 multisig with the signers in
 //    deploy/admin.demo.json, the multisig runs the pinned cw3 build, and Rillo runs the pinned
-//    0.4.1 build (verifyAdmins, the same check as `deploy.mjs --verify`).
+//    0.4.2 build (verifyAdmins, the same check as `deploy.mjs --verify`).
 // 3. Every code id DEPLOY.md's checksum table names has, on chain, the sha256 that table gives.
 // 4. The sample shop runs code 112, has no wasm admin and reads this Rillo.
 // 5. Every transaction in demo/runs/*.json exists, at the recorded height, with the recorded outcome:
@@ -14,18 +14,22 @@
 //    step sends the message its id names (EXPECT: a "borrow" step sends `borrow`), and every figure its
 //    result states is carried by that tx: "0.05 MEC" as 5000000, "loan 9" / "order 2" / "proposal 6" /
 //    "code 114" / "promotion=promoted" / "tier 2" / "score 425" as the matching wasm attribute. A
-//    record's after-snapshot (tier, score) must equal what its last repay reported on chain.
+//    record's after-snapshot (tier, score) and record_after's tier must equal what its last repay
+//    reported on chain. Words too: "late" / "on time" against the repay's on_time, and "first-loss" /
+//    "senior" absorbing a loss against first_loss_absorbed / senior_absorbed. A record's Markdown twin
+//    must link exactly the JSON's steps, and its "before/after: tier N, score M" lines match the JSON.
 // 6. Every explorer transaction link in the repo's Markdown exists on chain; a table row or line
 //    that says "refused" must point at a failed transaction, any other at a successful one. In a run
 //    record's table (demo/runs/*.md), the result cell next to the link is checked like a JSON step.
 // 7. What each of those transactions did: a contract call's memo starts with "rillo", every contract message goes to
 //    this Rillo, the shop or the admin multisig (or instantiates a code from DEPLOY.md's table), and every
 //    other message is one of the few ME Hub / Cosmos kinds the runs use. A JSON step that names its
-//    signer's key type ("secp256k1" / "eth_secp256k1") was signed with that kind of key, and the
+//    signer's key type ("secp256k1" / "eth_secp256k1"), or a Markdown "Signed by" cell that does, was
+//    signed with that kind of key, and the
 //    sub-account steps were signed by the wallet ME lists as the main account's sub_account.
 // Exit code 0 only if every check passes.
 
-import { readFileSync, readdirSync, writeFileSync, statSync } from "node:fs";
+import { readFileSync, readdirSync, writeFileSync, statSync, existsSync } from "node:fs";
 import { join, relative } from "node:path";
 import { CosmWasmClient, CHAIN_ID, RPC, LCD } from "./lib.mjs";
 import { verifyAdmins, RILLO_SHA256 } from "./multisig.mjs";
@@ -217,6 +221,17 @@ function claimProblems(text, t) {
   attr(/\bon[_ ]time[=:]? (true|false)/gi, "on_time");
   attr(/\btier (\d+)/gi, "tier");
   attr(/\bscore (\d+)/gi, "score");
+  // words, not only figures: "late" / "on time" against the repay's on_time, and which pool layer took a loss
+  if (a.on_time !== undefined) {
+    if (/\blate\b/i.test(body) && a.on_time !== "false") out.push(`"late", but the tx says on_time=${a.on_time}`);
+    if (/\bon time\b(?!:? ?false)/i.test(body) && a.on_time !== "true") out.push(`"on time", but the tx says on_time=${a.on_time}`);
+  }
+  if (a.first_loss_absorbed !== undefined) {
+    for (const m of body.matchAll(/\b(first-loss|senior)(?: layer)?(?: \w+)? (?:absorbed|absorbs?|takes|took|pays|paid)\b(?: (\d+(?:\.\d+)?) MEC)?/gi)) {
+      const key = /senior/i.test(m[1]) ? "senior_absorbed" : "first_loss_absorbed";
+      if (m[2] !== undefined ? String(Math.round(Number(m[2]) * 1e8)) !== a[key] : a[key] === "0") out.push(`"${m[0]}", but the tx says ${key}=${a[key]}`);
+    }
+  }
   return out;
 }
 say("\nRun records (demo/runs/*.json)");
@@ -253,15 +268,37 @@ for (const f of readdirSync(runsDir).filter((x) => x.endsWith(".json")).sort()) 
   });
   // a record's before/after snapshot must match the chain's own report of the last repay
   const rec = JSON.parse(readFileSync(join(runsDir, f), "utf8"));
-  if (rec.after && typeof rec.after.tier === "number") {
+  if ((rec.after && typeof rec.after.tier === "number") || rec.record_after?.tier !== undefined) {
     let last = null;
     for (const s of steps) {
       const a = attrsOf(await tx(s.hash));
       if (a.tier !== undefined) last = { s, a };
     }
-    if (last && (Number(last.a.tier) !== rec.after.tier || (rec.after.score !== undefined && Number(last.a.score) !== rec.after.score)))
+    if (!rec.after) {} // only a record_after snapshot: checked below
+    else if (last && (Number(last.a.tier) !== rec.after.tier || (rec.after.score !== undefined && Number(last.a.score) !== rec.after.score)))
       bad.push(`${f} after: tier ${rec.after.tier}, score ${rec.after.score}, but ${last.s.path} reports tier ${last.a.tier}, score ${last.a.score}`);
     else if (last) snapshots++;
+    if (last && rec.record_after?.tier !== undefined && Number(rec.record_after.tier) !== Number(last.a.tier))
+      bad.push(`${f} record_after: tier ${rec.record_after.tier}, but ${last.s.path} reports tier ${last.a.tier}`);
+  }
+  // the record's Markdown twin (same name, .md): every tx it links is one of these steps, and every step is linked;
+  // its prose "before"/"after" lines agree with this JSON's snapshots (which the check above ties to the chain)
+  const twin = join(runsDir, f.replace(/\.json$/, ".md"));
+  if (existsSync(twin)) {
+    const md = readFileSync(twin, "utf8");
+    const mine = new Set(steps.map((x) => x.hash));
+    const linked = new Set([...md.matchAll(/\/transactions\/([0-9A-Fa-f]{64})/g)].map((m) => m[1].toUpperCase()));
+    for (const h of linked) if (!mine.has(h)) bad.push(`${f.replace(/json$/, "md")} links ${h.slice(0, 10)}…, which isn't one of ${f}'s steps`);
+    for (const h of mine) if (!linked.has(h)) bad.push(`${f.replace(/json$/, "md")} doesn't link ${h.slice(0, 10)}…, a step of ${f}`);
+    const snap = (x) => (x ? { tier: x.record?.tier ?? x.tier, score: x.score?.score ?? (typeof x.score === "number" ? x.score : undefined) } : null);
+    const before = snap(rec.record_before), after = rec.after ?? snap(rec.record_after);
+    for (const line of md.split("\n").filter((l) => !l.startsWith("|"))) {
+      for (const m of line.matchAll(/\b(before|after):? tier (\d+), score (\d+)/gi)) {
+        const want = /before/i.test(m[1]) ? before : after;
+        if (want && (Number(m[2]) !== Number(want.tier) || (want.score !== undefined && Number(m[3]) !== Number(want.score))))
+          bad.push(`${f.replace(/json$/, "md")}: "${m[0]}", but ${f} has tier ${want.tier}, score ${want.score}`);
+      }
+    }
   }
   jsonCount += steps.length;
   for (const st of steps) if (st.signer) signed.push({ file: f, ...st });
@@ -291,7 +328,9 @@ for (const p of mdFiles.sort()) {
         const cells = line.split("|").map((c) => c.trim());
         const at = cells.findIndex((c) => c.includes(m[1]));
         const result = relative(ROOT, p).startsWith("demo/runs/") && at > 1 ? cells[at - 1] : null;
-        links.push({ file: relative(ROOT, p), line: i + 1, hash: m[1].toUpperCase(), refused: /refused/i.test(line), result });
+        // a "Signed by" cell naming a key type must match the key on chain
+        const signer = result !== null ? cells.slice(1, at).find((c) => /\b(eth_)?secp256k1\b/.test(c)) ?? null : null;
+        links.push({ file: relative(ROOT, p), line: i + 1, hash: m[1].toUpperCase(), refused: /refused/i.test(line), result, signer });
       }
     });
 }
@@ -302,7 +341,11 @@ await pool(links, 6, async (l) => {
   r.n++;
   if (!t) r.bad.push(`${l.file}:${l.line}: ${l.hash} is not on ${CHAIN_ID}`);
   else if (l.refused !== (t.code !== 0)) r.bad.push(`${l.file}:${l.line}: the line ${l.refused ? "says refused" : "reads as a success"}, but on chain ${l.hash.slice(0, 10)}… ${outcome(t)}`);
-  else if (l.result) for (const c of claimProblems(l.result.replace(/`/g, ""), t)) r.bad.push(`${l.file}:${l.line}: says ${c}`);
+  else {
+    if (l.result) for (const c of claimProblems(l.result.replace(/`/g, ""), t)) r.bad.push(`${l.file}:${l.line}: says ${c}`);
+    const got = t.tx.auth_info.signer_infos[0]?.public_key?.["@type"] ?? "";
+    if (l.signer && /eth_secp256k1/.test(l.signer) !== /ethsecp256k1/.test(got)) r.bad.push(`${l.file}:${l.line}: says signed by "${l.signer}", but the key on chain is ${got}`);
+  }
   byFile.set(l.file, r);
 });
 for (const [file, r] of [...byFile].sort()) {

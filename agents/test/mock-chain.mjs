@@ -135,6 +135,9 @@ export class MockChain {
       if (amount === 0n) throw new ContractError("amount must be greater than zero");
       const rec = this.record(did);
       if (rec.unresolved_defaults > 0) throw new ContractError("credit is frozen for this ME ID until defaulted debt is repaid");
+      for (const l of [...this.loans.values()].sort((x, y) => y.id - x.id)) // 0.4.2: an unmarked loan past grace blocks too
+        if (l.did === did && l.status === "active" && now > Number(BigInt(l.due_at) / 1_000_000_000n) + Number(cfg.grace_secs))
+          throw new ContractError(`loan ${l.id} of this ME ID is past due and grace: repay it before borrowing again`);
       if (rec.active_loans >= cfg.max_active_loans) throw new ContractError(`too many active loans for this ME ID (max ${cfg.max_active_loans})`);
       const fee = (amount * B(cfg.fee_bps) + 9_999n) / 10_000n; // rounds up (contract.rs loan_fee)
       const limit = this.limit(rec);

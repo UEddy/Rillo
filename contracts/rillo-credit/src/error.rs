@@ -37,6 +37,9 @@ pub enum ContractError {
     #[error("credit is frozen for this ME ID until defaulted debt is repaid")]
     Frozen {},
 
+    #[error("loan {id} of this ME ID is past due and grace: repay it before borrowing again")]
+    PastGrace { id: u64 },
+
     #[error("amount must be greater than zero")]
     ZeroAmount {},
 
