@@ -270,6 +270,14 @@ query. The unit tests passed throughout because the mock ME Hub answered the old
 11. **Unknown KYC levels fail closed.** A future ME level above 5 needs a contract
     upgrade.
 12. **No path from 0.1.x or 0.2.x.** Migrating from anything older than 0.3.0 is refused; nothing was deployed from them.
+13. **Deposits made in Meta Earth Wallet don't count on v2.0.20.** Wallet 3.5.10 (its code, read)
+    sends only `MsgDoFixedDeposit`. On med v2.0.20 no contract can read such a deposit, and the LCD
+    answers `fixed deposit not found ... for sct prompt` for it (deposit 18 on testnet). The fix
+    belongs to ME, not to Rillo. Until then, the web app checks each deposit against
+    `fixed_deposit_for_sct_prompt/<id>` before offering it, says why an old-style one can't be used,
+    and names ME's command for the new kind (`med tx wstaking deposit-fixed-for-sct-prompt`, me-hub
+    v2.0.20 `x/wstaking/client/cli/tx_do_fixed_deposit.go`). That command wasn't run here;
+    `demo/commitment.mjs` sends the same message.
 
 ## Not verified
 

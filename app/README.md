@@ -55,7 +55,9 @@ Brand, palette, type and motion: [BRAND.md](BRAND.md).
 - **The recorded run:** the contract's transactions filtered by the memo
   `rillo demo: <step>` that `demo/run.mjs` writes.
 - **Last promotion, lender earnings:** event searches on `wasm.did` and `wasm.lender`.
-- **Fixed deposits:** `/metaearth/wstaking/fixed_deposit_by_acct/<address>/NOT_EXPIRED`
+- **Fixed deposits:** `/metaearth/wstaking/fixed_deposit_by_acct/<address>/NOT_EXPIRED`, then
+  `/metaearth/wstaking/fixed_deposit_for_sct_prompt/<id>` for each one: on med v2.0.20 a contract can
+  read only deposits that route finds (SECURITY.md, Known limit 13)
   (me-hub `proto/metaearth/wstaking/query.proto`).
 - **Types:** `src/contract/types.ts` is generated from the contract's JSON schema
   (`npm run types`, after `cargo run --bin schema` in `contracts/rillo-credit`). The

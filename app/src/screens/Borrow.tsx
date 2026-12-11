@@ -554,6 +554,16 @@ interface FixedDeposit {
   account: string;
   principal: { denom: string; amount: string };
   end_time: string;
+  /** Whether a contract can read it. med v2.0.20 lets contracts read only deposits made with
+   * MsgDoFixedDepositForSctPrompt (me-hub d5d0e10c app/keepers/wasm_me_query.go); the LCD serves
+   * the same lookup at fixed_deposit_for_sct_prompt/<id>. A node without that route (older med,
+   * mainnet 1e9eff8) answers 501, and there the old query still serves contracts. */
+  readable: boolean;
+}
+
+async function sctReadable(id: string): Promise<boolean> {
+  const r = await fetch(`${LCD}/metaearth/wstaking/fixed_deposit_for_sct_prompt/${encodeURIComponent(id)}`);
+  return r.ok || r.status === 501 || r.status === 404;
 }
 
 function CommitPanel({ w, d, address, onDone }: { w: WalletState; d: Account; address: string; onDone: () => void }) {
@@ -563,7 +573,8 @@ function CommitPanel({ w, d, address, onDone }: { w: WalletState; d: Account; ad
     // me-hub proto/metaearth/wstaking/query.proto: FixedDepositByAcct, query_type NOT_EXPIRED
     const r = await fetch(`${LCD}/metaearth/wstaking/fixed_deposit_by_acct/${address}/NOT_EXPIRED`);
     if (!r.ok) throw new Error("Couldn't read your fixed deposits from the chain.");
-    return ((await r.json()) as { FixedDeposit: FixedDeposit[] }).FixedDeposit ?? [];
+    const list = ((await r.json()) as { FixedDeposit: Omit<FixedDeposit, "readable">[] }).FixedDeposit ?? [];
+    return Promise.all(list.map(async (f) => ({ ...f, readable: await sctReadable(f.id).catch(() => false) })));
   }, [address]);
   const [id, setId] = useState<string | null>(null);
   if (d.credit?.record.commitment_verified) return <p>This ME ID already used its commitment bonus (+30 to the score).</p>;
@@ -574,13 +585,19 @@ function CommitPanel({ w, d, address, onDone }: { w: WalletState; d: Account; ad
         Show an ME fixed deposit of {mecNumber(min)} MEC or more, still locked: +30 score once, and tier 0 becomes tier 1. The contract only
         reads it.
       </p>
+      {!api().mock && (
+        <p class="small muted">
+          ME Hub v2.0.20 lets a contract read only fixed deposits made with its newer message. Meta Earth Wallet 3.5.10 still makes the
+          older kind, so make the deposit with ME's own command line instead:{" "}
+          <code class="mono">med tx wstaking deposit-fixed-for-sct-prompt {String(min)}umec 1</code> (amount in umec, term in days).
+        </p>
+      )}
       {deps.state === "loading" && <Loading what="your fixed deposits" />}
       {deps.state === "error" && <ReadError error={deps.error} retry={deps.reload} what="your fixed deposits" />}
       {deps.state === "ok" &&
         (deps.data.length === 0 ? (
           <p class="muted">
-            {api().mock ? "Sample data has no fixed deposits." : "No locked fixed deposit on this address."} Make one in the Meta Earth Wallet,
-            under staking.
+            {api().mock ? "Sample data has no fixed deposits." : "No locked fixed deposit on this address."}
           </p>
         ) : (
           <>
@@ -588,7 +605,8 @@ function CommitPanel({ w, d, address, onDone }: { w: WalletState; d: Account; ad
               <legend class="label">Which deposit</legend>
               <ul class="rows">
                 {deps.data.map((f) => {
-                  const ok = f.principal.denom === cfg.commitment_denom && BigInt(f.principal.amount) >= min;
+                  const big = f.principal.denom === cfg.commitment_denom && BigInt(f.principal.amount) >= min;
+                  const ok = big && f.readable;
                   return (
                     <li>
                       <label style={{ display: "flex", gap: 10, alignItems: "center", minHeight: 44 }}>
@@ -596,7 +614,13 @@ function CommitPanel({ w, d, address, onDone }: { w: WalletState; d: Account; ad
                         <span>
                           #{f.id} · {mecNumber(f.principal.amount)} MEC
                           <br />
-                          <span class={`small ${ok ? "muted" : "warn"}`}>{ok ? `locked until ${when(Date.parse(f.end_time))}` : `below the ${mecNumber(min)} MEC minimum`}</span>
+                          <span class={`small ${ok ? "muted" : "warn"}`}>
+                            {ok
+                              ? `locked until ${when(Date.parse(f.end_time))}`
+                              : !big
+                                ? `below the ${mecNumber(min)} MEC minimum`
+                                : "made with ME's older deposit message, which contracts can't read since ME Hub v2.0.20"}
+                          </span>
                         </span>
                       </label>
                     </li>

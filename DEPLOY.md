@@ -7,7 +7,7 @@
 | Chain ID | `mechain_400-1` |
 | LCD | https://beta-hub-1317.explorer-testnet.me |
 | RPC | https://beta-hub-26657.explorer-testnet.me |
-| Node | `med` v2.0.20 (me-hub `d5d0e10c`; v2.0.18 until early December): wasmd v0.43.0, wasmvm v1.4.1, cosmos-sdk v0.47.13, ethermint v0.22.0 |
+| Node | `med` v2.0.20 (me-hub `d5d0e10c`, applied at height 5,730,420 on 2026-12-08; v2.0.19 at 5,590,100 on 2026-11-30; no upgrade pending in `/cosmos/upgrade/v1beta1/current_plan` or `/metaearth/wupgrade/pending` on 2026-12-11): wasmd v0.43.0, wasmvm v1.4.1, cosmos-sdk v0.47.13, ethermint v0.22.0 |
 | Address prefix | `me` |
 | Fee denom | `umec` (MEC has 8 decimals) |
 | Minimum gas price | `0.02umec` |

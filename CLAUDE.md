@@ -65,7 +65,13 @@ Target: first prize. Every judging criterion should land at 9+ out of 10.
     `/metaearth.wstaking.Query/FixedDepositForSctPrompt`, which answers only for deposits made
     with `MsgDoFixedDepositForSctPrompt` (`term` is field 3 there; it is 4 in `MsgDoFixedDeposit`).
 
-  Contract 0.3.1 asks the new path first, then the old one (SECURITY.md 0.3.1). Requests are protobuf; responses are proto
+  Contract 0.3.1 asks the new path first, then the old one (SECURITY.md 0.3.1).
+  Meta Earth Wallet 3.5.10 sends only `MsgDoFixedDeposit`, so its deposits can't be read on v2.0.20
+  (SECURITY.md Known limit 13). The CLI for the new kind is `med tx wstaking deposit-fixed-for-sct-prompt`.
+  Testnet upgrades: v2.0.19 at height 5,590,100 (2026-11-30), v2.0.20 at 5,730,420 (2026-12-08). v2.0.20
+  also adds `x/wupgrade` (time-based upgrades, pending plan at `/metaearth/wupgrade/pending`). Nothing else
+  Rillo uses changed between v2.0.18 and v2.0.20 (did, kyc, ante, fees, wasm and the SDK are untouched;
+  the ethermint fork moved to `e99aa438e131`). Requests are protobuf; responses are proto
   JSON with original field names (`kycLevel`, `status`, `sub_account`), enums as names,
   and 64-bit integers as strings.
 - The Did query resolves an address to its ME ID. ME can move an ME ID to a new address,
