@@ -5,7 +5,7 @@
 // - the line's room:      cap - outstanding                      (line.outstanding counts principal)
 // - the owner's room:     largest x with x + fee(x) <= the owner's available credit (the fee counts against the limit)
 // - the pool's idle cash: pool.idle
-// - this session's room:  the MCP server's own optional spend cap, minus what this session already borrowed
+// - this session's room:  the MCP server's own optional spend cap, minus what this connection (one client, one server process) already borrowed
 // and it is zero if anything blocks the line: revoked, expired, owner frozen, owner's ME ID no longer
 // verified at the contract's level, too many active loans, contract paused, pool closed to new loans.
 
@@ -56,7 +56,7 @@ export function refuseBorrow(amount, status) {
   if (amount > status.available) {
     const which =
       p.sessionRoom !== null && p.sessionRoom === status.available
-        ? "this session's spend cap"
+        ? "this connection's spend cap"
         : status.available === p.lineRoom
           ? "the line's cap"
           : status.available === p.ownerRoom

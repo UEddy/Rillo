@@ -12,7 +12,7 @@ credit to an AI agent, and any ME app can read the record.
 1. Open the experience link, https://ueddy.github.io/Rillo/ (GitHub Pages, deployed from `main`), or run the app
    locally: `cd app && npm ci && npm run dev`.
    It reads ME Hub testnet straight from your browser; there is no backend.
-2. **Run** (`?v=run`) lists 100 transactions in nine sections, rebuilt live from the chain by their memos,
+2. **Run** (`?v=run`) lists 105 transactions in nine sections, rebuilt live from the chain by their memos,
    refused ones included (the lifecycle is open; tap any other section to open it): deploy and hand-over, the 25-step lifecycle with a late payment and a default,
    three loans signed in ME's own Meta Earth Wallet (six transactions), four multisig upgrades, an ME fixed deposit, a
    fee-granted loan, a pay-later shop, a linked EVM wallet, and the agents. The demo agent's 0.1 MEC line
@@ -39,10 +39,13 @@ Each recorded step must also send the message its name says (a "borrow" step sen
 figure it states must be on that transaction: "0.05 MEC" as 5000000, the loan, order and proposal ids,
 the promotion, tier and score as the contract's own event attributes, "late" or "on time" as the repay's
 `on_time`, which layer took a loss as `first_loss_absorbed` / `senior_absorbed`, and a record's after-snapshot
-(and `record_after`'s tier) as its last repay reported. Each Markdown record must link exactly the steps of its
-JSON twin, and its "before/after: tier, score" lines must match the JSON. The check catches swapped hashes,
-inflated amounts or scores, flipped late/on-time words, the wrong layer and a wrong key type in a "Signed by" cell.
-It doesn't read free prose for meaning: a sentence that states no figure, tier, layer or timing word isn't checked. Across all transactions: every contract call goes to this Rillo, the shop or the
+(and `record_after`'s tier) as its last repay reported. A "refused: …" reason must be the chain's own words
+(`raw_log`), and "gas paid by the sponsor" needs an x/feegrant granter on the tx. Each Markdown record must link
+exactly the steps of its JSON twin; each "Signed by" role (keeper, main, sub, agent, …) must be the address that
+signed, with the key type it names; any line, prose and transcripts included, that calls a loan the record repaid
+late or on time must agree with that repay's `on_time`; "before/after: tier, score, defaults" lines must match; and
+a stated allowance balance must equal the grant less the sponsored fees. What it can't judge is free prose that
+states no figure, loan, role, layer, reason or timing word. Across all transactions: every contract call goes to this Rillo, the shop or the
 admin multisig; every step that records its key type (secp256k1 or eth_secp256k1) was signed with that kind of key; and the EVM
 wallet's steps were signed by the very address ME lists as the borrower's `sub_account`. CI (`.github/workflows/onchain.yml`)
 runs the same check daily, and `contract.yml` rebuilds the wasm and fails unless it equals the hash
@@ -114,7 +117,8 @@ Every ME behaviour cites the me-hub file it was read from (CLAUDE.md, "Verified 
 - **One person, many wallets, one record.** ME sub-accounts are honoured without trusting stored state.
 - An underwriting agent whose rules decide and whose model only words the reason; a validator rejects
   any number that wasn't in its input. Two such reasons are on chain, and an AI model ran the agent's line through
-  the MCP server: `demo/runs/*.ai.md` (including a repayment that came late, and what it cost).
+  the MCP server: `demo/runs/*.ai.md` (including a repayment that came late, and what it cost) and `*.ai-open.md`
+  (a shopping list and no amounts: the model chose what fit and skipped the rest).
 
 ## Minute 9 to 10: how it feels (UX, 10)
 

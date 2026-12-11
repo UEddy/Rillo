@@ -81,8 +81,9 @@ The lowest cap wins. Caps are rounded down to 0.01 of the display unit.
 - **It never raises a limit.** It proposes a cap only if it is strictly below the
   borrower's current limit (a sweep test checks every tier).
 - **It clears only its own caps.** It clears a cap only if the last `set_cap` for that ME
-  ID was sent by this underwriter, and only after a full loan term with no rule firing. An overdue
-  loan is a rule firing, so a cap is never cleared while the ME ID owes overdue money.
+  ID was sent by this underwriter, once that cap has held a full loan term and no rule fires at
+  that pass. It judges the record as it is at each pass; it doesn't replay the moments in between.
+  An overdue loan is a rule firing, so a cap is never cleared while the ME ID owes overdue money.
   It never clears a cap the admin set, or one whose setter it can't confirm.
 - **It leaves frozen ME IDs alone.** An unpaid default already holds a frozen limit at 0.
 
@@ -162,7 +163,7 @@ Safety, in the order a write meets it:
    startup).
 2. **Refused before the chain.** It refuses anything over what the line can lend right
    now: the smallest of the line's room, the owner's available credit (the 1% fee
-   included), the pool's idle cash, and an optional per-session spend cap
+   included), the pool's idle cash, and an optional per-connection spend cap (one MCP client connection, one server process)
    (`RILLO_SESSION_CAP`, e.g. `"0.1"`). It also refuses whenever something blocks the
    line: revoked, expired, owner frozen or no longer verified, too many active loans,
    paused, or pool closed.

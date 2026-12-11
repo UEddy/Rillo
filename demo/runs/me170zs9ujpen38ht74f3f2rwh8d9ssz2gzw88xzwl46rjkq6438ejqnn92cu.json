@@ -47,7 +47,7 @@
     "refused_single_signer": {
       "hash": "FE26BE509C8D325FB7DA52B38FB83AB510E0FD58916F918FEE4269FFAF2FD856",
       "height": 5779938,
-      "summary": "refused: one signer can't execute alone"
+      "summary": "refused: Proposal must have passed and not yet been executed (one signer can't execute alone)"
     },
     "ms_unpause_vote": {
       "hash": "85A7B918D12C6AD5E108909343EE9AD41301EC7574092A235213CEBBD20CF267",
