@@ -445,8 +445,8 @@ the buyer owes the shop. It holds no Rillo power and sends Rillo nothing; it mak
     default on purpose (`demo/runs/<contract>.ai.md`, `.freeze.md`). Each record's own figures are checked
     against the transaction that made them (`npm run judge`), not against today's state.
 19. **A default is booked only when someone marks it.** CosmWasm has no timers, so a loan past due and
-    grace stays `active` until a `MarkDefault` (anyone may send it; the keeper agent does, hourly once
-    `agents.yml` is on). Until then the loss isn't on the pool's books and the record isn't frozen. What
+    grace stays `active` until a `MarkDefault` (anyone may send it; the keeper agent does from `agents.yml`, on
+    since 2026-12-11, hourly when GitHub's scheduler keeps time, which it often doesn't). Until then the loss isn't on the pool's books and the record isn't frozen. What
     still holds without a keeper: since 0.4.2 the ME ID can't borrow again (`PastGrace`), `AutoRepay`
     refuses, and a lender's exit prices overdue principal as written down (A3), so leavers don't push the
     unbooked loss onto stayers. A pool with no keeper at all reports its first-loss layer as healthier

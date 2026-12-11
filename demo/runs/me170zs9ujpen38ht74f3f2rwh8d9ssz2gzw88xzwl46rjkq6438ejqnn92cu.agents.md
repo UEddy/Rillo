@@ -3,9 +3,9 @@
 Contract: [me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu](https://www.explorer-testnet.me/en-US/accountDetails/me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu?netType=hub)
 
 The scripted run (`demo/run.mjs`) drives the agents for its own steps. These runs came afterwards. Each agent was
-started by hand from `agents/`, with its own throwaway testnet key, and did only what its rules allowed. Nothing runs
-them on a schedule: `.github/workflows/agents.yml` exists but is off until the repo variable `RILLO_AGENTS_ENABLED`
-is true, which needs a public repo and the keys stored as repository secrets.
+started by hand from `agents/`, with its own throwaway testnet key, and did only what its rules allowed. At the time
+nothing ran them on a schedule. `.github/workflows/agents.yml` has run them since 2026-12-11 (agents/README.md,
+"What isn't verified yet").
 
 | When (UTC) | Agent | What it did | Result | Tx |
 |---|---|---|---|---|

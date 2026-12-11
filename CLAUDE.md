@@ -581,8 +581,9 @@ separate admin key that can pause (pause blocks new loans only) and migrate.
   redacted from every log. `npm test` runs a full simulated run against a mock LCD built on the
   app's typed mock; `--check` reads the live testnet LCD. RESEARCH.md: free model tiers,
   GitHub Actions, MCP SDK v2 (`@modelcontextprotocol/server` 2.4.0). `demo/run.mjs` runs the
-  agents for steps 15, 16, 17, 19 and 22. `.github/workflows/agents.yml` is off until the repo
-  variable `RILLO_AGENTS_ENABLED` is true.
+  agents for steps 15, 16, 17, 19 and 22. `.github/workflows/agents.yml` runs while the repo
+  variable `RILLO_AGENTS_ENABLED` is true (on since 2026-12-11; first run 48847943538). The underwriter's reason
+  checker also checks each figure's role (`rolesFor`); `ERRATA` in app/src/contract/run.ts corrects a reason on chain.
 - `contracts/rillo-paylater`: a sample shop's pay-later contract that decides with a Rillo record (one
   `credit_by_address` query; depends on `rillo-credit` with feature `library`). 14 cw-multi-test tests next to the
   real Rillo contract. Testnet code 112, shop `me1q8afd22a4xc8cquen7zlzpuy8tqw0h63d0r38j45w5q5yl5wd09s3gtnmp` (no wasm
