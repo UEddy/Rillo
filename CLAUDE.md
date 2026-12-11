@@ -172,13 +172,16 @@ farm the score. It raises the tier by one only if all of these hold (`promotion_
 4. The loan was outstanding at least `min_promotion_age_secs`.
 5. The last promotion was at least `promotion_cooldown_secs` ago (`last_promoted_at` on
    the credit record).
+6. No other loan of that ME ID is past due + grace (0.4.3; otherwise `overdue`).
 
 More rules:
 - **Attribute:** each repayment reports `promotion` = `promoted`, `too_young`, `cooldown`,
-  `low_utilization`, `top_tier`, `frozen` or `none`. wasmd rejects empty attribute values, so it's
+  `low_utilization`, `top_tier`, `frozen`, `overdue` or `none`. wasmd rejects empty attribute values, so it's
   never empty.
 - **Query:** the `credit` query returns `next_promotion_after`.
 - **Demotion:** a late repayment drops one tier, and a default resets the tier to 0.
+- **The score caps the tier (0.4.3, Eddy 2026-12-11):** the limit is read from the tier held down to what the
+  score allows: tier 2 and up need 400, tier 1 needs 300 (the scale's floor, so it never bites).
 - **Commitment bonus:** it lifts tier 0 to 1 once, and counts as a promotion for the
   cooldown. The fixed deposit must stay locked at least one more loan term.
 - **Real settings:** reaching tier 3 takes at least three 7-day loans.
@@ -556,7 +559,9 @@ separate admin key that can pause (pause blocks new loans only) and migrate.
   through the MCP server; `demo/runs/<contract>.ai.md` puts three sessions of 2026-12-11 together, one with a late repay. `--open` gives the model a shopping list with priorities and no amounts (`.ai-open.md`).
   `demo/freeze.mjs`: the linked EVM wallet defaults, the keeper marks it, the main wallet and the agent are refused,
   repaying thaws it, and two qualifying loans climb back; resumable from its saved `.freeze.json`.
-  `deploy/migrate.mjs` names its record after the version (`.migrate-0.4.0.md`, `.migrate-0.4.1.md`, `.migrate-0.4.2.md`; 0.3.1's is `.migrate.md`).
+  `deploy/migrate.mjs` names its record after the version (`.migrate-0.4.0.md`, `.migrate-0.4.1.md`, `.migrate-0.4.2.md`, `.migrate-0.4.3.md`; 0.3.1's is `.migrate.md`).
+  `demo/overdue.mjs`: a second ME ID (2612117228666, `me1wg7g4kckvn6zd2rnqteln2rxstg704cdcrhx2g`, key `borrower2` in the
+  throwaway set) lets a loan run past grace on 0.4.3: no free credit, Rillo and the shop refuse, `promotion: overdue`.
   `deploy/verify-runs.mjs` (`npm run judge`) re-checks every record and code hash with no key; the Run screen folds
   every section but the lifecycle.
 - `app/`: the public web app (Vite, Preact, TypeScript; BRAND.md for the brand, Eddy's four design
@@ -566,7 +571,7 @@ separate admin key that can pause (pause blocks new loans only) and migrate.
   page states the product's real terms from `app/src/contract/terms.ts` (USDT 5/20/50/150, 1%, 14-day
   term, 7 days' grace, 7-day hold and cooldown, from the contract's defaults); the demo's shortened
   terms appear only on the run page and in the FAQ. It reads the
-  testnet LCD in the browser; the contract address is the one setting in `app/src/config.ts`
+  testnet LCD in the browser (tx searches page through `pagedTxs` in `app/src/lib/lcd.ts`: the LCD returns at most 100 a page); the contract address is the one setting in `app/src/config.ts`
   (empty = labelled sample data). Hosting is Eddy's call: GitHub Pages needs a public repo on
   the free plan (`.github/workflows/app.yml` deploys only then).
 - `app/MINIAPP.md` and `app/src/mepass/`: the ME Pass mini-app build of the same app
@@ -591,8 +596,11 @@ separate admin key that can pause (pause blocks new loans only) and migrate.
   quote. `rillo-credit/src/lib.rs` allows the unused entry-point import in library builds. Deployed code rebuilds only
   from the commit that recorded it (panic locations are in the wasm): codes 111/112 from `f7c3f1e`, code 113 (0.4.0,
   `8123f5bb…`) from `04db476`, code 114 (0.4.1, `c8649669…`) from `420b854`, code 120 (0.4.2, `6c9f27b3…`) from the 0.4.2
-  commit (DEPLOY.md checksum table). 0.4.2 refuses any borrow on an ME ID with a loan past due + grace (`PastGrace`),
-  marked or not (`tests_overdue.rs`).
+  commit (`d2c0bb6`), code 129 (0.4.3, `d7d8561a…`) from `fdaae1b` (DEPLOY.md checksum table). 0.4.2 refuses any borrow on an
+  ME ID with a loan past due + grace (`PastGrace`), marked or not (`tests_overdue.rs`). 0.4.3 (`tests_score_tier.rs`): the
+  score caps the tier (`score.rs` `TIER_MIN_SCORE` [0, 300, 400], Eddy's rule), the credit query shows `available` 0
+  while a loan is past grace (its keys never change: deployed readers deny unknown fields), and no promotion meanwhile
+  (`promotion` = `overdue`).
 - `contracts/rillo-credit`: the contract. `meid.rs` (ME queries), `pool.rs`
   (senior/first-loss accounting), `score.rs` (score and limits), `contract.rs`. Tests:
   `tests.rs` (harness: mock ME Hub, simulated bank, invariants), `tests_attacks.rs`,

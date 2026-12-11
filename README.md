@@ -45,11 +45,12 @@ number of loans its run records show repaid on time: several of them used less t
 2. **Age:** the loan was outstanding at least `min_promotion_age_secs` (7 days). Repaying
    sooner is still on time and still raises the score, but leaves the tier alone.
 3. **Cooldown:** the last promotion was at least `promotion_cooldown_secs` ago (7 days).
+4. **Nothing overdue:** no other loan of the ME ID is past due and grace (0.4.3).
 
 Together these stop bust-out farming, where someone climbs every tier in minutes with
 quick borrow-and-repay rounds and then defaults on the top limit. Reaching the top tier
 takes at least three 7-day loans. Each repayment reports a `promotion` attribute:
-`promoted`, `too_young`, `cooldown`, `low_utilization`, `top_tier`, `frozen` or `none`. The
+`promoted`, `too_young`, `cooldown`, `low_utilization`, `top_tier`, `frozen`, `overdue` or `none`. The
 `credit` query returns `next_promotion_after`. A late repayment costs one tier. A
 verified ME fixed deposit can unlock tier 1 once, and that counts as a promotion for the
 cooldown. The deposit must stay locked at least one more loan term (14 days); testnet's only
@@ -63,7 +64,14 @@ record. It starts at 500:
 - −150 per default, which is permanent,
 - −100 while a default is unpaid.
 
-Any app can read it with `credit` (by ME ID) or `credit_by_address`.
+**The score caps the tier (0.4.3).** Tier 2 and up lend only at a score of 400 or more, so a
+record with defaults and late payments keeps tier 1's limit whatever tier its history earned,
+until on-time repayments lift the score again. (Tier 1 needs 300, the scale's floor.) The tier
+the record shows stays the earned one; the limit is the lower of the two.
+
+Any app can read it with `credit` (by ME ID) or `credit_by_address`. While a loan is past due
+and grace, `available` reads 0 even before anyone marks the default, so an app that reads it
+stops too (the pay-later shop does, unchanged).
 
 **Agents.** A verified human can open capped, revocable credit lines for AI agent
 addresses. The agent borrows and receives the funds. The debt sits on the owner's ME ID
@@ -180,7 +188,7 @@ The demo copy (shortened terms, DEMO.md) runs on `mechain_400-1`:
 
 | What | Address / code | |
 |---|---|---|
-| Rillo contract 0.4.2 | `me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu` (code 120; 0.3.0 was code 110, 0.3.1 code 111, 0.4.0 code 113, 0.4.1 code 114) | [explorer](https://www.explorer-testnet.me/en-US/accountDetails/me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu?netType=hub) |
+| Rillo contract 0.4.3 | `me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu` (code 129; 0.3.0 was code 110, 0.3.1 code 111, 0.4.0 code 113, 0.4.1 code 114, 0.4.2 code 120) | [explorer](https://www.explorer-testnet.me/en-US/accountDetails/me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu?netType=hub) |
 | Sample shop: pay-later contract that reads Rillo (`contracts/rillo-paylater`) | `me1q8afd22a4xc8cquen7zlzpuy8tqw0h63d0r38j45w5q5yl5wd09s3gtnmp` (code 112, no wasm admin) | [explorer](https://www.explorer-testnet.me/en-US/accountDetails/me1q8afd22a4xc8cquen7zlzpuy8tqw0h63d0r38j45w5q5yl5wd09s3gtnmp?netType=hub) |
 | Admin: 2-of-3 multisig, cw3-fixed-multisig v1.1.2 | `me1j9l4pdzxc76luadt9wu7neywt4x22jadw75dczjd83ums35nejqsyweqzt` (code 109) | [explorer](https://www.explorer-testnet.me/en-US/accountDetails/me1j9l4pdzxc76luadt9wu7neywt4x22jadw75dczjd83ums35nejqsyweqzt?netType=hub) |
 
@@ -225,8 +233,14 @@ The demo copy (shortened terms, DEMO.md) runs on `mechain_400-1`:
   [`….migrate-0.4.1.md`](demo/runs/me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu.migrate-0.4.1.md)
   (0.4.0 to 0.4.1: an owner's own ME sub-account can't be its agent) and
   [`….migrate-0.4.2.md`](demo/runs/me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu.migrate-0.4.2.md)
-  (0.4.1 to 0.4.2: no new loan while one is past due and grace, even before a keeper marks it). Each time two of the three signers moved the
+  (0.4.1 to 0.4.2: no new loan while one is past due and grace, even before a keeper marks it) and
+  [`….migrate-0.4.3.md`](demo/runs/me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu.migrate-0.4.3.md)
+  (0.4.2 to 0.4.3: the score caps the tier; a loan past grace shows as no free credit and blocks promotion). Each time two of the three signers moved the
   live copy; same address, same state.
+- **A loan past grace, a second person:** [`….overdue.md`](demo/runs/me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu.overdue.md). A new testnet ME ID from
+  ME's faucet page reaches tier 1, then lets a small loan run past due and grace. Before anyone marks it, the credit
+  query shows nothing available, Rillo refuses a borrow (`PastGrace`), the pay-later shop refuses a checkout with no
+  change to the shop, and an on-time repayment of another loan earns no tier (`promotion: overdue`).
 - **A live agent line:** [`….agentline.md`](demo/runs/me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu.agentline.md). On 0.4.1 the
   borrower's main account is refused an agent line to its own unlinked EVM wallet; then it offers the demo agent a
   0.1 MEC line, the agent accepts with its own key, and the line stays open, so anyone can read it with the keyless
@@ -251,8 +265,8 @@ The demo copy (shortened terms, DEMO.md) runs on `mechain_400-1`:
 - **Try it with no wallet:** the Borrow and Lend screens have "Look without a wallet". It opens the run's borrower
   or lender read-only, and each action is simulated on chain as that address, with nothing signed. The Score screen
   reads the record both by address and by ME ID alone, to show it lives under the ME ID. The Pool screen has a
-  calculator for the real terms. The Run screen lists all
-  105 transactions in nine sections (on a phone it opens on their index), and a mistyped address is caught by its bech32 checksum before the chain is asked.
+  calculator for the real terms. The Run screen lists every
+  transaction (118 in ten sections on 2026-12-11; the agents' section grows as they run) (on a phone it opens on their index), and a mistyped address is caught by its bech32 checksum before the chain is asked.
 - **Check everything, no keys:** `cd deploy && npm ci && npm run judge` re-reads every transaction in the run records and
   every explorer link in the docs (outcome, height, which contract it called and with which kind of key), the code hashes in DEPLOY.md and both admins (CI runs it daily, `onchain.yml`).
 - **Check the admins only:** `node deploy/deploy.mjs --verify me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu deploy/admin.demo.json`.
