@@ -34,7 +34,8 @@ fn a_loan_past_grace_blocks_new_borrowing_before_anyone_marks_it() {
     );
     // repaying it (late) clears the block; loan b is still inside its own grace
     let owed = t.loan(a).owed().u128();
-    t.exec("alice", owed, ExecuteMsg::Repay { loan_id: a }).unwrap();
+    t.exec("alice", owed, ExecuteMsg::Repay { loan_id: a })
+        .unwrap();
     assert!(t.borrow("alice", 1_000_000).is_ok());
     let _ = b;
 }
@@ -42,9 +43,18 @@ fn a_loan_past_grace_blocks_new_borrowing_before_anyone_marks_it() {
 #[test]
 fn the_block_covers_a_linked_wallet_and_an_agent() {
     let mut t = t();
-    t.deps.querier.subs.insert("alice".into(), "alice_evm".into());
-    t.exec("alice_evm", 0, ExecuteMsg::LinkWallet { main: "alice".into() })
-        .unwrap();
+    t.deps
+        .querier
+        .subs
+        .insert("alice".into(), "alice_evm".into());
+    t.exec(
+        "alice_evm",
+        0,
+        ExecuteMsg::LinkWallet {
+            main: "alice".into(),
+        },
+    )
+    .unwrap();
     t.exec(
         "alice",
         0,
@@ -75,7 +85,8 @@ fn the_block_covers_a_linked_wallet_and_an_agent() {
     // someone else's ME ID is not affected
     assert!(t.borrow("bob", 1_000_000).is_ok());
     // once marked, the usual freeze takes over
-    t.exec("griefer", 0, ExecuteMsg::MarkDefault { loan_id: a }).unwrap();
+    t.exec("griefer", 0, ExecuteMsg::MarkDefault { loan_id: a })
+        .unwrap();
     assert_eq!(
         t.borrow("alice", 1_000_000).unwrap_err(),
         ContractError::Frozen {}
