@@ -454,6 +454,24 @@ fn money_owed_to_rillo_lowers_what_the_shop_fronts() {
 }
 
 #[test]
+fn a_loan_past_grace_stops_the_shop_before_anyone_marks_it() {
+    // Rillo 0.4.3 shows nothing available while a loan is past due + grace; the shop
+    // reads `available`, so it stops fronting money with no change to the shop.
+    let mut c = Chain::with(|m| m.min_tier = 0);
+    let loan = c.borrow(BOB, 1_000_000);
+    c.advance(901);
+    assert!(!c.credit(BOB).frozen, "unmarked: not frozen");
+    assert!(c.credit(BOB).available.is_zero());
+    assert_eq!(
+        c.checkout(BOB, 100_000).unwrap_err(),
+        ContractError::NoFreeCredit {}
+    );
+    assert!(!c.quote(BOB).eligible);
+    c.repay(BOB, loan, 1_000_000);
+    c.checkout(BOB, 100_000).unwrap();
+}
+
+#[test]
 fn a_frozen_me_id_is_refused_even_by_a_shop_that_takes_tier_zero() {
     let mut c = Chain::with(|m| m.min_tier = 0);
     let loan = c.default(BOB);
