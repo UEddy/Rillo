@@ -747,6 +747,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "rillo-paylater"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "cosmwasm-schema",
+ "cosmwasm-std",
+ "cw-multi-test",
+ "cw-storage-plus",
+ "cw-utils",
+ "cw2",
+ "rillo-credit",
+ "schemars",
+ "serde",
+ "thiserror",
+]
+
+[[package]]
 name = "schemars"
 version = "0.8.22"
 source = "registry+https://github.com/rust-lang/crates.io-index"

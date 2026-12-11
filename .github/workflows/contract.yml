@@ -55,12 +55,12 @@ jobs:
         run: |
           cargo install cosmwasm-check --version 1.4.1 --locked
           cosmwasm-check --version
-          cosmwasm-check --available-capabilities iterator,staking,stargate,cosmwasm_1_1,cosmwasm_1_2,cosmwasm_1_3,cosmwasm_1_4 artifacts/rillo_credit.wasm artifacts/cw3_fixed_multisig.wasm
+          cosmwasm-check --available-capabilities iterator,staking,stargate,cosmwasm_1_1,cosmwasm_1_2,cosmwasm_1_3,cosmwasm_1_4 artifacts/rillo_credit.wasm artifacts/cw3_fixed_multisig.wasm artifacts/rillo_paylater.wasm
           ls -l artifacts
           sha256sum artifacts/*.wasm
-      # Run both files in cosmwasm-vm 1.4.1 (the chain's VM): cosmwasm-check is static and
+      # Run the wasm files in cosmwasm-vm 1.4.1 (the chain's VM): cosmwasm-check is static and
       # passed a multisig build that aborted on chain (DEPLOY.md §1).
-      - name: Run both wasm files in the chain's VM
+      - name: Run the wasm files in the chain's VM
         working-directory: tools/vm-smoke
         run: cargo run --locked --release -- ../../artifacts
       - uses: actions/upload-artifact@v4

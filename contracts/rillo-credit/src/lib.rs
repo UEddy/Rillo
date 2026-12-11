@@ -1,3 +1,6 @@
+// Built as a library by apps that read Rillo (rillo-paylater), the entry-point import goes unused.
+#![cfg_attr(feature = "library", allow(unused_imports))]
+
 pub mod contract;
 pub mod error;
 pub mod meid;
