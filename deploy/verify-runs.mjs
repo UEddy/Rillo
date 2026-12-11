@@ -10,9 +10,14 @@
 // 3. Every code id DEPLOY.md's checksum table names has, on chain, the sha256 that table gives.
 // 4. The sample shop runs code 112, has no wasm admin and reads this Rillo.
 // 5. Every transaction in demo/runs/*.json exists, at the recorded height, with the recorded outcome:
-//    a step recorded as refused must have failed on chain, every other step must have succeeded.
+//    a step recorded as refused must have failed on chain, every other step must have succeeded. Each
+//    step sends the message its id names (EXPECT: a "borrow" step sends `borrow`), and every figure its
+//    result states is carried by that tx: "0.05 MEC" as 5000000, "loan 9" / "order 2" / "proposal 6" /
+//    "code 114" / "promotion=promoted" / "tier 2" / "score 425" as the matching wasm attribute. A
+//    record's after-snapshot (tier, score) must equal what its last repay reported on chain.
 // 6. Every explorer transaction link in the repo's Markdown exists on chain; a table row or line
-//    that says "refused" must point at a failed transaction, any other at a successful one.
+//    that says "refused" must point at a failed transaction, any other at a successful one. In a run
+//    record's table (demo/runs/*.md), the result cell next to the link is checked like a JSON step.
 // 7. What each of those transactions did: a contract call's memo starts with "rillo", every contract message goes to
 //    this Rillo, the shop or the admin multisig (or instantiates a code from DEPLOY.md's table), and every
 //    other message is one of the few ME Hub / Cosmos kinds the runs use. A JSON step that names its
@@ -130,18 +135,104 @@ const outcome = (t) => (t.code === 0 ? "succeeded" : `failed (code ${t.code})`);
 
 // 5. demo/runs/*.json
 const signed = [];
+let tied = 0;
+let snapshots = 0;
+/** The step id -> the message it must send (a contract message's key, or a Cosmos message's type name). */
+const EXPECT = [
+  [/^(ms_\w+|migrate)_propose$/, "propose"],
+  [/_vote$/, "vote"],
+  [/^(ms_\w+|migrate)_execute$|^refused_single_signer$/, "execute"],
+  [/^sub_account$/, "MsgCreateSubAccount"],
+  [/^(gas|fund_lender)$/, "MsgSend"],
+  [/^grant_gas$/, "MsgGrantAllowance"],
+  [/^fixed_deposit$/, "MsgDoFixedDepositForSctPrompt"],
+  [/^upload$/, "MsgStoreCode"],
+  [/^instantiate$/, "MsgInstantiateContract"],
+  [/^underwriter_/, "set_cap"],
+  [/^(ai_borrow|agent_borrow|refused_frozen_agent)$/, "agent_borrow"],
+  [/^auto_repay$/, "auto_repay"],
+  [/^fund_vault$/, "fund_vault"],
+  [/^mark_default$/, "mark_default"],
+  [/^(open_agent_line|offer|self_agent)$/, "open_agent_line"],
+  [/^(accept_agent_line|accept)$/, "accept_agent_line"],
+  [/^revoke_agent_line$/, "revoke_agent_line"],
+  [/^unlink$/, "unlink_wallet"],
+  [/^(link|relink|link_stranger)$/, "link_wallet"],
+  [/^(refused_foreign_deposit|verify_commitment)$/, "verify_commitment"],
+  [/^(checkout|checkout_main|refused_(over_limit|no_me_id|open_order|overdue))$/, "checkout"],
+  [/^pay$/, "pay"],
+  [/^fund$/, "fund"],
+  [/^deposit_/, "deposit"],
+  [/repay|^recover$/, "repay"],
+  [/borrow|^refused_(paused|frozen|second_wallet)$/, "borrow"],
+];
+const expectedKind = (id) => EXPECT.find(([re]) => re.test(id ?? ""))?.[1] ?? null;
+/** What a tx sent: each contract message's key and each message's type name. */
+function kindsOf(t) {
+  const out = new Set();
+  for (const m of t.tx.body.messages) {
+    out.add(m["@type"].split(".").pop());
+    if (m.msg && typeof m.msg === "object") Object.keys(m.msg).forEach((k) => out.add(k));
+  }
+  return out;
+}
+/** The wasm attributes of a tx, flattened (later events win). */
+function attrsOf(t) {
+  const a = {};
+  for (const e of t?.events ?? []) if (e.type === "wasm") for (const x of e.attributes) a[x.key] = x.value;
+  return a;
+}
+/**
+ * Claims in a step's result (its title is context) that the tx must bear out. Everything the tx carries (its messages, events and
+ * log) is one text; an amount "0.05 MEC" must appear there as 5000000 (or as written, inside an on-chain
+ * reason), a bare figure of four digits or more as itself, and "loan 9", "order 2", "proposal 6", "code 114",
+ * "promotion=promoted", "on_time true", "tier 2", "score 425" as the matching attribute where the tx has one.
+ */
+function claimProblems(text, t) {
+  if (!text || !t) return [];
+  const blob = JSON.stringify([t.tx.body.messages, t.events, t.raw_log]);
+  const has = (n) => new RegExp(`(^|[^0-9.])${n}([^0-9.]|$)`).test(blob);
+  const a = attrsOf(t);
+  const out = [];
+  // addresses, ME IDs and timestamps are checked elsewhere (the sub-account check, the Did query) or are context
+  const body = text.replace(/\b(me1[0-9a-z]{38,58})\b/g, "").replace(/\bME ID \d+/g, "")
+    // "tier 0 → 1" claims the after value; "the 0.25 MEC limit" is context, not something the tx sends
+    .replace(/\b(tier|score) \d+ (?:→|->) (\d+)/g, "$1 $2")
+    .replace(/\d+(?:\.\d+)? MEC limit\b|\blimit (?:of )?\d+(?:\.\d+)? MEC\b/g, "").replace(/\d{4}-\d\d-\d\dT[\d:.]+Z/g, "");
+  for (const m of body.matchAll(/(\d+(?:\.\d+)?) MEC\b/g)) {
+    const umec = String(Math.round(Number(m[1]) * 1e8));
+    if (!has(umec) && !blob.includes(`${m[1]} MEC`)) out.push(`${m[1]} MEC, which ${t.txhash.slice(0, 10)}… doesn't carry`);
+  }
+  for (const m of body.replace(/(\d+(?:\.\d+)?) MEC\b/g, "").matchAll(/(?<![\w.#])(\d{4,})(?![\w.])/g)) {
+    if (!has(m[1])) out.push(`${m[1]}, which ${t.txhash.slice(0, 10)}… doesn't carry`);
+  }
+  const attr = (re, key, norm = (x) => x) => {
+    for (const m of body.matchAll(re)) if (a[key] !== undefined && norm(a[key]) !== norm(m[1])) out.push(`${m[0]}, but the tx says ${key}=${a[key]}`);
+  };
+  attr(/\bloan #?(\d+)/gi, "loan_id");
+  attr(/\border #?(\d+)/gi, "order_id");
+  attr(/\bproposal #?(\d+)/gi, "proposal_id");
+  attr(/\bcode (\d+)/gi, "code_id");
+  attr(/\bpromotion[=:] ?([a-z_]+)/gi, "promotion");
+  attr(/\bon[_ ]time[=:]? (true|false)/gi, "on_time");
+  attr(/\btier (\d+)/gi, "tier");
+  attr(/\bscore (\d+)/gi, "score");
+  return out;
+}
 say("\nRun records (demo/runs/*.json)");
 const runsDir = join(ROOT, "demo/runs");
 let jsonCount = 0;
 for (const f of readdirSync(runsDir).filter((x) => x.endsWith(".json")).sort()) {
   const steps = [];
   const walk = (x, path) => {
+    // the main run stores its steps as [id, { hash, ... }] pairs
+    if (Array.isArray(x) && x.length === 2 && typeof x[0] === "string" && x[1]?.hash) return walk({ id: x[0], ...x[1] }, path);
     if (Array.isArray(x)) return x.forEach((y, i) => walk(y, `${path}[${i}]`));
     if (!x || typeof x !== "object") return;
     if (typeof x.hash === "string" && /^[0-9A-F]{64}$/i.test(x.hash)) {
       const words = String(x.summary ?? x.result ?? "");
       const refused = x.refused === true || x.ok === false || (typeof x.code === "number" && x.code !== 0) || /^refused/i.test(words);
-      steps.push({ path: x.id ?? path, hash: x.hash.toUpperCase(), height: x.height, refused, signer: x.signer });
+      steps.push({ path: x.id ?? path, id: x.id ?? path.split(".").pop(), hash: x.hash.toUpperCase(), height: x.height, refused, signer: x.signer, text: String(x.summary ?? x.result ?? "") });
     }
     for (const [k, y] of Object.entries(x)) walk(y, path ? `${path}.${k}` : k);
   };
@@ -152,11 +243,30 @@ for (const f of readdirSync(runsDir).filter((x) => x.endsWith(".json")).sort()) 
     if (!t) return bad.push(`${f} ${s.path}: ${s.hash} is not on ${CHAIN_ID}`);
     if (s.height && Number(t.height) !== Number(s.height)) bad.push(`${f} ${s.path}: ${s.hash} is at height ${t.height}, the record says ${s.height}`);
     if (s.refused !== (t.code !== 0)) bad.push(`${f} ${s.path}: recorded as ${s.refused ? "refused" : "succeeded"}, but on chain it ${outcome(t)}`);
+    // what the step is: its id names the message it sent
+    const want = expectedKind(s.id);
+    if (!want) bad.push(`${f} ${s.path}: no expected message for step id "${s.id}" (add it to EXPECT)`);
+    else if (!kindsOf(t).has(want)) bad.push(`${f} ${s.path}: a "${s.id}" step should send ${want}, but ${s.hash.slice(0, 10)}… sends ${[...kindsOf(t)].join(", ")}`);
+    else tied++;
+    // what the step says: every amount, loan, order, proposal, code, promotion, tier and score it states
+    for (const c of claimProblems(s.text, t)) bad.push(`${f} ${s.path}: says ${c}`);
   });
+  // a record's before/after snapshot must match the chain's own report of the last repay
+  const rec = JSON.parse(readFileSync(join(runsDir, f), "utf8"));
+  if (rec.after && typeof rec.after.tier === "number") {
+    let last = null;
+    for (const s of steps) {
+      const a = attrsOf(await tx(s.hash));
+      if (a.tier !== undefined) last = { s, a };
+    }
+    if (last && (Number(last.a.tier) !== rec.after.tier || (rec.after.score !== undefined && Number(last.a.score) !== rec.after.score)))
+      bad.push(`${f} after: tier ${rec.after.tier}, score ${rec.after.score}, but ${last.s.path} reports tier ${last.a.tier}, score ${last.a.score}`);
+    else if (last) snapshots++;
+  }
   jsonCount += steps.length;
   for (const st of steps) if (st.signer) signed.push({ file: f, ...st });
   bad.forEach(fail);
-  if (!bad.length) say(`  ok   ${f.replace(RILLO, "<rillo>")}: ${steps.length} transactions, ${steps.filter((s) => s.refused).length} refused on purpose, each as recorded`);
+  if (!bad.length) say(`  ok   ${f.replace(RILLO, "<rillo>")}: ${steps.length} transactions, ${steps.filter((s) => s.refused).length} refused on purpose, each as recorded, each sending the message its step names and carrying the figures it states`);
 }
 
 // 6. explorer links in the Markdown
@@ -177,7 +287,11 @@ for (const p of mdFiles.sort()) {
     .split("\n")
     .forEach((line, i) => {
       for (const m of line.matchAll(/\/transactions\/([0-9A-Fa-f]{64})/g)) {
-        links.push({ file: relative(ROOT, p), line: i + 1, hash: m[1].toUpperCase(), refused: /refused/i.test(line) });
+        // in a run record's table, the cell before the link is the step's result: it must agree with the tx too
+        const cells = line.split("|").map((c) => c.trim());
+        const at = cells.findIndex((c) => c.includes(m[1]));
+        const result = relative(ROOT, p).startsWith("demo/runs/") && at > 1 ? cells[at - 1] : null;
+        links.push({ file: relative(ROOT, p), line: i + 1, hash: m[1].toUpperCase(), refused: /refused/i.test(line), result });
       }
     });
 }
@@ -188,6 +302,7 @@ await pool(links, 6, async (l) => {
   r.n++;
   if (!t) r.bad.push(`${l.file}:${l.line}: ${l.hash} is not on ${CHAIN_ID}`);
   else if (l.refused !== (t.code !== 0)) r.bad.push(`${l.file}:${l.line}: the line ${l.refused ? "says refused" : "reads as a success"}, but on chain ${l.hash.slice(0, 10)}… ${outcome(t)}`);
+  else if (l.result) for (const c of claimProblems(l.result.replace(/`/g, ""), t)) r.bad.push(`${l.file}:${l.line}: says ${c}`);
   byFile.set(l.file, r);
 });
 for (const [file, r] of [...byFile].sort()) {

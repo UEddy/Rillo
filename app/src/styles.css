@@ -2087,7 +2087,9 @@ details summary {
   fill: var(--st-text);
 }
 .loss-steps .ls-stop rect {
-  fill: var(--st-text);
+  fill: var(--amarillo);
+  stroke: var(--y-edge);
+  stroke-width: 1;
 }
 .loss-steps .ls-stop text {
   font: 700 20px var(--font);

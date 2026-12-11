@@ -29,16 +29,30 @@ export const EXPLORER = process.env.EXPLORER ?? "https://www.explorer-testnet.me
 export const txLink = (hash) => `${EXPLORER}/en-US/transactions/${hash}?netType=hub`;
 export const accountLink = (addr) => `${EXPLORER}/en-US/accountDetails/${addr}?netType=hub`;
 
-export async function lcd(path) {
-  const r = await fetch(LCD + path);
-  const body = await r.text();
-  if (!r.ok) {
+// Retries what isn't an answer: network errors, 429, 5xx other than a contract's query error, and a 403
+// from the gateway in front of the testnet LCD (an HTML page). Any other 4xx is the LCD's answer.
+// Same rule as agents/lib/lcd.mjs (tested in agents/test/lcd.test.mjs).
+export async function lcd(path, { tries = 6, fetchFn = fetch, wait = (ms) => new Promise((s) => setTimeout(s, ms)) } = {}) {
+  let last;
+  for (let attempt = 0; attempt < tries; attempt++) {
+    if (attempt) await wait(Math.min(500 * 2 ** (attempt - 1), 8000));
+    let r, body;
+    try {
+      r = await fetchFn(LCD + path);
+      body = await r.text();
+    } catch (e) {
+      last = e;
+      continue;
+    }
+    if (r.ok) return JSON.parse(body);
     const err = new Error(`${path}: HTTP ${r.status} ${body.slice(0, 200)}`);
     err.status = r.status;
     err.body = body;
-    throw err;
+    const gateway = r.status === 429 || (r.status === 403 && /<html/i.test(body));
+    if (!gateway && ((r.status >= 400 && r.status < 500) || /query wasm contract failed/i.test(body))) throw err;
+    last = err;
   }
-  return JSON.parse(body);
+  throw last;
 }
 
 /** Read one line from the terminal with echo off. */

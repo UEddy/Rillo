@@ -26,22 +26,20 @@ interface ScoreData {
 
 async function load(address: string): Promise<ScoreData> {
   const a = api();
-  // credit_by_address resolves the ME ID on chain itself, so it runs in the first round
-  const [me, cfg, credit] = await Promise.all([
-    a.meId(address),
+  // credit_by_address resolves the ME ID on chain itself, so it runs in the first round. So does the
+  // contract's linked_wallet: ME's Did query doesn't resolve a linked sub-account (it answers HTTP 500
+  // "DID not found", which the browser logs), so a linked wallet's ME ID is asked for its main account.
+  const [linked, cfg, credit] = await Promise.all([
+    a.linkedWallet(address).catch(() => null),
     a.config(),
     a.creditByAddress(address).catch((e): CreditResponse | undefined => {
       if (!(e instanceof ChainError)) throw e;
       return undefined;
     }),
   ]);
-  let id = me;
-  let linkedTo: string | undefined;
-  // ME's Did query doesn't resolve a sub-account; the contract does once the wallet has linked itself
-  if (!me && credit) {
-    const main = await a.linkedWallet(address).catch(() => null);
-    if (main) [id, linkedTo] = [await a.meId(main), main];
-  }
+  const linkedTo = linked ?? undefined;
+  const id = await a.meId(linkedTo ?? address);
+  const me = linkedTo ? null : id;
   if (!id) return { me, cfg, loans: [], last: null, line: await a.agentLine(address).catch(() => null) };
   const [loans, last, byDid] = await Promise.all([
     a.loansByDid(id.did),

@@ -31,10 +31,8 @@ export function Run() {
       <div class="wrap">
         <h1>{a.mock ? "Sample run" : "Recorded run"}</h1>
         <p class="lead" style={{ marginTop: 12 }}>
-          Every transaction this copy of Rillo has recorded, read from the chain: the deploy, one borrower start to finish on
-          10-minute loans instead of 14 days, the same borrower in the web app, three upgrades, an ME fixed deposit, a bigger
-          pool with gas paid by Rillo, a sample shop's pay-later contract deciding with the same record, a second wallet of the
-          same person sharing that record, and the agents on their own runs. Tap a section to open it.
+          Every transaction this copy of Rillo has recorded, read live from the chain. Loans here run 10 minutes instead of 14
+          days. Tap a section to open it.
           {a.mock && " Each step links to its transaction once the run is sent to testnet."}
         </p>
         {!a.mock && (
@@ -53,9 +51,9 @@ export function Run() {
 }
 
 function Timeline({ entries }: { entries: RunEntry[] }) {
-  // The lifecycle stays open; every other section folds, so the page stays short on a phone.
-  // A link to one section (?v=run#paylater) opens it and scrolls to it once the run has loaded.
-  const [open, setOpen] = useState<Set<string>>(() => new Set(["run", window.location.hash.slice(1)]));
+  // Every section folds; on a wider screen the lifecycle starts open. On a phone the page opens on the
+  // index of sections, so it stays short. A link to one section (?v=run#paylater) opens it and scrolls to it.
+  const [open, setOpen] = useState<Set<string>>(() => new Set([window.matchMedia?.("(min-width: 600px)").matches ? "run" : "", window.location.hash.slice(1)]));
   useEffect(() => {
     const go = () => {
       const id = window.location.hash.slice(1);
