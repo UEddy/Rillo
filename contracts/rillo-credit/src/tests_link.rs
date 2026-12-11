@@ -301,3 +301,85 @@ fn migrates_from_0_3_1() {
         None
     );
 }
+
+/// Judge 7: the SelfAgent rule leaned on a stored link, so an owner could offer a line to the
+/// sub-account ME lists for its own ME ID before that wallet linked, or have it accept later.
+/// An offer only: the harness would otherwise have the agent accept it at once.
+fn offer_line(
+    t: &mut T,
+    owner: &str,
+    agent: &str,
+) -> Result<cosmwasm_std::Response, ContractError> {
+    t.exec_raw(
+        owner,
+        vec![],
+        ExecuteMsg::OpenAgentLine {
+            agent: agent.into(),
+            cap: Uint128::new(1_000_000),
+            expires_at: None,
+        },
+    )
+}
+
+#[test]
+fn an_owner_cannot_offer_a_line_to_its_me_sub_account_before_it_links() {
+    let mut t = t();
+    // ME lists alice_evm, but it hasn't linked itself to Rillo
+    assert_eq!(
+        offer_line(&mut t, "alice", ALICE_EVM).unwrap_err(),
+        ContractError::SelfAgent {}
+    );
+}
+
+#[test]
+fn a_wallet_me_lists_after_the_offer_cannot_accept_it() {
+    let mut t = t();
+    t.deps.querier.subs.remove("alice");
+    offer_line(&mut t, "alice", "alice_new_evm").unwrap();
+    // ME now lists the would-be agent as alice's own sub-account
+    t.deps
+        .querier
+        .subs
+        .insert("alice".into(), "alice_new_evm".into());
+    assert_eq!(
+        t.exec(
+            "alice_new_evm",
+            0,
+            ExecuteMsg::AcceptAgentLine {
+                did: "did:me:alice".into()
+            }
+        )
+        .unwrap_err(),
+        ContractError::SelfAgent {}
+    );
+}
+
+#[test]
+fn a_live_line_stops_once_me_lists_the_agent_as_the_owners_sub_account() {
+    let mut t = t();
+    t.deps.querier.subs.remove("alice");
+    offer_line(&mut t, "alice", "alices_bot").unwrap();
+    t.exec(
+        "alices_bot",
+        0,
+        ExecuteMsg::AcceptAgentLine {
+            did: "did:me:alice".into(),
+        },
+    )
+    .unwrap();
+    t.deps
+        .querier
+        .subs
+        .insert("alice".into(), "alices_bot".into());
+    assert_eq!(
+        t.exec(
+            "alices_bot",
+            0,
+            ExecuteMsg::AgentBorrow {
+                amount: Uint128::new(500_000)
+            }
+        )
+        .unwrap_err(),
+        ContractError::SelfAgent {}
+    );
+}

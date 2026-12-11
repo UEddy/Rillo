@@ -28,10 +28,11 @@ second.
 
 The demo copy `me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu` ran the whole plan on 2026-12-10, from 21:51 to 22:17 UTC. Every hash and
 explorer link is in [`demo/runs/me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu.md`](demo/runs/me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu.md). The web app's Run screen rebuilds the
-same list straight from the chain, from the transaction memos, refused steps included. It shows 70 transactions in nine
-sections: the deploy hand-over (4), the lifecycle (25), the wallet-signed web-app transactions (6), the two upgrades (6), the
+same list straight from the chain, from the transaction memos, refused steps included. It shows 78 transactions in nine
+sections: the deploy hand-over (4), the lifecycle (25), the wallet-signed web-app transactions (6), the three upgrades (9), the
 fixed deposit (3), the growth run (6, `demo/runs/<contract>.growth.md`), the sample shop's pay-later run
-(9, `demo/runs/<contract>.paylater.md`), the linked wallet (10, `demo/runs/<contract>.link.md`) and the agents on their own runs (1, `demo/runs/<contract>.agents.md`). The same borrower then
+(9, `demo/runs/<contract>.paylater.md`), the linked wallet (13: 10 in `demo/runs/<contract>.link.md`, 3 in `demo/runs/<contract>.agentline.md`) and the agents
+(3: 1 in `demo/runs/<contract>.agents.md`, the line offer and acceptance in `.agentline.md`). The same borrower then
 borrowed and repaid in the web app with ME's Meta Earth Wallet:
 [`demo/runs/wallet-e2e.md`](demo/runs/wallet-e2e.md).
 
@@ -68,6 +69,15 @@ lifecycle steps.
   - the buyer's Rillo record is read before and after, and is unchanged: the shop only reads it.
 - **The 0.4.0 upgrade** ([`….migrate-0.4.0.md`](demo/runs/me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu.migrate-0.4.0.md)):
   the same three multisig steps moved the copy from code 111 to code 113 (linked wallets).
+- **The 0.4.1 upgrade** ([`….migrate-0.4.1.md`](demo/runs/me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu.migrate-0.4.1.md)):
+  code 113 to code 114. An independent review found that 0.4.0 refused an owner's own wallet as its agent only
+  once that wallet had linked itself; 0.4.1 also refuses the sub-account ME lists before it links (SECURITY.md).
+- **0.4.1 on chain, and a live agent line** ([`….agentline.md`](demo/runs/me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu.agentline.md),
+  `node demo/agentline.mjs <contract>`; the borrower's and agent's keys at hidden prompts):
+  - the EVM wallet unlinks; the main account offers it an agent line and is refused ("an agent cannot be its owner");
+  - the EVM wallet links again;
+  - the main account offers the demo agent a 0.1 MEC line with no expiry, and the agent accepts with its own key;
+  - the line stays open: the keyless MCP server (`--watch`) reports 0.1 MEC available to borrow.
 - **One person, two wallets, one record** ([`….link.md`](demo/runs/me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu.link.md),
   `node demo/link.mjs <contract> <shop>`; the borrower's and the deployer's keys at hidden prompts):
   - the borrower's main account binds the EVM address of the same key as its ME sub-account (x/kyc
