@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mockConfig } from "../../app/src/contract/mock.ts";
-import { validateReason, factsFor, templateReason, writeReason, numbersIn, modelFromEnv, MAX_REASON } from "../underwriter/reason.mjs";
+import { validateReason, factsFor, templateReason, writeReason, numbersIn, modelFromEnv, rolesFor, MAX_REASON } from "../underwriter/reason.mjs";
 
 const cfg = mockConfig;
 const lower = {
@@ -86,14 +86,14 @@ test("the template passes the validator for every rule and for clearing", () => 
   for (const triggers of [[lower.triggers[0]], [lower.triggers[1]], [lower.triggers[2]], [overdue], [...lower.triggers, overdue]]) {
     const d = { ...lower, triggers };
     const r = templateReason(d, cfg);
-    assert.equal(validateReason(r, factsFor(d, cfg)), null, r);
+    assert.equal(validateReason(r, factsFor(d, cfg), rolesFor(d, cfg)), null, r);
   }
   const r = templateReason(clear, cfg);
-  assert.equal(r, "Cap of 0.15 MEC cleared: no late repayments, loan bursts, agent-line strain or overdue loans for 10 minutes. Limit back to 0.2 MEC.");
-  assert.equal(validateReason(r, factsFor(clear, cfg)), null);
+  assert.equal(r, "Cap of 0.15 MEC cleared: it has held for 10 minutes, and no rule fires now (no late repayments, loan bursts, agent-line strain or overdue loans). Limit back to 0.2 MEC.");
+  assert.equal(validateReason(r, factsFor(clear, cfg), rolesFor(clear, cfg)), null);
   for (const denom of ["uusdt"]) {
     const c = { ...cfg, denom };
-    assert.equal(validateReason(templateReason(lower, c), factsFor(lower, c)), null);
+    assert.equal(validateReason(templateReason(lower, c), factsFor(lower, c), rolesFor(lower, c)), null);
   }
 });
 
@@ -144,4 +144,40 @@ test("the app's sample reason is exactly what the template writes for the demo's
   const d = { action: "lower", current: "50000000", ladder: "50000000", cap: "25000000", triggers: [{ rule: "loan_burst", opened: 3, windowSecs: 600 }] };
   assert.equal(templateReason(d, cfg), MOCK_REASON);
   assert.equal(validateReason(MOCK_REASON, factsFor(d, cfg)), null);
+});
+
+test("each figure in its own role: a true number in the wrong place is refused", () => {
+  // the live run of agents.yml on 2026-12-11 (cap 0.5 MEC cleared, ladder 1 MEC, held 10 minutes)
+  const live = { action: "clear", did: "x", current: "50000000", ladder: "100000000", capNow: "50000000", clearAfterSecs: 600, triggers: [] };
+  const lf = factsFor(live, cfg);
+  const lr = rolesFor(live, cfg);
+  const said = "The cap is cleared to 0.5 MEC because the ladder limit after clearing is 1 MEC and no rule has fired for 10 minutes or more.";
+  assert.equal(validateReason(said, lf), null, "numbers alone pass: every figure is in the facts");
+  assert.match(validateReason(said, lf, lr), /"to 0\.5" names the wrong figure: the limit becomes 1/);
+  assert.match(
+    validateReason("The 0.5 MEC cap is cleared and the limit returns to 1 MEC because no rule has fired for 10 minutes.", lf, lr),
+    /how long the cap has held/,
+  );
+  assert.match(validateReason("The cap was lowered from 0.5 MEC to 1 MEC after it held for 10 minutes.", lf, lr), /"lowered" doesn't describe/);
+  for (const ok of [
+    "The 0.5 MEC cap is cleared because it has held for 10 minutes and no rule fires now, so the limit goes back to 1 MEC.",
+    "No rule fires now and the cap of 0.5 MEC has been in place for 10 minutes or more, so it is cleared and the limit returns to 1 MEC.",
+  ]) assert.equal(validateReason(ok, lf, lr), null, ok);
+  // the AI record's session 2 reason (demo/runs/<contract>.ai.md), which that record already calls out
+  const s2 = { action: "clear", did: "x", current: "75000000", ladder: "100000000", capNow: "75000000", clearAfterSecs: 600, triggers: [] };
+  assert.match(validateReason("Cap cleared to 1 MEC as no rule has fired for 10 minutes or more.", factsFor(s2, cfg), rolesFor(s2, cfg)), /how long the cap has held/);
+  const lrl = rolesFor(lower, cfg);
+  assert.equal(validateReason("Cap lowered to 0.15 MEC from 0.2 MEC: 2 of the last 5 repaid loans were late.", facts, lrl), null);
+  assert.match(validateReason("Cap lowered to 0.2 MEC from 0.15 MEC: 2 of the last 5 repaid loans were late.", facts, lrl), /"to 0\.2" names the wrong figure/);
+  assert.match(validateReason("Cap raised to 0.15 MEC after 2 late repayments.", facts, lrl), /"raised" doesn't describe/);
+});
+
+test("a model reason with a figure in the wrong role gets the complaint, then the template", async () => {
+  const live = { action: "clear", did: "x", current: "50000000", ladder: "100000000", capNow: "50000000", clearAfterSecs: 600, triggers: [] };
+  const wrong = async () => new Response(JSON.stringify({ choices: [{ message: { content: "The cap is cleared to 0.5 MEC because no rule has fired for 10 minutes." } }] }));
+  const r = await writeReason(live, cfg, model, wrong);
+  assert.equal(r.source, "template");
+  assert.equal(r.rejected.length, 2);
+  assert.match(r.rejected[0].complaint, /names the wrong figure/);
+  assert.equal(r.reason, "Cap of 0.5 MEC cleared: it has held for 10 minutes, and no rule fires now (no late repayments, loan bursts, agent-line strain or overdue loans). Limit back to 1 MEC.");
 });

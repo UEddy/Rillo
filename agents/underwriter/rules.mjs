@@ -10,8 +10,9 @@
 //   (the contract's credit_limit: the ladder limit, or the cap if lower). It never
 //   proposes a cap at or above that, so it can never raise anyone's credit.
 // - CLEAR a cap: only one this underwriter set itself (the last set_cap event for
-//   that ME ID names it in `by`), and only after no rule has fired for a full loan
-//   term. A cap the admin set is left alone. While any rule fires (an overdue loan
+//   that ME ID names it in `by`), once it has held for a full loan term and no rule
+//   fires at that pass. Rules are judged on the record as it is then, not replayed
+//   for the moments in between (passes are separate). A cap the admin set is left alone. While any rule fires (an overdue loan
 //   included) nothing is cleared.
 //
 // The rules: 1. late repayments (a loan repaid after a default counts as late);
@@ -38,7 +39,7 @@ export function settingsFor(cfg) {
     lineUsedBps: 8000, // line outstanding at 80% or more of its cap...
     lineWindowSecs: term, // ...and within one loan term at least two agent loans, the latest larger than the one before
     lineCapBps: 7500, // ...cap at three quarters of the ladder limit
-    // a cap this underwriter set is cleared once nothing has fired for a full term
+    // a cap this underwriter set is cleared once it has held a full term and no rule fires now
     clearAfterSecs: term,
   };
 }
@@ -153,8 +154,8 @@ export function evaluate({ cfg, credit, loans, lines, now, me, lastSetCap }) {
     if (lastSetCap.by !== me) return { ...base, action: "none", why: `capped by ${lastSetCap.by}, not this underwriter: left alone` };
     if (lastSetCap.cap === "none") return { ...base, action: "none", why: "the last set_cap cleared it; the record still shows a cap" };
     const quiet = now - lastSetCap.at;
-    if (quiet < S.clearAfterSecs) return { ...base, action: "none", why: `capped by this underwriter ${quiet} s ago; clears after ${S.clearAfterSecs} s with no rule firing` };
-    return { ...base, action: "clear", cap: null, capNow: rec.cap, quietSecs: quiet, clearAfterSecs: S.clearAfterSecs, triggers, why: "no rule has fired for a full loan term" };
+    if (quiet < S.clearAfterSecs) return { ...base, action: "none", why: `capped by this underwriter ${quiet} s ago; clears once it has held ${S.clearAfterSecs} s and no rule fires then` };
+    return { ...base, action: "clear", cap: null, capNow: rec.cap, quietSecs: quiet, clearAfterSecs: S.clearAfterSecs, triggers, why: "the cap has held a full loan term and no rule fires now" };
   }
 
   return { ...base, action: "none", why: "no rule fired" };

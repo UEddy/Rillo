@@ -1,10 +1,11 @@
 # Rillo's agents on a schedule: the keeper, then the underwriter, one pass each.
 #
-# Off until Eddy turns it on. Every job is skipped unless the repository variable
-# RILLO_AGENTS_ENABLED is "true", so nothing runs and no minutes are used before that.
+# Every job is skipped unless the repository variable RILLO_AGENTS_ENABLED is "true"
+# (on since 2026-12-11). GitHub starts schedules when it can, so a pass can be hours late.
 # Needs (Settings > Secrets and variables > Actions):
 #   variables: RILLO_AGENTS_ENABLED=true, RILLO_CONTRACT=me1...
-#   secrets:   RILLO_KEEPER_MNEMONIC, RILLO_UNDERWRITER_MNEMONIC (testnet keys, one per agent)
+#   secrets:   RILLO_KEEPER_MNEMONIC, RILLO_UNDERWRITER_MNEMONIC (testnet keys, one per agent;
+#              the seed words alone, no quote marks)
 #   optional:  RILLO_MODEL_API_KEY (secret), RILLO_MODEL_PROVIDER and RILLO_MODEL (variables)
 #
 # Cost (agents/RESEARCH.md): free on a public repository. On a private repository on

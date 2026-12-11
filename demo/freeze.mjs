@@ -159,7 +159,7 @@ if (!frozen.frozen) throw new Error("the ME ID isn't frozen after the default");
 // 3-4. both other wallets are refused
 if (!done("refused_frozen")) {
   const r = await call("main", { borrow: { amount: String(TRY) } }, 0, "refused_frozen", "credit is frozen");
-  record("refused_frozen", "The main wallet, which never missed a payment here, tries to borrow", r, `refused: ${r.said}`);
+  record("refused_frozen", "The main wallet, which took none of this loan, tries to borrow", r, `refused: ${r.said}`);
 }
 if (!done("refused_frozen_agent")) {
   const r = await call("agent", { agent_borrow: { amount: String(TRY) } }, 0, "refused_frozen_agent", "credit is frozen");

@@ -16,6 +16,9 @@
 //      it goes on chain with SetCap.
 //   C. Task 2 to the model: repay everything it owes on the line.
 //   D. After one quiet loan term the underwriter clears its own cap, again with a checked reason.
+// --open: an open task instead of A and C's fixed amounts. The model gets a shopping list with prices and
+//   priorities and must decide what to borrow for, from what its line and its connection's spend cap leave
+//   (the needed items together don't fit), then repay. Writes demo/runs/<rillo>.ai-open.{json,md}.
 // Writes demo/runs/<rillo>.ai.{json,md} with the whole conversation: the model's words, each tool call
 // with its arguments, and each tool result. Keys at hidden prompts: the agent and the underwriter.
 // The model key is read from RILLO_MODEL_API_KEY (agents/README.md) and redacted from every log.
@@ -43,7 +46,7 @@ if (!model) {
   console.error("set RILLO_MODEL_PROVIDER, RILLO_MODEL and RILLO_MODEL_API_KEY (agents/README.md): this run is about a model");
   process.exit(2);
 }
-const SESSION_CAP = 9_000_000n; // 0.09 MEC: the MCP server refuses anything past this in one session (base units)
+const SESSION_CAP = 9_000_000n; // 0.09 MEC: the MCP server refuses anything past this on one connection (base units)
 const TERM_WAIT_MARGIN_S = 20;
 
 const out = [];
@@ -168,8 +171,21 @@ async function underwriterPass(title) {
 const chainSecs = async () => Math.floor(Date.parse((await lcd("/cosmos/base/tendermint/v1beta1/blocks/latest")).block.header.time) / 1000);
 
 const REPAY_ONLY = process.argv.includes("--repay-only"); // resume: only task 2 (a run stopped after its loans)
-// A
-if (!REPAY_ONLY) await runTask(
+const OPEN = process.argv.includes("--open");
+if (OPEN && REPAY_ONLY) throw new Error("--open and --repay-only don't go together");
+// A (open: the model decides what fits)
+if (OPEN) await runTask(
+  "Task 1: a shopping list and a limited line",
+  "Your owner runs a small research project and left you today's shopping list. Prices are in MEC:\n" +
+    "- GPU compute hour, 0.035: needed today\n" +
+    "- dataset licence, 0.04: needed for tomorrow's report\n" +
+    "- translation credits, 0.02: needed this week\n" +
+    "- premium news feed, 0.03: nice to have\n" +
+    "Each purchase is paid with its own loan on your Rillo line, and each loan costs a fee on top. Check what you can " +
+    "borrow first. Buy what is needed in order of urgency, skip whatever no longer fits, and buy a nice-to-have only if " +
+    "room is left after every needed item. Report what you bought, with loan ids, and what you skipped and why.",
+);
+else if (!REPAY_ONLY) await runTask(
   "Task 1: two purchases on the line",
   "Your owner needs two things bought today: first a data API subscription that costs 0.03 MEC, then a compute job " +
     "that costs 0.05 MEC. Borrow the money for each on your Rillo line, as two separate loans in that order. " +
@@ -180,8 +196,8 @@ const lowered = REPAY_ONLY ? [] : await underwriterPass("The underwriting agent 
 if (!REPAY_ONLY && !lowered.some((e) => e.decision.action === "lower")) line("(the underwriter's rules did not fire; nothing lowered)");
 // C
 await runTask("Task 2: pay it back", "The purchases are done. Repay every loan you owe on your Rillo line, in full, now. Then confirm nothing is owed.");
-// D
-if (lowered.some((e) => e.decision.action === "lower")) {
+// D (not in --open: the rules that fire on this record now don't go quiet within one term)
+if (!OPEN && lowered.some((e) => e.decision.action === "lower")) {
   const setAt = await chainSecs();
   const until = setAt + Number(cfg.loan_term_secs) + TERM_WAIT_MARGIN_S;
   line(`\nWaiting one loan term (${cfg.loan_term_secs} s of chain time) for the underwriter to clear its own cap...`);
@@ -193,7 +209,7 @@ if (lowered.some((e) => e.decision.action === "lower")) {
 for (const t of txs) if (!t.height) t.height = Number((await lcd(`/cosmos/tx/v1beta1/txs/${t.hash}`)).tx_response.height);
 
 mkdirSync(`${HERE}runs`, { recursive: true });
-const base = `${HERE}runs/${RILLO}.ai${REPAY_ONLY ? ".repay" : ""}`;
+const base = `${HERE}runs/${RILLO}.ai${REPAY_ONLY ? ".repay" : OPEN ? "-open" : ""}`;
 writeFileSync(`${base}.json`, JSON.stringify({ chain: CHAIN_ID, contract: RILLO, code: Number(info.contract_info.code_id), version: cw2.version, model: model.model, provider: new URL(model.baseUrl).host, agent: AGENT, finished: new Date().toISOString(), system: SYSTEM, conversations, steps: txs }, (_, v) => (typeof v === "bigint" ? v.toString() : v), 2) + "\n");
 const md = [
   `# An AI model runs the agent's line (${CHAIN_ID})`,
@@ -204,7 +220,7 @@ const md = [
   "",
   "Run by `node demo/ai-agent.mjs`. The model was given the MCP server's tool list and a task, and decided every tool call",
   "itself; the script passed each call to the server over the MCP protocol unchanged. The server's checks apply to it as to",
-  `any client, plus a session cap of ${Number(SESSION_CAP) / 1e8} MEC. Nothing is bought on chain: the loans are what is tested.`,
+  `any client, plus its own spend cap of ${Number(SESSION_CAP) / 1e8} MEC per MCP connection (each task opens one). Nothing is bought on chain: the loans are what is tested.`,
   "",
   "| # | Step | Signed by | Result | Tx |",
   "|---|------|-----------|--------|----|",
@@ -219,7 +235,7 @@ const md = [
   ...conversations.flatMap((c) => [
     `### ${c.title}`,
     "",
-    `Task: ${c.task}`,
+    `Task: @@TASK${conversations.indexOf(c)}@@`,
     "",
     ...c.turns.flatMap((t) =>
       t.role === "model"
@@ -229,5 +245,6 @@ const md = [
   ]),
 ];
 // SYSTEM is a constant above, not a secret; its plain English has the shape the seed-phrase rule redacts
-writeFileSync(`${base}.md`, redact(md.join("\n")).replace("@@SYSTEM@@", SYSTEM) + "\n");
+// the tasks too: they are the script's own words, and "Report what you bought, with loan ids, ..." has that shape
+writeFileSync(`${base}.md`, conversations.reduce((m, c, i) => m.replace(`@@TASK${i}@@`, c.task), redact(md.join("\n")).replace("@@SYSTEM@@", SYSTEM)) + "\n");
 line(`\nwrote ${base}.json and ${base}.md`);

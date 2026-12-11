@@ -77,7 +77,7 @@
       "hash": "DB7CD13A3CFB8C451C88CB7BD509AFF75BA675031BE6F207CA8C5A634144B562",
       "height": 5786277,
       "refused": true,
-      "result": "refused: Rillo has no record for this address (no ME ID)"
+      "result": "refused: Rillo has no record to go on for this address (no ME ID)"
     },
     {
       "id": "checkout",
