@@ -77,6 +77,14 @@ Target: first prize. Every judging criterion should land at 9+ out of 10.
 - The Did query resolves an address to its ME ID. ME can move an ME ID to a new address,
   and sub-accounts do not resolve through this query. So credit is keyed by ME ID, never
   by address.
+- **Sub-accounts** (`x/kyc/keeper/msg_server_sub_account.go`, same in `1e9eff8` and v2.0.20):
+  `MsgCreateSubAccount{creator=1, sub_account=2, sub_account_pubkey=3}`; the creator needs an active
+  ME ID and a secp256k1 account key; the sub-account is the eth_secp256k1 address of the same key
+  (keccak256 of the uncompressed pubkey), pubkey as Any-JSON `/ethermint.crypto.v1.ethsecp256k1.PubKey`;
+  one per ME ID. DidInfo field 7 `sub_account` names it; the Did query on it says "DID not found".
+  Eth-signed Cosmos txs work on testnet (64-byte r||s over keccak256(signBytes), SIGN_MODE_DIRECT);
+  CosmJS can't decode that account type, so `deploy/ethsign.mjs` reads it from the LCD.
+  Contract 0.4.0 lets that wallet `link_wallet` and share the record (SECURITY.md "Version 0.4.0").
 - KYC level 2 or higher is advanced verification. `regionId` on DidInfo is unused.
 - The FixedDeposit query looks up by id only and ignores the address, so the contract
   must check `account == sender`. A fixed deposit can't be withdrawn before `end_time`.
@@ -540,7 +548,9 @@ separate admin key that can pause (pause blocks new loans only) and migrate.
   verifyAdmins), `lib.mjs` (shared chain settings, hidden key prompt, fee floor),
   `instantiate.{demo,testnet}.json` and `admin.{demo,testnet}.json` (signers, threshold 2, voting
   period). `scripts/build-multisig.sh` builds the multisig wasm.
-- `demo/run.mjs`: the testnet lifecycle runner; run records go to `demo/runs/`.
+- `demo/run.mjs`: the testnet lifecycle runner; run records go to `demo/runs/`. `demo/link.mjs`: the
+  linked-wallet run (0.4.0, code 113), signed as eth_secp256k1 through `deploy/ethsign.mjs`.
+  `deploy/migrate.mjs` names its record after the version (`.migrate-0.4.0.md`; 0.3.1's is `.migrate.md`).
 - `app/`: the public web app (Vite, Preact, TypeScript; BRAND.md for the brand, Eddy's four design
   principles and the four motifs, DESIGN.md for the research, README.md for checks). Every
   illustration is built from `src/components/motifs.tsx` (step, person, ring, light). The landing
@@ -569,12 +579,13 @@ separate admin key that can pause (pause blocks new loans only) and migrate.
   `credit_by_address` query; depends on `rillo-credit` with feature `library`). 14 cw-multi-test tests next to the
   real Rillo contract. Testnet code 112, shop `me1q8afd22a4xc8cquen7zlzpuy8tqw0h63d0r38j45w5q5yl5wd09s3gtnmp` (no wasm
   admin); `demo/paylater.mjs` runs it (record `demo/runs/<contract>.paylater.md`); the Score screen shows its live
-  quote. `rillo-credit/src/lib.rs` allows the unused entry-point import in library builds. Keep rillo-credit's line
-  layout: added comment lines move panic locations and the wasm no longer rebuilds to code 111 (`ae589717…`).
+  quote. `rillo-credit/src/lib.rs` allows the unused entry-point import in library builds. Deployed code rebuilds only
+  from the commit that recorded it (panic locations are in the wasm): codes 111/112 from `f7c3f1e`, code 113 (0.4.0,
+  `8123f5bb…`) from the 0.4.0 commit (DEPLOY.md checksum table).
 - `contracts/rillo-credit`: the contract. `meid.rs` (ME queries), `pool.rs`
   (senior/first-loss accounting), `score.rs` (score and limits), `contract.rs`. Tests:
   `tests.rs` (harness: mock ME Hub, simulated bank, invariants), `tests_attacks.rs`,
   `tests_audit.rs`, `tests_audit2.rs`, `tests_lifecycle.rs`, `tests_props.rs` (proptest),
-  `tests_accept.rs` (agent acceptance), `tests_multisig.rs` (cw-multi-test 0.20.1 with the real
+  `tests_accept.rs` (agent acceptance), `tests_link.rs` (linked wallets, 0.4.0), `tests_multisig.rs` (cw-multi-test 0.20.1 with the real
   cw3-fixed-multisig).
   SECURITY.md has every finding, its test and its fix.

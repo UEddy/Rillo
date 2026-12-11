@@ -20,6 +20,8 @@ interface ScoreData {
   byDid?: CreditResponse;
   /** Set when the address has no ME ID but is an AI agent on someone's credit line. */
   line?: AgentLine | null;
+  /** Set when the address is an ME ID's EVM sub-account linked to Rillo (0.4.0): its main account. */
+  linkedTo?: string;
 }
 
 async function load(address: string): Promise<ScoreData> {
@@ -33,13 +35,20 @@ async function load(address: string): Promise<ScoreData> {
       return undefined;
     }),
   ]);
-  if (!me) return { me, cfg, loans: [], last: null, line: await a.agentLine(address).catch(() => null) };
+  let id = me;
+  let linkedTo: string | undefined;
+  // ME's Did query doesn't resolve a sub-account; the contract does once the wallet has linked itself
+  if (!me && credit) {
+    const main = await a.linkedWallet(address).catch(() => null);
+    if (main) [id, linkedTo] = [await a.meId(main), main];
+  }
+  if (!id) return { me, cfg, loans: [], last: null, line: await a.agentLine(address).catch(() => null) };
   const [loans, last, byDid] = await Promise.all([
-    a.loansByDid(me.did),
-    a.lastPromotion(me.did).catch(() => null),
-    a.creditByDid(me.did).catch(() => undefined),
+    a.loansByDid(id.did),
+    a.lastPromotion(id.did).catch(() => null),
+    a.creditByDid(id.did).catch(() => undefined),
   ]);
-  return { me, cfg, credit, loans, last, byDid };
+  return { me: id, cfg, credit, loans, last, byDid, linkedTo };
 }
 
 const STATUS: Record<string, [string, string]> = {
@@ -158,7 +167,7 @@ function Body({ d, now, address }: { d: ScoreData; now: number; address: string 
       </Notice>
     );
   }
-  const { cfg, credit, loans, me, last, byDid } = d;
+  const { cfg, credit, loans, me, last, byDid, linkedTo } = d;
   const state = ladderState(cfg, credit, loans, now);
   const b = credit.score;
   const open = loans.filter((l) => l.status === "active");
@@ -168,6 +177,16 @@ function Body({ d, now, address }: { d: ScoreData; now: number; address: string 
   const canBorrow = me!.level >= cfg.min_kyc_level;
 
   return (
+    <div class="stack" style={{ "--gap": "32px" } as never}>
+      {linkedTo && (
+        <Notice title="A linked wallet: the same person's record.">
+          <p>
+            ME lists this EVM wallet as the sub-account of ME ID {me!.did}, and it has linked itself to Rillo. It borrows on that ME ID's one
+            record, the same one as <a href={href({ name: "score", address: linkedTo })}>the main account</a>: a default on either wallet
+            freezes both.
+          </p>
+        </Notice>
+      )}
     <div class="grid">
       <div class="c-5">
         <div class={`card ${tierUp ? "tierup" : ""}`}>
@@ -329,6 +348,7 @@ function Body({ d, now, address }: { d: ScoreData; now: number; address: string 
         {!api().mock && PAYLATER_SHOP && <PayLater address={address} />}
         {!api().mock && <ForApps address={address} />}
       </div>
+    </div>
     </div>
   );
 }
