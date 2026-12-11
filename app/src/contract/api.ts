@@ -182,7 +182,9 @@ function describe(id: string | null, t: lcd.TxResponse): string {
     case "rillo/auto_repay": {
       const p = a("promotion");
       const late = a("on_time") === "false" && a("closed") === "true";
-      return `Loan #${a("loan_id")} ${a("status")}${late ? " (late)" : ""}${p === "promoted" ? ": moved up to tier " + a("tier") : a("tier") !== undefined ? `, tier ${a("tier")}` : ""}`;
+      // 0.4.4: repaid after due + grace books a default
+      const after = a("default_booked") === "true";
+      return `Loan #${a("loan_id")} ${a("status")}${after ? " after grace: booked as a default" : late ? " (late)" : ""}${p === "promoted" ? ": moved up to tier " + a("tier") : a("tier") !== undefined ? `, tier ${a("tier")}` : ""}`;
     }
     case "rillo/default":
       return `Loss ${m("loss")}: first-loss paid ${mecNumber(a("first_loss_absorbed") ?? "0")}, senior paid ${mecNumber(a("senior_absorbed") ?? "0")}`;

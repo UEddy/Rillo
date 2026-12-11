@@ -1,4 +1,4 @@
-// The three conditions the contract checks before raising a tier
+// The four conditions the contract checks before raising a tier
 // (promotion_check in contracts/rillo-credit/src/contract.rs), evaluated
 // against what the chain says right now.
 
@@ -7,7 +7,7 @@ import { tsToMs, duration, when } from "../lib/format";
 
 export type LockState = "open" | "closed" | "unknown";
 export interface Lock {
-  key: "utilization" | "age" | "cooldown";
+  key: "utilization" | "age" | "cooldown" | "score";
   state: LockState;
   label: string;
   /** Why it's open or what's missing, in plain words. */
@@ -31,6 +31,12 @@ export function effectiveTier(tier: number, score: number): number {
   let t = tier;
   while (t > 0 && score < TIER_MIN_SCORE[Math.min(t, TIER_MIN_SCORE.length - 1)]) t--;
   return t;
+}
+
+/** The score the next tier needs, and roughly how many qualifying on-time repayments (+25 each) reach it. */
+export function scoreForNext(tier: number, score: number): { need: number; repayments: number } {
+  const need = TIER_MIN_SCORE[Math.min(tier + 1, TIER_MIN_SCORE.length - 1)];
+  return { need, repayments: Math.max(0, Math.ceil((need - score) / 25)) };
 }
 
 /** The newest active loan past due + grace (MarkDefault could be sent now), if any. */
@@ -68,6 +74,22 @@ export function ladderState(cfg: Config, credit: CreditResponse, activeLoans: Lo
   }
   if (tier >= top) {
     return { tier, top, frozen, locks: [], next: "Top tier. On-time repayments still raise the score." };
+  }
+  // 0.4.4: a step up must be one the score can use (promotion_check "score")
+  const score = credit.score.score;
+  const { need, repayments } = scoreForNext(tier, score);
+  const held = effectiveTier(tier, score) < tier;
+  if (held || effectiveTier(tier + 1, score + 25) <= tier) {
+    const n = repayments === 1 ? "one qualifying on-time repayment" : `about ${repayments} qualifying on-time repayments`;
+    return {
+      tier,
+      top,
+      frozen,
+      locks: [{ key: "score", state: "closed", label: `A score of ${need} for the next tier`, note: `${score} now` }],
+      next: held
+        ? `The score (${score}) holds this record at tier ${effectiveTier(tier, score)}'s limit, and the tier can't rise until it reaches ${need}: ${n}, each at ${utilPct}% of the limit or more.`
+        : `The tier can't rise until the score reaches ${need} (${score} now): ${n}, each at ${utilPct}% of the limit or more.`,
+    };
   }
 
   const coolUntil = credit.next_promotion_after ? tsToMs(credit.next_promotion_after) : 0;
@@ -133,5 +155,6 @@ export const PROMOTION_WORDS: Record<string, string> = {
   frozen: "Repaid on time, but a defaulted loan is still unpaid: no promotion until it is.",
   overdue: "Repaid on time, but another loan of this ME ID is past due and grace: no promotion until it's repaid.",
   top_tier: "Repaid on time. Already at the top tier.",
+  score: "Repaid on time, but the score isn't high enough yet for the next tier to be usable: no promotion until it is.",
   none: "No change to the tier: the payment was late, partial, or settled a defaulted loan.",
 };

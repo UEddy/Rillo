@@ -115,9 +115,11 @@ fn b3_stranger_cannot_reorder_vault_spending_to_force_a_default() {
     let a = t.borrow("alice", 1_000_000).unwrap();
     t.advance(9 * DAY);
     let b = t.borrow("alice", 1_000_000).unwrap();
-    t.advance(12 * DAY + 1);
+    // the vault is funded inside a's grace (0.4.4 refuses it after), then a goes past grace
+    t.advance(12 * DAY);
     let owed_a = t.loan(a).owed().u128();
     t.exec("alice", owed_a, ExecuteMsg::FundVault {}).unwrap();
+    t.advance(1);
     assert_eq!(
         t.exec("griefer", 0, ExecuteMsg::AutoRepay { loan_id: b })
             .unwrap_err(),
@@ -271,9 +273,10 @@ fn c1_overdue_index_tracks_every_path() {
     t.exec("x", 0, ExecuteMsg::AutoRepay { loan_id: c })
         .unwrap();
     index_matches_active(&t);
-    t.advance(9 * DAY);
+    // funded before a's grace ends (0.4.4 refuses vault deposits after it)
     t.exec("alice", 2_000_000, ExecuteMsg::FundVault {})
         .unwrap();
+    t.advance(9 * DAY);
     t.exec("x", 0, ExecuteMsg::MarkDefault { loan_id: a })
         .unwrap();
     index_matches_active(&t);

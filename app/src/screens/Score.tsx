@@ -1,7 +1,7 @@
 import { useEffect, useRef } from "preact/hooks";
 import { api } from "../contract/api";
 import type { AgentLine, Config, CreditResponse, Loan } from "../contract/types";
-import { ladderState, PROMOTION_WORDS, effectiveTier, pastGraceLoan, TIER_MIN_SCORE } from "../contract/promotion";
+import { ladderState, PROMOTION_WORDS, effectiveTier, scoreForNext, pastGraceLoan, TIER_MIN_SCORE } from "../contract/promotion";
 import { Ladder, Locks } from "../components/Ladder";
 import { Addr, Loading, Notice, ReadError, TxLink } from "../components/ui";
 import { Lookup, Tries } from "./Home";
@@ -238,7 +238,13 @@ function Body({ d, now, address }: { d: ScoreData; now: number; address: string 
 
         {!credit.frozen && <section aria-labelledby="h-next">
           <h2 id="h-next" style={{ marginBottom: 16 }}>
-            {state.tier >= state.top ? "Top tier" : credit.frozen ? "Next step" : `Next tier: ${mecNumber(cfg.limit_ladder[state.tier + 1])} MEC`}
+            {state.tier >= state.top
+              ? "Top tier"
+              : credit.frozen
+                ? "Next step"
+                : state.locks.some((l) => l.key === "score")
+                  ? `Next: a score of ${scoreForNext(state.tier, b.score).need}`
+                  : `Next tier: ${mecNumber(cfg.limit_ladder[state.tier + 1])} MEC`}
           </h2>
           <Locks state={state} />
           {credit.record.cap != null && state.tier < state.top && BigInt(credit.record.cap) < BigInt(cfg.limit_ladder[state.tier + 1]) && (
