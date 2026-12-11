@@ -7,7 +7,7 @@ import { mecNumber, parseMec, when, relative, duration, isMeAddress, tsToMs } fr
 import { wasmAttr, type TxEvent } from "../lib/lcd";
 import { DENOM, LCD, RUN_BORROWER } from "../config";
 import { Notice, Loading, ReadError, Addr } from "../components/ui";
-import { PROMOTION_WORDS } from "../contract/promotion";
+import { PROMOTION_WORDS, effectiveTier } from "../contract/promotion";
 import type { MeId } from "../lib/lcd";
 
 interface Account {
@@ -94,7 +94,10 @@ function Signed({ w, address }: { w: WalletState; address: string }) {
         <>
           <div class="figs" style={{ "--n": 3, marginTop: 24 } as never}>
             <div>
-              <span class="label">Limit, tier {d.credit.record.tier}</span>
+              <span class="label">
+                Limit, tier {effectiveTier(d.credit.record.tier, d.credit.score.score)}
+                {effectiveTier(d.credit.record.tier, d.credit.score.score) < d.credit.record.tier ? " (held by the score)" : ""}
+              </span>
               <b>{mecNumber(d.credit.limit)}</b>
             </div>
             <div>

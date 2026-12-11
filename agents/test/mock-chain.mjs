@@ -64,13 +64,16 @@ export class MockChain {
     return id;
   }
 
+  /** 0.4.3: the tier the limit is read from, held down by the score (score.rs effective_tier). */
+  effectiveTier(tier, score) {
+    const floors = [0, 300, 400]; // TIER_MIN_SCORE: tier 1 300, tier 2 and up 400
+    while (tier > 0 && score < floors[Math.min(tier, floors.length - 1)]) tier--;
+    return tier;
+  }
+
   limit(rec) {
     if (rec.unresolved_defaults > 0) return 0n;
-    // 0.4.3: the score holds the tier down (score.rs TIER_MIN_SCORE: tier 1 300, tier 2 and up 400)
-    const floors = [0, 300, 400];
-    const score = this.score(rec).score;
-    let tier = rec.tier;
-    while (tier > 0 && score < floors[Math.min(tier, floors.length - 1)]) tier--;
+    const tier = this.effectiveTier(rec.tier, this.score(rec).score);
     const lad = B(this.cfg.limit_ladder[Math.min(tier, this.cfg.limit_ladder.length - 1)]);
     return rec.cap === null ? lad : rec.cap < lad ? rec.cap : lad;
   }
@@ -174,7 +177,8 @@ export class MockChain {
     };
     const loanAttrs = (action, l) => ({ action, loan_id: l.id, did: l.did, owner: l.owner, recipient: l.recipient, principal: l.principal, fee: l.fee, due_at: Number(BigInt(l.due_at) / 1_000_000_000n) });
 
-    const applyPayment = (loan, amount) => {
+    // byBorrower: a Repay; the vault's payments (AutoRepay, MarkDefault) pass false (0.4.4)
+    const applyPayment = (loan, amount, byBorrower = false) => {
       if (loan.status !== "active" && loan.status !== "defaulted") throw new ContractError("loan is not active");
       const owed = loan.principal + loan.fee - loan.repaid;
       const pay = amount < owed ? amount : owed;
@@ -212,6 +216,7 @@ export class MockChain {
       const closed = loan.principal + loan.fee - loan.repaid === 0n;
       const onTime = BigInt(ns(now)) <= BigInt(loan.due_at);
       let promotion = "none";
+      let defaultBooked = false;
       if (closed) {
         loan.closed_at = ns(now);
         if (wasDefaulted) {
@@ -229,12 +234,17 @@ export class MockChain {
             else if (!usedEnough) promotion = "low_utilization";
             else if (now < Number(BigInt(loan.opened_at) / 1_000_000_000n) + Number(cfg.min_promotion_age_secs)) promotion = "too_young";
             else if (rec.last_promoted_at && now < Number(BigInt(rec.last_promoted_at) / 1_000_000_000n) + Number(cfg.promotion_cooldown_secs)) promotion = "cooldown";
+            else if (this.effectiveTier(rec.tier + 1, this.score(rec).score) <= rec.tier) promotion = "score"; // 0.4.4
             else promotion = "promoted";
             if (promotion === "promoted" && this.pastGrace(loan.did)) promotion = "overdue"; // 0.4.3
             if (promotion === "promoted") {
               rec.tier += 1;
               rec.last_promoted_at = ns(now);
             }
+          } else if (byBorrower && now > Number(BigInt(loan.due_at) / 1_000_000_000n) + Number(cfg.grace_secs)) {
+            rec.defaults += 1; // 0.4.4: repaid after grace is a default
+            rec.tier = 0;
+            defaultBooked = true;
           } else {
             rec.repaid_late += 1;
             rec.tier = Math.max(0, rec.tier - 1);
@@ -243,7 +253,7 @@ export class MockChain {
       }
       return {
         refund,
-        attrs: { loan_id: loan.id, did: loan.did, paid: pay, remaining: loan.principal + loan.fee - loan.repaid, closed, on_time: closed && onTime, status: loan.status, promotion, tier: rec.tier, score: this.score(rec).score },
+        attrs: { ...(defaultBooked ? { default_booked: "true" } : {}), loan_id: loan.id, did: loan.did, paid: pay, remaining: loan.principal + loan.fee - loan.repaid, closed, on_time: closed && onTime, status: loan.status, promotion, tier: rec.tier, score: this.score(rec).score },
       };
     };
 
@@ -280,7 +290,7 @@ export class MockChain {
         const amt = this.pay(sender, funds);
         const loan = this.loans.get(Number(a.loan_id));
         if (!loan) throw new ContractError(`loan ${a.loan_id} not found`);
-        const out = applyPayment(loan, amt);
+        const out = applyPayment(loan, amt, true);
         if (out.refund > 0n) this.send(sender, out.refund);
         return attrs({ action: "rillo/repay", payer: sender, ...(out.refund > 0n ? { refund: out.refund } : {}), ...out.attrs });
       }
@@ -398,6 +408,8 @@ export class MockChain {
       case "fund_vault": {
         const amt = this.pay(sender, funds);
         const id = this.verified(sender);
+        const late = this.pastGrace(id.did); // 0.4.4
+        if (late) throw new ContractError(`loan ${late.id} of this ME ID is past due and grace: repay it before borrowing again`);
         const bal = (this.vaults.get(id.did) ?? 0n) + amt;
         this.vaults.set(id.did, bal);
         this.pool.vaults += amt;
