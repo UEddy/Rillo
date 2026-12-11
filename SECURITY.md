@@ -250,7 +250,8 @@ is judged by that one. Every place that resolves an address (borrowing, the comm
 
 **What it can't do.** Loans, limits, freezes and vaults stay keyed by ME ID, so a second wallet
 shares the one record: it can't add a limit or escape a default. An owner can't make its own linked
-wallet its AI agent (`SelfAgent`, as for the main address). Only the linked wallet can `unlink_wallet`.
+wallet its AI agent (`SelfAgent`, as for the main address); 0.4.1 extends this to the sub-account
+before it links (below). Only the linked wallet can `unlink_wallet`.
 Neither message takes funds.
 
 - **Tests** (`tests_link.rs`, each broken once on purpose by removing its rule; all were caught):
@@ -270,6 +271,30 @@ Neither message takes funds.
   - The stored link stays after ME stops backing it. It is inert, and the wallet can remove it.
   - The cross-wallet freeze after a default is proved by test, not on chain (DEMO.md).
   - The two hostile reviews above predate 0.4.0; it has not had one of its own.
+
+## Version 0.4.1: an owner's own sub-account can't be its agent, linked or not
+
+**Finding (independent review of 0.4.0, 2026-12-11).** 0.4.0 refused `SelfAgent` by resolving the agent
+address through `resolve_identity`. That only knows the EVM sub-account once it has linked itself. So an
+owner could offer a line to its own sub-account *before* linking it, accept it with that wallet (whose
+key the owner holds), and present the person's own borrowing as an "agent's". The debt still landed on
+the owner's ME ID, so no money was at risk; what broke was the meaning of an agent line, which the
+underwriter and other apps read as a second party acting for the person.
+
+**Fix.** A new `same_person(owner, wallet)` in `contract.rs` is true when `wallet` is the `sub_account`
+ME lists for the owner's ME ID (linked to Rillo or not), or when Rillo resolves `wallet` to the same ME
+ID. It is checked at all three points: the offer (`open_agent_line`), the acceptance
+(`accept_agent_line`, for a wallet ME starts listing after the offer) and every agent borrow (for a
+line that was live before ME listed the wallet). Each refuses with `SelfAgent`.
+
+- **Tests** (`tests_link.rs`; all three failed against 0.4.0's check and pass now; restoring the old
+  check makes them fail again): `an_owner_cannot_offer_a_line_to_its_me_sub_account_before_it_links`,
+  `a_wallet_me_lists_after_the_offer_cannot_accept_it`,
+  `a_live_line_stops_once_me_lists_the_agent_as_the_owners_sub_account`.
+- **On chain.** The demo copy moved from code 113 to code 114 through its multisig
+  (`demo/runs/<contract>.migrate-0.4.1.md`). `demo/agentline.mjs` then had the EVM wallet unlink, the main
+  account offer it a line and be refused ("an agent cannot be its owner"), the wallet relink, and the demo
+  agent accept a real line that stays open (`demo/runs/<contract>.agentline.md`).
 
 ## The sample pay-later shop (contracts/rillo-paylater 0.1.0)
 

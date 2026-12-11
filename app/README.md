@@ -67,7 +67,7 @@ Brand, palette, type and motion: [BRAND.md](BRAND.md).
 ## Signing
 
 - **Meta Earth Wallet (`window.meWallet`), primary. Tested end to end on testnet.**
-  - On 2026-12-10, ME's own extension (3.5.10) signed six borrows and repays from this app
+  - On 2026-12-10, ME's own extension (3.5.10) signed three borrows and three repays from this app
     against the live demo copy. The hashes and how it ran are in
     [`demo/runs/wallet-e2e.md`](../demo/runs/wallet-e2e.md).
   - The requests follow the extension's own validation: `requestTransaction` with

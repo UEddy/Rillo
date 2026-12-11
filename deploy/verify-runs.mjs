@@ -6,13 +6,18 @@
 // 1. The node is mechain_400-1.
 // 2. The live Rillo copy: both admin powers are the 2-of-3 multisig with the signers in
 //    deploy/admin.demo.json, the multisig runs the pinned cw3 build, and Rillo runs the pinned
-//    0.4.0 build (verifyAdmins, the same check as `deploy.mjs --verify`).
+//    0.4.1 build (verifyAdmins, the same check as `deploy.mjs --verify`).
 // 3. Every code id DEPLOY.md's checksum table names has, on chain, the sha256 that table gives.
 // 4. The sample shop runs code 112, has no wasm admin and reads this Rillo.
 // 5. Every transaction in demo/runs/*.json exists, at the recorded height, with the recorded outcome:
 //    a step recorded as refused must have failed on chain, every other step must have succeeded.
 // 6. Every explorer transaction link in the repo's Markdown exists on chain; a table row or line
 //    that says "refused" must point at a failed transaction, any other at a successful one.
+// 7. What each of those transactions did: a contract call's memo starts with "rillo", every contract message goes to
+//    this Rillo, the shop or the admin multisig (or instantiates a code from DEPLOY.md's table), and every
+//    other message is one of the few ME Hub / Cosmos kinds the runs use. A JSON step that names its
+//    signer's key type ("secp256k1" / "eth_secp256k1") was signed with that kind of key, and the
+//    sub-account steps were signed by the wallet ME lists as the main account's sub_account.
 // Exit code 0 only if every check passes.
 
 import { readFileSync, readdirSync, writeFileSync, statSync } from "node:fs";
@@ -124,6 +129,7 @@ async function pool(items, n, f) {
 const outcome = (t) => (t.code === 0 ? "succeeded" : `failed (code ${t.code})`);
 
 // 5. demo/runs/*.json
+const signed = [];
 say("\nRun records (demo/runs/*.json)");
 const runsDir = join(ROOT, "demo/runs");
 let jsonCount = 0;
@@ -135,7 +141,7 @@ for (const f of readdirSync(runsDir).filter((x) => x.endsWith(".json")).sort()) 
     if (typeof x.hash === "string" && /^[0-9A-F]{64}$/i.test(x.hash)) {
       const words = String(x.summary ?? x.result ?? "");
       const refused = x.refused === true || x.ok === false || (typeof x.code === "number" && x.code !== 0) || /^refused/i.test(words);
-      steps.push({ path: x.id ?? path, hash: x.hash.toUpperCase(), height: x.height, refused });
+      steps.push({ path: x.id ?? path, hash: x.hash.toUpperCase(), height: x.height, refused, signer: x.signer });
     }
     for (const [k, y] of Object.entries(x)) walk(y, path ? `${path}.${k}` : k);
   };
@@ -148,6 +154,7 @@ for (const f of readdirSync(runsDir).filter((x) => x.endsWith(".json")).sort()) 
     if (s.refused !== (t.code !== 0)) bad.push(`${f} ${s.path}: recorded as ${s.refused ? "refused" : "succeeded"}, but on chain it ${outcome(t)}`);
   });
   jsonCount += steps.length;
+  for (const st of steps) if (st.signer) signed.push({ file: f, ...st });
   bad.forEach(fail);
   if (!bad.length) say(`  ok   ${f.replace(RILLO, "<rillo>")}: ${steps.length} transactions, ${steps.filter((s) => s.refused).length} refused on purpose, each as recorded`);
 }
@@ -187,6 +194,67 @@ for (const [file, r] of [...byFile].sort()) {
   r.bad.forEach(fail);
   if (!r.bad.length) say(`  ok   ${file.replace(RILLO, "<rillo>")}: ${r.n} links`);
 }
+
+// 7. what each transaction did, and who signed it
+say("\nWhat each transaction did");
+const msAddr = ms;
+const codeIds = new Set(pinned.map((x) => Number(x.code)));
+const OTHER = new Set([
+  "/cosmwasm.wasm.v1.MsgStoreCode",
+  "/cosmwasm.wasm.v1.MsgUpdateAdmin",
+  "/cosmos.bank.v1beta1.MsgSend",
+  "/cosmos.feegrant.v1beta1.MsgGrantAllowance",
+  "/metaearth.kyc.MsgCreateSubAccount",
+  "/metaearth.wstaking.MsgDoFixedDepositForSctPrompt",
+]);
+const kinds = new Map();
+for (const [hash, p] of txCache) {
+  const t = await p;
+  if (!t) continue;
+  const body = t.tx.body;
+  // contract calls carry the memo the Run screen groups by; code uploads and instantiation (DEPLOY.md) may not
+  const calls = body.messages.some((m) => m["@type"] === "/cosmwasm.wasm.v1.MsgExecuteContract");
+  if (calls && !/^rillo/i.test(body.memo)) fail(`${hash.slice(0, 10)}…: memo "${body.memo}" is not one of Rillo's`);
+  for (const m of body.messages) {
+    const type = m["@type"];
+    let what = type.split(".").pop();
+    if (type === "/cosmwasm.wasm.v1.MsgExecuteContract" || type === "/cosmwasm.wasm.v1.MsgMigrateContract") {
+      const to = m.contract === RILLO ? "Rillo" : m.contract === SHOP ? "shop" : m.contract === msAddr ? "multisig" : null;
+      if (!to) fail(`${hash.slice(0, 10)}…: ${what} to ${m.contract}, which is not Rillo, the shop or the admin multisig`);
+      what = `${to ?? m.contract} ${type.endsWith("MsgMigrateContract") ? "migrate" : Object.keys(m.msg ?? {})[0]}`;
+    } else if (type === "/cosmwasm.wasm.v1.MsgInstantiateContract") {
+      if (!codeIds.has(Number(m.code_id))) fail(`${hash.slice(0, 10)}…: instantiates code ${m.code_id}, which DEPLOY.md's table doesn't pin`);
+      what = `instantiate code ${m.code_id}`;
+    } else if (!OTHER.has(type)) fail(`${hash.slice(0, 10)}…: unexpected message ${type}`);
+    kinds.set(what, (kinds.get(what) ?? 0) + 1);
+  }
+}
+say(`  ok   messages: ${[...kinds].sort((a, b) => b[1] - a[1]).map(([k, n]) => `${k} ${n}`).join(", ")}`);
+const firstSender = (t) => {
+  const m = t.tx.body.messages[0];
+  return m.sender ?? m.from_address ?? m.creator ?? m.granter ?? m.owner ?? m.depositor ?? null;
+};
+const keyType = (t) => t.tx.auth_info.signer_infos[0]?.public_key?.["@type"] ?? "";
+let keyOk = 0;
+const mains = new Set();
+const subs = [];
+for (const st of signed) {
+  const t = await tx(st.hash);
+  if (!t) continue;
+  const eth = /eth_secp256k1/.test(st.signer);
+  const got = keyType(t);
+  if (eth !== /ethsecp256k1/.test(got)) fail(`${st.file} ${st.path}: recorded as signed by "${st.signer}", but the key on chain is ${got}`);
+  else keyOk++;
+  if (/^main\b/.test(st.signer)) mains.add(firstSender(t));
+  if (/^(sub|EVM sub-account)\b/.test(st.signer)) subs.push({ st, who: firstSender(t) });
+}
+for (const main of mains) {
+  const did = await get(`/metaearth/did/did?address=${main}`);
+  const sub = did?.info?.sub_account ?? "";
+  for (const { st, who } of subs) if (who !== sub) fail(`${st.file} ${st.path}: signed by ${who}, but ME lists ${sub || "no sub-account"} for ${main}`);
+  if (subs.length && subs.every((x) => x.who === sub)) say(`  ok   ${subs.length} sub-account steps were signed by ${sub}, the sub_account ME lists for ${main}`);
+}
+say(`  ok   ${keyOk} of ${signed.length} steps that name a key type were signed with that kind of key`);
 
 say(`\n${txCache.size} distinct transactions read (${jsonCount} in run records, ${links.length} links in ${byFile.size} Markdown files).`);
 say(problems.length ? `${problems.length} PROBLEM(S): the repo and the chain disagree.` : "Everything the repo records matches the chain.");
