@@ -93,6 +93,11 @@ export const STEPS: StepDef[] = [
   { id: "link_checkout_main", phase: "link", actor: "borrower", title: "The main wallet asks the shop for a second order", why: "Same ME ID, so the same one open order.", refused: true },
   { id: "link_pay", phase: "link", actor: "sub", title: "The EVM wallet pays the order back", why: "" },
   { id: "link_repay", phase: "link", actor: "sub", title: "The EVM wallet repays the loan", why: "On time, and on the ME ID's one record." },
+  // demo/agentline.mjs (0.4.1): the owner's own wallet can't be its agent, even unlinked
+  { id: "link_unlink", phase: "link", actor: "sub", title: "The EVM wallet unlinks itself", why: "ME still lists it as the ME ID's sub-account." },
+  { id: "link_self_agent", phase: "link", actor: "borrower", title: "The borrower offers their own unlinked EVM wallet an agent line", why: "Refused since 0.4.1: the sub-account ME lists is the same person, linked or not.", refused: true },
+  { id: "line_offer", phase: "agents", actor: "borrower", title: "The borrower offers the demo agent a line", why: "0.1 MEC, no expiry: it stays open, so anyone can read it with the keyless MCP server." },
+  { id: "line_accept", phase: "agents", actor: "agent", title: "The agent accepts with its own key", why: "A line goes live only when its agent accepts." },
   // agents/, started by hand after the run, with memos "rillo underwriter: <action>" / "rillo keeper: <kind>"
   { id: "agents_underwriter", phase: "agents", actor: "underwriter", title: "The underwriting agent reviews the record", why: "Its hard rules decide; its reason is written on chain." },
   { id: "agents_keeper", phase: "agents", actor: "keeper", title: "The keeper acts on a due loan", why: "Not AI: it repays from the vault or marks a default, only when the chain says it may." },
@@ -118,12 +123,12 @@ export const PHASES: { phase: Phase; title: string; lead: string; record: string
   { phase: "deploy", title: "Deploy and hand-over", lead: "Both admin powers move from the deployer to the 2-of-3 multisig.", record: "DEPLOY.md" },
   { phase: "run", title: "The lifecycle", lead: "One borrower, start to finish, on a shortened copy: 10-minute loans instead of 14 days.", record: "demo/runs" },
   { phase: "app", title: "In the web app, with Meta Earth Wallet", lead: "The same borrower, signing in ME's own wallet extension.", record: "demo/runs/wallet-e2e.md" },
-  { phase: "migrate", title: "Upgrades, two of three signers each time", lead: "0.3.1 followed ME Hub testnet to med v2.0.20. 0.4.0 added linked wallets. Same address, same state.", record: "SECURITY.md" },
+  { phase: "migrate", title: "Upgrades, two of three signers each time", lead: "0.3.1 followed ME Hub testnet to med v2.0.20. 0.4.0 added linked wallets; 0.4.1 closed a gap in them. Same address, same state.", record: "SECURITY.md" },
   { phase: "commitment", title: "ME fixed deposit: the commitment bonus", lead: "A locked ME Hub fixed deposit, read by the contract through ME's own query.", record: "demo/runs" },
   { phase: "growth", title: "A bigger pool, tier 2, and gas paid by Rillo", lead: "More money in both layers, then a second promotion, with the borrower's gas paid through an ME Hub fee grant.", record: "demo/runs" },
   { phase: "paylater", title: "Another app on the same record: pay later", lead: "A sample shop's own contract asks Rillo about the buyer before it fronts the money. One query; Rillo's record decides.", record: "demo/runs" },
   { phase: "link", title: "One person, two wallets, one record", lead: "An ME ID's EVM sub-account links itself and borrows on the same record. A default on either wallet freezes both.", record: "demo/runs" },
-  { phase: "agents", title: "The agents, on their own runs", lead: "Started by hand with their own keys, outside the scripted run: each acts only when its rules say so.", record: "demo/runs" },
+  { phase: "agents", title: "The agents, on their own runs", lead: "Started by hand with their own keys, outside the scripted run: each acts only when its rules say so. The demo agent's line stays open.", record: "demo/runs" },
 ];
 
 const DEPLOY_MEMOS: Record<string, string> = {
@@ -164,6 +169,8 @@ export const memoStepId = (memo: string): string | null => {
   if (paylater) return `paylater_${paylater[1]}`;
   if (/^rillo-paylater \d/.test(memo)) return "paylater_upload";
   if (memo === "rillo link: ME sub-account") return "link_sub_account";
+  const line = memo.match(/^rillo line: (offer|accept)$/);
+  if (line) return `line_${line[1]}`;
   const link = memo.match(/^rillo link: ([a-z_]+)$/);
   if (link) return `link_${link[1]}`;
   if (/^rillo underwriter: /.test(memo)) return "agents_underwriter";

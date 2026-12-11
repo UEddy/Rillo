@@ -178,14 +178,14 @@ The demo copy (shortened terms, DEMO.md) runs on `mechain_400-1`:
 
 | What | Address / code | |
 |---|---|---|
-| Rillo contract 0.4.0 | `me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu` (code 113; 0.3.0 was code 110, 0.3.1 code 111) | [explorer](https://www.explorer-testnet.me/en-US/accountDetails/me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu?netType=hub) |
+| Rillo contract 0.4.1 | `me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu` (code 114; 0.3.0 was code 110, 0.3.1 code 111, 0.4.0 code 113) | [explorer](https://www.explorer-testnet.me/en-US/accountDetails/me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu?netType=hub) |
 | Sample shop: pay-later contract that reads Rillo (`contracts/rillo-paylater`) | `me1q8afd22a4xc8cquen7zlzpuy8tqw0h63d0r38j45w5q5yl5wd09s3gtnmp` (code 112, no wasm admin) | [explorer](https://www.explorer-testnet.me/en-US/accountDetails/me1q8afd22a4xc8cquen7zlzpuy8tqw0h63d0r38j45w5q5yl5wd09s3gtnmp?netType=hub) |
 | Admin: 2-of-3 multisig, cw3-fixed-multisig v1.1.2 | `me1j9l4pdzxc76luadt9wu7neywt4x22jadw75dczjd83ums35nejqsyweqzt` (code 109) | [explorer](https://www.explorer-testnet.me/en-US/accountDetails/me1j9l4pdzxc76luadt9wu7neywt4x22jadw75dczjd83ums35nejqsyweqzt?netType=hub) |
 
 - **Run records:** [`demo/runs/me170zs9uj….md`](demo/runs/me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu.md). That's the full lifecycle, 25 of 26
   steps with tx hashes. Step 24 needs a second wallet that ME's Did query resolves to the same ME ID, which only ME
   can make; the linked-wallet record below shows a second wallet on the same record instead.
-- **Wallet records:** [`demo/runs/wallet-e2e.md`](demo/runs/wallet-e2e.md) has six borrows and repays
+- **Wallet records:** [`demo/runs/wallet-e2e.md`](demo/runs/wallet-e2e.md) has three loans borrowed and repaid (six transactions)
   signed in the web app with ME's own Meta Earth Wallet.
 - **ME fixed deposit, on chain:** [`demo/runs/me170zs9uj….commitment.md`](demo/runs/me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu.commitment.md).
   The borrower locks MEC in an ME Hub fixed deposit, and Rillo refuses someone else's deposit.
@@ -216,14 +216,21 @@ The demo copy (shortened terms, DEMO.md) runs on `mechain_400-1`:
 - **Upgrades through the multisig:** [`….migrate.md`](demo/runs/me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu.migrate.md)
   (0.3.0 to 0.3.1: med v2.0.20 changed which fixed-deposit query a contract may call; 0.3.1 handles both versions) and
   [`….migrate-0.4.0.md`](demo/runs/me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu.migrate-0.4.0.md)
-  (0.3.1 to 0.4.0: linked wallets). Each time two of the three signers moved the live copy; same address, same state.
+  (0.3.1 to 0.4.0: linked wallets) and
+  [`….migrate-0.4.1.md`](demo/runs/me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu.migrate-0.4.1.md)
+  (0.4.0 to 0.4.1: an owner's own ME sub-account can't be its agent). Each time two of the three signers moved the
+  live copy; same address, same state.
+- **A live agent line:** [`….agentline.md`](demo/runs/me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu.agentline.md). On 0.4.1 the
+  borrower's main account is refused an agent line to its own unlinked EVM wallet; then it offers the demo agent a
+  0.1 MEC line, the agent accepts with its own key, and the line stays open, so anyone can read it with the keyless
+  MCP server (`--watch`, agents/README.md).
 - **Try it with no wallet:** the Borrow and Lend screens have "Look without a wallet". It opens the run's borrower
   or lender read-only, and each action is simulated on chain as that address, with nothing signed. The Score screen
   reads the record both by address and by ME ID alone, to show it lives under the ME ID. The Pool screen has a
   calculator for the real terms. The Run screen lists all
-  70 transactions in nine sections, and a mistyped address is caught by its bech32 checksum before the chain is asked.
+  78 transactions in nine sections (the lifecycle open, the rest a tap away), and a mistyped address is caught by its bech32 checksum before the chain is asked.
 - **Check everything, no keys:** `cd deploy && npm ci && npm run judge` re-reads every transaction in the run records and
-  every explorer link in the docs, the code hashes in DEPLOY.md and both admins (CI runs it daily, `onchain.yml`).
+  every explorer link in the docs (outcome, height, which contract it called and with which kind of key), the code hashes in DEPLOY.md and both admins (CI runs it daily, `onchain.yml`).
 - **Check the admins only:** `node deploy/deploy.mjs --verify me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu deploy/admin.demo.json`.
   It reads both admin powers back and checks the code hashes against the pinned builds.
 

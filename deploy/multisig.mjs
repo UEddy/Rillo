@@ -121,10 +121,10 @@ export async function migrateThroughMultisig({ rillo, multisig, newCodeId, exec 
 }
 
 /**
- * rillo_credit.wasm 0.4.0 with optimizer 0.16.1 (DEPLOY.md §1); --verify checks the chain's copy.
- * 0.3.0 was 4b6ea16d... (code 110), 0.3.1 ae589717... (code 111).
+ * rillo_credit.wasm 0.4.1 with optimizer 0.16.1 (DEPLOY.md §1); --verify checks the chain's copy.
+ * 0.3.0 was 4b6ea16d... (code 110), 0.3.1 ae589717... (code 111), 0.4.0 8123f5bb... (code 113).
  */
-export const RILLO_SHA256 = "8123f5bb4572492ba1d1402c6fe5f7b9ee7c2acd7652f2c941e118b2eada44ea";
+export const RILLO_SHA256 = "c864966983a0f2f6ba00697de7ff7df17be451af8732e4cb27942928e96f93d2";
 
 /** The sha256 (hex) of the code a contract runs, read from chain. */
 async function codeSha(client, codeId) {

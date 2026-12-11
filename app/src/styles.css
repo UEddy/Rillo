@@ -2332,3 +2332,56 @@ html:not(.lit) .nav.tone .brand .dot {
     grid-template-columns: 1fr;
   }
 }
+
+/* Run screen: an index of the sections, and sections that fold (the lifecycle starts open). */
+.run-index {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 16px;
+}
+.run-index a {
+  font-size: 0.875rem;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: var(--tap);
+  padding: 0 14px;
+  border: 1px solid var(--rule-2);
+  border-radius: 999px;
+  text-decoration: none;
+  color: inherit;
+}
+.run-index a:hover,
+.run-index a:focus-visible {
+  border-color: var(--ink);
+}
+details.run-phase {
+  margin-top: 32px;
+  border-top: 1px solid var(--rule);
+  padding-top: 16px;
+}
+details.run-phase > summary {
+  cursor: pointer;
+  list-style: none;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: var(--tap);
+}
+details.run-phase > summary::-webkit-details-marker {
+  display: none;
+}
+details.run-phase > summary::after {
+  content: "+";
+  font-size: 1.25rem;
+  line-height: 1;
+}
+details.run-phase[open] > summary::after {
+  content: "\2212";
+}
+details.run-phase > summary:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 4px;
+}

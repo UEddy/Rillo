@@ -6,7 +6,9 @@ use cw_storage_plus::Bound;
 use cw_utils::must_pay;
 
 use crate::error::ContractError;
-use crate::meid::{query_fixed_deposit, query_identity, require_verified, resolve_identity};
+use crate::meid::{
+    query_fixed_deposit, query_identity, require_verified, resolve_identity, MeIdentity,
+};
 use crate::msg::{
     AgentLinesResponse, ConfigUpdate, CreditResponse, ExecuteMsg, InstantiateMsg, LenderResponse,
     LineOffersResponse, LoansResponse, PoolResponse, QueryMsg, TrancheKind,
@@ -661,6 +663,10 @@ fn exec_agent_borrow(
     if owner_id.did != line.did {
         return Err(ContractError::LineInactive {});
     }
+    // ME may since have bound the agent to the owner's own ME ID
+    if same_person(deps.as_ref(), &owner_id, &info.sender) {
+        return Err(ContractError::SelfAgent {});
+    }
     let line_room = line.cap.saturating_sub(line.outstanding);
     if amount > line_room {
         return Err(ContractError::OverLimit {
@@ -1049,6 +1055,13 @@ fn exec_verify_commitment(
 
 // ----- agent lines -----
 
+/// True when `wallet` belongs to the same ME ID as `owner`: the sub-account ME lists for that ME
+/// ID (linked to Rillo or not), or any address Rillo resolves to it (its main account, a link).
+fn same_person(deps: Deps, owner: &MeIdentity, wallet: &Addr) -> bool {
+    (!owner.sub_account.is_empty() && wallet.as_str() == owner.sub_account)
+        || resolve_identity(deps.storage, &deps.querier, wallet).is_ok_and(|a| a.did == owner.did)
+}
+
 fn exec_open_line(
     deps: DepsMut,
     env: Env,
@@ -1064,8 +1077,8 @@ fn exec_open_line(
     if agent == info.sender || agent == env.contract.address {
         return Err(ContractError::SelfAgent {});
     }
-    // nor a wallet of the same ME ID (its main account, or its linked sub-account)
-    if resolve_identity(deps.storage, &deps.querier, &agent).is_ok_and(|a| a.did == owner_id.did) {
+    // nor a wallet of the same ME ID (its main account, or its sub-account, linked or not)
+    if same_person(deps.as_ref(), &owner_id, &agent) {
         return Err(ContractError::SelfAgent {});
     }
     if cap.is_zero() {
@@ -1176,6 +1189,10 @@ fn exec_accept_line(
     let owner_id = require_verified(deps.storage, &deps.querier, &offer.owner, cfg.min_kyc_level)?;
     if owner_id.did != offer.did {
         return Err(ContractError::LineInactive {});
+    }
+    // ME may since have bound the agent to the owner's own ME ID
+    if same_person(deps.as_ref(), &owner_id, &agent) {
+        return Err(ContractError::SelfAgent {});
     }
     // and while that ME ID isn't frozen by an unpaid default
     if load_record(deps.storage, &did, now)?.unresolved_defaults > 0 {

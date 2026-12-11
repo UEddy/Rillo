@@ -11,10 +11,11 @@ credit to an AI agent, and any ME app can read the record.
 
 1. Open the experience link (in the submission form) or run the app locally: `cd app && npm ci && npm run dev`.
    It reads ME Hub testnet straight from your browser; there is no backend.
-2. **Run** (`?v=run`) lists 70 transactions in nine sections, rebuilt live from the chain by their memos,
-   refused ones included: deploy and hand-over, the 25-step lifecycle with a late payment and a default,
-   six wallet-signed loans in ME's own Meta Earth Wallet, two multisig upgrades, an ME fixed deposit, a
-   fee-granted loan, a pay-later shop, a linked EVM wallet, and the agents.
+2. **Run** (`?v=run`) lists 78 transactions in nine sections, rebuilt live from the chain by their memos,
+   refused ones included (the lifecycle is open; tap any other section to open it): deploy and hand-over, the 25-step lifecycle with a late payment and a default,
+   three loans signed in ME's own Meta Earth Wallet (six transactions), three multisig upgrades, an ME fixed deposit, a
+   fee-granted loan, a pay-later shop, a linked EVM wallet, and the agents. The demo agent's 0.1 MEC line
+   is still open.
 3. **Score** for the demo borrower (`?v=score&a=me1fpcsz0ldu7wy3wqf2jk5u6hzsatrqrqrmkaus6`) shows its
    record read two ways (by address and by ME ID alone), the five promotion rules, and what a separate
    shop contract would sell it on credit right now. Try its EVM wallet,
@@ -30,19 +31,22 @@ cd deploy && npm ci && npm run judge
 ```
 
 This needs no key. It checks, against testnet: both admin powers are the 2-of-3 multisig; every code id
-in DEPLOY.md's checksum table has that table's sha256 on chain (codes 109 to 113); the shop runs code 112
-with no admin; and every one of the 77 recorded transactions exists at its recorded height with its
-recorded outcome. A step recorded as refused must have failed on chain. CI (`.github/workflows/onchain.yml`)
+in DEPLOY.md's checksum table has that table's sha256 on chain (codes 109 to 114); the shop runs code 112
+with no admin; and every recorded transaction exists with its recorded outcome (the ones in the `demo/runs/*.json`
+records also at their recorded height; the Markdown records hold links only). A step recorded as refused must have failed on chain.
+It also reads what each of the 86 transactions did: every contract call goes to this Rillo, the shop or the
+admin multisig; every step that records its key type (secp256k1 or eth_secp256k1) was signed with that kind of key; and the EVM
+wallet's steps were signed by the very address ME lists as the borrower's `sub_account`. CI (`.github/workflows/onchain.yml`)
 runs the same check daily, and `contract.yml` rebuilds the wasm and fails unless it equals the hash
-deployed as code 113.
+deployed as code 114.
 
 | What | Where |
 |---|---|
 | Contract (CosmWasm, cosmwasm-std 1.5 for the chain's wasmvm 1.4.1) | `contracts/rillo-credit/src/` |
-| 165 Rust tests: a mock ME Hub answering the exact Stargate queries, a simulated bank, every invariant after every message, random action sequences (proptest), the real cw3 multisig in cw-multi-test | `cargo test --locked` |
+| 168 Rust tests: a mock ME Hub answering the exact Stargate queries, a simulated bank, every invariant after every message, random action sequences (proptest), the real cw3 multisig in cw-multi-test | `cargo test --locked` |
 | The built wasm run in the chain's own VM (cosmwasm-vm 1.4.1) | `tools/vm-smoke`, in CI |
 | Every security finding with the test that failed first, and every accepted limit | [SECURITY.md](SECURITY.md) |
-| Migrations through the multisig, same address and state: 0.3.0 to 0.3.1 (ME changed a query), 0.3.1 to 0.4.0 | `demo/runs/*.migrate*.md` |
+| Migrations through the multisig, same address and state: 0.3.0 to 0.3.1 (ME changed a query), 0.3.1 to 0.4.0 (linked wallets), 0.4.0 to 0.4.1 (closed a gap an independent review found) | `demo/runs/*.migrate*.md` |
 
 Two hostile reviews were done by separate AI agents. There has been no third-party audit (SECURITY.md).
 
@@ -60,11 +64,14 @@ Rillo can only exist on ME, because the thing it lends against is the ME ID.
   This found a real chain change: testnet's med v2.0.20 swapped the query, and 0.3.1 handles both.
 - **ME sub-accounts (0.4.0).** An ME ID's EVM wallet (x/kyc `MsgCreateSubAccount`) can link itself.
   Rillo asks ME on every use whether the main account still lists it. On chain, it was signed as
-  eth_secp256k1 (`demo/runs/*.link.md`).
-- **ME's fee grants.** Rillo's sponsor paid a borrower's gas through x/feegrant, limited to contract calls
+  eth_secp256k1 (`demo/runs/*.link.md`). 0.4.1 refuses an owner's own sub-account as its "agent",
+  linked or not, so one person can't pose as their own agent (`demo/runs/*.agentline.md`).
+- **Gas paid for the user.** Rillo's sponsor key (on testnet, the deployer) paid a borrower's gas
+  through the standard Cosmos x/feegrant module that ME Hub runs, limited to contract calls
   (`demo/runs/*.growth.md`). ME Hub also pays 40% of a single contract call's fee to the contract's creator
   (me-hub `app/ante/fee_deduct.go`).
-- **ME's own wallet and app.** Six loans were signed in Meta Earth Wallet (`demo/runs/wallet-e2e.md`), and
+- **ME's own wallet and app.** Three loans were borrowed and repaid in Meta Earth Wallet, six signed
+  transactions (`demo/runs/wallet-e2e.md`), and
   the ME Pass mini-app build is in `app/MINIAPP.md`.
 - **Why not the Region query.** A contract can make exactly three ME queries (me-hub
   `app/keepers/wasm_me_query.go`). Region describes ME's staking regions and says nothing about whether
@@ -93,7 +100,8 @@ Every ME behaviour cites the me-hub file it was read from (CLAUDE.md, "Verified 
 - **Agent credit with consent on both sides.** A person offers an AI agent a capped, revocable line,
   and it goes live only when the agent's key accepts it. The debt stays on the person's ME ID. The MCP
   server (`agents/mcp`) gives the agent its line as tools and refuses over-limit borrows before they
-  reach the chain. Try it with no key: `agents/README.md`, "Look at a live line with no key".
+  reach the chain. Try it with no key: `agents/README.md`, "Look at a live line with no key"; it reports the demo
+  agent's open line (0.1 MEC available).
 - **One person, many wallets, one record.** ME sub-accounts are honoured without trusting stored state.
 - An underwriting agent whose rules decide and whose model only words the reason; a validator rejects
   any number that wasn't in its input.
