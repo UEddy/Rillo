@@ -1,6 +1,6 @@
 // One data API for every screen, backed by the live contract or the typed mock.
 
-import { RILLO_CONTRACT, DENOM, isMock } from "../config";
+import { RILLO_CONTRACT, DENOM, PAYLATER_SHOP, isMock } from "../config";
 import * as lcd from "../lib/lcd";
 import type { MeId, Block } from "../lib/lcd";
 import type { AgentLine, AgentLinesResponse, Config, CreditResponse, LenderResponse, LineOffer, Loan, LoansResponse, PoolResponse } from "./types";
@@ -54,6 +54,18 @@ export interface Api {
   run(): Promise<RunEntry[]>;
   /** Every loan the contract has marked defaulted, oldest first, with who paid the loss. */
   defaults(): Promise<DefaultEntry[]>;
+  /** What the sample pay-later shop (contracts/rillo-paylater) would say to this address now; null without a shop. */
+  paylaterQuote(address: string): Promise<PaylaterQuote | null>;
+}
+
+/** contracts/rillo-paylater's QuoteResponse. */
+export interface PaylaterQuote {
+  eligible: boolean;
+  reason: string | null;
+  did: string | null;
+  rillo_tier: number | null;
+  max_amount: string;
+  open_order: number | null;
 }
 
 export interface DefaultEntry {
@@ -103,7 +115,18 @@ const mockApi: Api = {
   block: () => delay({ height: 5_612_345, timeMs: Date.now() - 2_000 }),
   run: () => delay(M.mockRun, 200),
   defaults: () => delay([]),
+  paylaterQuote: () => delay(null),
 };
+
+/**
+ * The sample shop's refusals in plain words. Its amounts are in umec; and when Rillo's query fails, wasmd
+ * hides Rillo's reason from the calling contract ("Querier contract error: codespace: wasm, code: 9"),
+ * so the shop can only say that Rillo had no record. For an address with no ME ID, that is why.
+ */
+function shopWords(reason: string): string {
+  if (reason.startsWith("Rillo has no record to go on for this address")) return "Rillo has no record for this address (no ME ID)";
+  return reason.replace(/\b(\d{6,})\b/g, (n) => `${mecNumber(n)} MEC`);
+}
 
 /** Turn a run transaction's wasm attributes into one plain line. */
 function describe(id: string | null, t: lcd.TxResponse): string {
@@ -111,6 +134,7 @@ function describe(id: string | null, t: lcd.TxResponse): string {
   const m = (k: string) => (a(k) ? `${mecNumber(a(k)!)} MEC` : "");
   if (t.code !== 0) {
     const reason = lcd.contractReason(t.raw_log) ?? t.raw_log;
+    if (id?.startsWith("paylater_")) return `Refused: ${shopWords(reason)}`;
     return `Refused: ${reason}`;
   }
   if (id === "growth_fund_lender") {
@@ -129,7 +153,18 @@ function describe(id: string | null, t: lcd.TxResponse): string {
     const fid = t.events.find((e) => e.type === "fixed_deposit_for_sct_prompt")?.attributes.find((x) => x.key === "id")?.value;
     return `ME fixed deposit ${fid ?? ""}: ${mecNumber(p.principal?.amount ?? "0")} MEC locked for ${p.term ?? "?"} day`;
   }
+  if (id === "paylater_upload") {
+    const code = t.events.find((e) => e.type === "store_code")?.attributes.find((x) => x.key === "code_id")?.value;
+    return `Code ${code ?? "?"}: the shop's own contract`;
+  }
+  if (id === "paylater_instantiate") return "The shop reads Rillo's config and opens";
   switch (a("action")) {
+    case "checkout":
+      return `Order #${a("order_id")}: ${m("amount")} paid to the seller at once. Rillo said tier ${a("rillo_tier")}, score ${a("rillo_score")}; the shop fronts up to ${m("max")}`;
+    case "pay":
+      return `Order #${a("order_id")} paid back: ${m("amount")}, ${a("on_time") === "true" ? "on time" : "late"}`;
+    case "fund":
+      return `${m("amount")} into the shop's float`;
     case "rillo/deposit":
       return `${m("amount")} into ${a("tranche") === "first_loss" ? "first-loss" : "senior"}`;
     case "rillo/borrow":
@@ -228,6 +263,8 @@ function liveApi(contract: string): Api {
         return { address: admin, multisig: null };
       }
     },
+    paylaterQuote: (address) =>
+      PAYLATER_SHOP ? lcd.smart<PaylaterQuote>(PAYLATER_SHOP, { quote: { address } }) : Promise.resolve(null),
     defaults: async () => {
       const txs = await lcd.actionTxs(contract, "rillo/default");
       return Promise.all(
@@ -252,15 +289,17 @@ function liveApi(contract: string): Api {
       // the admin's proposals and votes are transactions on the multisig, not on Rillo
       const { admin } = await lcd.smart<Config>(contract, { config: {} });
       // refused transactions carry no wasm events; ME's fee split names the contract's creator on them
-      const ours = new Set([contract, admin]);
+      const ours = new Set([contract, admin, ...(PAYLATER_SHOP ? [PAYLATER_SHOP] : [])]);
       const toUs = (t: lcd.TxResponse) => ours.has((t.tx.body.messages[0] as { contract?: string } | undefined)?.contract ?? "");
       const creator = await lcd.contractCreator(contract).catch(() => "");
-      const [own, adm, byCreator, bySponsor] = await Promise.all([
+      const [own, adm, byCreator, bySponsor, shop] = await Promise.all([
         lcd.contractTxs(contract, 200),
         admin === contract ? [] : lcd.contractTxs(admin, 100).catch(() => []),
         creator ? lcd.creatorTxs(creator, 200).then((ts) => ts.filter(toUs)).catch(() => []) : [],
         // demo/growth.mjs: the creator key funds the lender and grants gas; neither is a contract call
-        creator ? lcd.senderTxs(creator).then((ts) => ts.filter((t) => /^rillo growth: /.test(t.tx.body.memo))).catch(() => []) : [],
+        // demo/paylater.mjs: the same key uploads and opens the sample shop
+        creator ? lcd.senderTxs(creator).then((ts) => ts.filter((t) => /^(rillo growth: |rillo paylater: |rillo-paylater \d)/.test(t.tx.body.memo))).catch(() => []) : [],
+        PAYLATER_SHOP ? lcd.contractTxs(PAYLATER_SHOP, 50).catch(() => []) : [],
       ]);
       // the fixed deposit behind a verified commitment is a tx to ME's wstaking module, not to Rillo
       const committers = [
@@ -268,7 +307,7 @@ function liveApi(contract: string): Api {
       ].filter(Boolean);
       const deposits = (await Promise.all(committers.map((c) => lcd.sctDepositTxs(c).catch(() => [])))).flat();
       const seen = new Set<string>();
-      const txs = [...own, ...adm, ...byCreator, ...bySponsor, ...deposits]
+      const txs = [...own, ...adm, ...byCreator, ...bySponsor, ...shop, ...deposits]
         .filter((t) => (seen.has(t.txhash) ? false : (seen.add(t.txhash), true)))
         .sort((x, y) => Number(x.height) - Number(y.height));
       return txs

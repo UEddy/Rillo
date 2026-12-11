@@ -5,7 +5,8 @@ import { getUser, hostChannel, openExternal, AUTH_WORDS, BridgeError, type MePas
 import { Score } from "../screens/Score";
 import { Addr, Notice } from "../components/ui";
 import { Emblem } from "../components/motifs";
-import { href } from "../lib/hooks";
+import { href, useAsync } from "../lib/hooks";
+import { api } from "../contract/api";
 import { FAUCET } from "../config";
 
 /** True in the mini-app build (npm run build:mepass). */
@@ -132,11 +133,27 @@ function Identity({ user }: { user: MePassUser }) {
         <dd>{AUTH_WORDS[user.authStatus]}</dd>
       </div>
       </dl>
-      <p class="small muted" style={{ marginTop: 16 }}>
-        That's ME Pass's own check. Rillo's demo runs on ME testnet, which keeps its own ME IDs: the same address needs a testnet ME ID to get a
-        score there.
-      </p>
+      <TestnetNote address={user.address} />
     </>
+  );
+}
+
+/**
+ * ME Pass's verification is its own (mainnet) check; Rillo's demo reads testnet, which keeps its own ME IDs.
+ * Say which case this address is in, so an address that already has a testnet ME ID isn't told it needs one.
+ */
+function TestnetNote({ address }: { address: string }) {
+  const id = useAsync(() => api().meId(address), [address]);
+  const has = id.state === "ok" && id.data;
+  return (
+    <p class="small muted" style={{ marginTop: 16 }}>
+      That's ME Pass's own check. Rillo's demo runs on ME testnet, which keeps its own ME IDs
+      {id.state !== "ok"
+        ? "."
+        : has
+          ? `: this address holds testnet ME ID ${id.data!.did}, and its Rillo record is below.`
+          : ": this address has none yet, so it needs a testnet ME ID to get a score there."}
+    </p>
   );
 }
 

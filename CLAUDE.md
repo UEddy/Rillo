@@ -565,6 +565,12 @@ separate admin key that can pause (pause blocks new loans only) and migrate.
   GitHub Actions, MCP SDK v2 (`@modelcontextprotocol/server` 2.4.0). `demo/run.mjs` runs the
   agents for steps 15, 16, 17, 19 and 22. `.github/workflows/agents.yml` is off until the repo
   variable `RILLO_AGENTS_ENABLED` is true.
+- `contracts/rillo-paylater`: a sample shop's pay-later contract that decides with a Rillo record (one
+  `credit_by_address` query; depends on `rillo-credit` with feature `library`). 14 cw-multi-test tests next to the
+  real Rillo contract. Testnet code 112, shop `me1q8afd22a4xc8cquen7zlzpuy8tqw0h63d0r38j45w5q5yl5wd09s3gtnmp` (no wasm
+  admin); `demo/paylater.mjs` runs it (record `demo/runs/<contract>.paylater.md`); the Score screen shows its live
+  quote. `rillo-credit/src/lib.rs` allows the unused entry-point import in library builds. Keep rillo-credit's line
+  layout: added comment lines move panic locations and the wasm no longer rebuilds to code 111 (`ae589717…`).
 - `contracts/rillo-credit`: the contract. `meid.rs` (ME queries), `pool.rs`
   (senior/first-loss accounting), `score.rs` (score and limits), `contract.rs`. Tests:
   `tests.rs` (harness: mock ME Hub, simulated bank, invariants), `tests_attacks.rs`,
