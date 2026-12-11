@@ -99,7 +99,14 @@ function Signed({ w, address }: { w: WalletState; address: string }) {
             </div>
             <div>
               <span class="label">You can borrow</span>
-              <b class={d.credit.frozen ? "bad" : ""}>{d.credit.frozen ? "Frozen" : mecNumber(d.credit.available)}</b>
+              <b class={d.credit.frozen ? "bad" : ""}>
+                {d.credit.frozen
+                  ? "Frozen"
+                  : mecNumber(d.idle !== null && d.idle < BigInt(d.credit.available) ? d.idle : BigInt(d.credit.available))}
+              </b>
+              {!d.credit.frozen && d.idle !== null && d.idle < BigInt(d.credit.available) && (
+                <span class="small muted">the pool has only this much free now</span>
+              )}
             </div>
             <div>
               <span class="label">Owed</span>

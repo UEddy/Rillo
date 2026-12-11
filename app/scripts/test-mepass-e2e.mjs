@@ -93,7 +93,7 @@ try {
   await p.waitForSelector("h1");
   check((await p.textContent("h1")) === "Read-only inside ME Pass", "?v=borrow shows the read-only notice");
   check(errors.length === 0, `no page errors${errors.length ? ": " + errors.slice(0, 3).join(" | ") : ""}`);
-  check(refused.every((q) => q === "credit_by_address" || q === "did"), `the only chain refusals are "no ME ID on this address" (the Did lookup and credit_by_address)${refused.length ? ` (${refused.join(", ")})` : ""}`);
+  check(refused.every((q) => q === "credit_by_address" || q === "did" || q === "agent_line"), `the only chain refusals are "no ME ID on this address" (the Did lookup and credit_by_address) and "not an agent" (agent_line)${refused.length ? ` (${refused.join(", ")})` : ""}`);
   await ctx.close();
 
   // a host that sends a bad address

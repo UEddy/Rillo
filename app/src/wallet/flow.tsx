@@ -228,7 +228,7 @@ function Refusal({ reason, raw }: { reason?: string; raw: string }) {
   return (
     <Notice tone="bad" title="The contract would refuse this." live>
       <p>
-        It says: <q>{r}</q>.
+        It says: <q>{r.replace(/\.+$/, "")}</q>.
       </p>
       {fix && <p>{fix}</p>}
       {/faucet/.test(fix ?? "") && (
@@ -256,6 +256,8 @@ type Phase =
   | { k: "checking" }
   | { k: "ready"; sim: Simulation; built: Built }
   | { k: "refused"; reason?: string; raw: string }
+  /** The form's own check, before anything is asked of the chain. */
+  | { k: "invalid"; message: string }
   | { k: "signing"; sim: Simulation; built: Built }
   | { k: "waiting"; hash: string }
   | { k: "done"; hash: string; events: TxEvent[] }
@@ -285,7 +287,7 @@ export function Action(props: {
   const check = async () => {
     const b = props.build();
     if ("invalid" in b) {
-      setPh({ k: "refused", raw: b.invalid, reason: b.invalid });
+      setPh({ k: "invalid", message: b.invalid });
       return;
     }
     if (!sender) {
@@ -346,7 +348,7 @@ export function Action(props: {
   return (
     <div class="action">
       {props.risk && <p class="small muted" style={{ marginTop: 12 }}>{props.risk}</p>}
-      {(ph.k === "idle" || ph.k === "refused" || ph.k === "failed" || (ph.k === "done" && !props.finalOnceDone)) && (
+      {(ph.k === "idle" || ph.k === "refused" || ph.k === "invalid" || ph.k === "failed" || (ph.k === "done" && !props.finalOnceDone)) && (
         <div class="btnrow">
           <button class="btn primary" onClick={check} disabled={busy}>
             {props.check}
@@ -356,6 +358,11 @@ export function Action(props: {
       <div aria-live="polite" style={{ marginTop: 12 }}>
         {ph.k === "checking" && <p class="muted">Checking with the chain…</p>}
         {ph.k === "refused" && <Refusal reason={ph.reason} raw={ph.raw} />}
+        {ph.k === "invalid" && (
+          <p class="small warn" role="alert">
+            {ph.message}
+          </p>
+        )}
         {(ph.k === "ready" || ph.k === "signing") && (
           <Notice title={mock ? "What would happen (sample, not checked on chain)" : "What will happen, checked with the chain"}>
             {mock && props.mockPreview ? props.mockPreview(ph.built) : props.describe(ph.sim.events, ph.built)}

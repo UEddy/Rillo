@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "preact/hooks";
 import { api } from "../contract/api";
-import type { Config, CreditResponse, Loan } from "../contract/types";
+import type { AgentLine, Config, CreditResponse, Loan } from "../contract/types";
 import { ladderState, PROMOTION_WORDS } from "../contract/promotion";
 import { Ladder, Locks } from "../components/Ladder";
 import { Addr, Loading, Notice, ReadError, TxLink } from "../components/ui";
@@ -17,6 +17,8 @@ interface ScoreData {
   last: Awaited<ReturnType<ReturnType<typeof api>["lastPromotion"]>>;
   /** The record read by ME ID alone; it matches the one read through the address. */
   byDid?: CreditResponse;
+  /** Set when the address has no ME ID but is an AI agent on someone's credit line. */
+  line?: AgentLine | null;
 }
 
 async function load(address: string): Promise<ScoreData> {
@@ -30,7 +32,7 @@ async function load(address: string): Promise<ScoreData> {
       return undefined;
     }),
   ]);
-  if (!me) return { me, cfg, loans: [], last: null };
+  if (!me) return { me, cfg, loans: [], last: null, line: await a.agentLine(address).catch(() => null) };
   const [loans, last, byDid] = await Promise.all([
     a.loansByDid(me.did),
     a.lastPromotion(me.did).catch(() => null),
@@ -125,6 +127,20 @@ function Body({ d, now, address }: { d: ScoreData; now: number; address: string 
     prev.current = { address, tier: d.credit?.record.tier, status: Object.fromEntries(d.loans.map((l) => [l.id, l.status])) };
   });
 
+  if (!d.me && d.line) {
+    const l = d.line;
+    return (
+      <Notice title="An AI agent, not a person.">
+        <p>
+          Agents have no ME ID and no score of their own. This one borrows on a credit line from ME ID {l.did}: cap {mecNumber(l.cap)} MEC,{" "}
+          {mecNumber(l.outstanding)} MEC owed now{l.revoked ? ", line closed" : ""}. Whatever it borrows, that person owes.
+        </p>
+        <p>
+          <a href={href({ name: "score", address: l.owner })}>See the owner's score</a>
+        </p>
+      </Notice>
+    );
+  }
   if (!d.me) {
     return (
       <Notice title="No ME ID on this address, so no score.">
@@ -284,8 +300,9 @@ function Body({ d, now, address }: { d: ScoreData; now: number; address: string 
                 .slice()
                 .sort((x, y) => y.id - x.id)
                 .map((l) => {
-                  const [word, tone] = STATUS[l.status] ?? [l.status, ""];
                   const due = tsToMs(l.due_at);
+                  const late = l.status === "repaid" && l.closed_at != null && tsToMs(l.closed_at) > due;
+                  const [word, tone] = late ? ["Repaid late", "warn"] : (STATUS[l.status] ?? [l.status, ""]);
                   return (
                     <li key={l.id}>
                       <span class="k">

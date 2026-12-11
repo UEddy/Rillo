@@ -1,0 +1,71 @@
+{
+  "contract": "me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu",
+  "chain": "mechain_400-1",
+  "finished": "2026-12-11T04:05:33.459Z",
+  "borrower": "me1fpcsz0ldu7wy3wqf2jk5u6hzsatrqrqrmkaus6",
+  "did": "2612107060538",
+  "lender": "me1pvkzqy7h2c35ttpj077qlsfszym2mx70tq9ey5",
+  "sponsor": "me1dydk7m4gu29sejwdul98qtsxwtdux5ttngtekp",
+  "before": {
+    "tier": 1,
+    "limit": "50000000",
+    "score": 400
+  },
+  "after": {
+    "tier": 2,
+    "limit": "100000000",
+    "score": 425
+  },
+  "borrowerNetUmec": "-250000",
+  "feeUmec": "250000",
+  "steps": [
+    {
+      "id": "fund_lender",
+      "title": "Deployer sends the lender 0.9 MEC",
+      "hash": "EBC23A94538E7B5ABF704D0C26338E4CF6F68926550EFFC81ABACBF6B9DAD6C4",
+      "height": 5784475,
+      "ok": true,
+      "result": "sent"
+    },
+    {
+      "id": "deposit_first_loss",
+      "title": "Lender deposits 0.15 MEC in first-loss",
+      "hash": "97DCEAAAAD17DA0A4E34877D81C9333BBB46DE291D04C8CB3FDE08F4C5760324",
+      "height": 5784477,
+      "ok": true,
+      "result": "13958326586810 shares"
+    },
+    {
+      "id": "deposit_senior",
+      "title": "Lender deposits 0.7 MEC in senior",
+      "hash": "435F910F2BF507BEFBB5BD395A54E2BA6B802BEFD5C64DB1E7AA60EA49057324",
+      "height": 5784478,
+      "ok": true,
+      "result": "68334510639095 shares"
+    },
+    {
+      "id": "grant_gas",
+      "title": "Rillo's sponsor grants the borrower gas: up to 0.01 MEC, contract calls only, for 7 days",
+      "hash": "BCE5C40ED5E3E9DDB3D74385EDBD59C04581F863B5E5ABA718843AAC35B69A0B",
+      "height": 5784479,
+      "ok": true,
+      "result": "allowance until 2026-12-18T04:04:02.000Z"
+    },
+    {
+      "id": "borrow",
+      "title": "Borrower borrows 0.25 MEC (half the 0.5 MEC limit); gas paid by the sponsor",
+      "hash": "6A9B040ED3A497E9EDC149E580D6B0BDE1D0098F20BC5D08AE5522F58DF971E5",
+      "height": 5784481,
+      "ok": true,
+      "result": "loan #8; the borrower's balance rose by exactly 0.25 MEC"
+    },
+    {
+      "id": "repay",
+      "title": "Borrower repays 0.2525 MEC on time; gas paid by the sponsor",
+      "hash": "A8B23A93E4CF5409CCF00A382C6AFF0AE3FE8B3942CFDE2CF7AF43B4E65BECFB",
+      "height": 5784496,
+      "ok": true,
+      "result": "promotion=promoted, tier 2; the borrower's balance fell by exactly 0.2525 MEC"
+    }
+  ]
+}

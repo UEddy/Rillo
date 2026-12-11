@@ -12,6 +12,11 @@ import { BinaryWriter, BinaryReader } from "cosmjs-types/binary.js";
 export { SigningCosmWasmClient, CosmWasmClient } from "@cosmjs/cosmwasm-stargate";
 export { DirectSecp256k1HdWallet } from "@cosmjs/proto-signing";
 export { GasPrice, calculateFee } from "@cosmjs/stargate";
+// for demo/growth.mjs: a bank send and an x/feegrant gas allowance
+export { MsgSend } from "cosmjs-types/cosmos/bank/v1beta1/tx.js";
+export { MsgGrantAllowance } from "cosmjs-types/cosmos/feegrant/v1beta1/tx.js";
+export { AllowedMsgAllowance, BasicAllowance } from "cosmjs-types/cosmos/feegrant/v1beta1/feegrant.js";
+export { Timestamp } from "cosmjs-types/google/protobuf/timestamp.js";
 
 export const CHAIN_ID = "mechain_400-1";
 export const PREFIX = "me";
