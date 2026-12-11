@@ -179,7 +179,7 @@ function Body({ d, now, address }: { d: ScoreData; now: number; address: string 
             <b>{mecNumber(credit.limit)}</b>
           </div>
           <div>
-            <span class="label">Can borrow</span>
+            <span class="label">Credit free</span>
             <b>{mecNumber(credit.available)}</b>
           </div>
           <div>
@@ -188,7 +188,8 @@ function Body({ d, now, address }: { d: ScoreData; now: number; address: string 
           </div>
         </div>
         <p class="small muted" style={{ marginTop: 8 }}>
-          In MEC. ME ID {me!.did}, {canBorrow ? "advanced" : `level ${me!.level}, needs level ${cfg.min_kyc_level} to borrow`}.
+          In MEC. ME ID {me!.did}, {canBorrow ? "advanced" : `level ${me!.level}, needs level ${cfg.min_kyc_level} to borrow`}. A loan uses its{" "}
+          {cfg.fee_bps / 100}% fee from the free credit too, and can't be more than the pool has free; Borrow shows the exact most.
         </p>
       </div>
 

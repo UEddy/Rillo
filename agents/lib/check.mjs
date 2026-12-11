@@ -14,7 +14,7 @@ export async function checkLcd(lcd, log) {
 /** The contract to check, or null with a plain note when none is set. */
 export function contractOrNote(contract, log, what) {
   if (contract) return contract;
-  log.info(`no contract set (--contract or RILLO_CONTRACT): the Rillo demo copy isn't deployed yet, so ${what} could not be checked yet. Everything above was.`);
+  log.info(`no contract set (--contract or RILLO_CONTRACT): pass the demo copy's address (README, \"Live on ME Hub testnet\") to check ${what} too. Everything above was checked.`);
   return null;
 }
 

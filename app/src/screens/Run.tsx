@@ -31,7 +31,8 @@ export function Run() {
         <h1>{a.mock ? "Sample run" : "Recorded run"}</h1>
         <p class="lead" style={{ marginTop: 12 }}>
           Every transaction this copy of Rillo has recorded, read from the chain: the deploy, one borrower start to finish on
-          10-minute loans instead of 14 days, the same borrower in the web app, an upgrade and an ME fixed deposit.
+          10-minute loans instead of 14 days, the same borrower in the web app, an upgrade, an ME fixed deposit, a bigger pool
+          with gas paid by Rillo, and the agents on their own runs.
           {a.mock && " Each step links to its transaction once the run is sent to testnet."}
         </p>
         {!a.mock && (

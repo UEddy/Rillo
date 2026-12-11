@@ -227,10 +227,18 @@ function Refusal({ reason, raw }: { reason?: string; raw: string }) {
   const fix = explain(r);
   return (
     <Notice tone="bad" title="The contract would refuse this." live>
-      <p>
-        It says: <q>{r.replace(/\.+$/, "")}</q>.
-      </p>
-      {fix && <p>{fix}</p>}
+      {fix ? (
+        <>
+          <p>{fix}</p>
+          <p class="small muted">
+            The contract's words: <q>{r.replace(/\.+$/, "")}</q>.
+          </p>
+        </>
+      ) : (
+        <p>
+          It says: <q>{r.replace(/\.+$/, "")}</q>.
+        </p>
+      )}
       {/faucet/.test(fix ?? "") && (
         <p>
           <a href={FAUCET} target="_blank" rel="noopener">
@@ -305,7 +313,8 @@ export function Action(props: {
         else throw e;
       }
     } catch (e) {
-      if (e instanceof ChainError) setPh({ k: "refused", reason: e.reason, raw: e.message });
+      // a ChainError with no HTTP status never reached the node (offline, timeout): not a refusal
+      if (e instanceof ChainError && e.status !== undefined) setPh({ k: "refused", reason: e.reason, raw: e.message });
       else setPh({ k: "failed", message: (e as Error).message });
     }
   };

@@ -184,7 +184,7 @@ The demo copy (shortened terms, DEMO.md) runs on `mechain_400-1`:
   After the run, the underwriter was started by hand and cleared the cap it had set, writing its reason on
   chain. Nothing runs the agents on a schedule yet (`agents.yml` is off until the repo is public).
 - **A bigger pool, tier 2, gas paid by Rillo:** [`demo/runs/me170zs9uj….growth.md`](demo/runs/me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu.growth.md).
-  A lender adds 0.85 MEC (first-loss first). Rillo's sponsor key grants the borrower gas through x/feegrant
+  A lender adds 0.85 MEC (first-loss first). Rillo's sponsor key (the deployer key, in this demo) grants the borrower gas through x/feegrant
   (contract calls only, 0.01 MEC cap, 7 days). The borrower borrows half the 0.5 MEC limit and repays on time
   with `fee.granter` set, so the loan cost them the 1% fee and nothing else. That repayment promoted them to
   tier 2 (1 MEC limit, score 425).
