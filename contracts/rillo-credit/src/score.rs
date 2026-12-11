@@ -43,12 +43,29 @@ pub fn compute(r: &CreditRecord) -> ScoreBreakdown {
     }
 }
 
+/// The lowest score each tier may lend at: tier 1 needs 300, tier 2 and above 400
+/// (Eddy, 2026-12-11). The tier moves only on repayment history (promotion_check); the
+/// score caps the tier the limit is read from. 300 is also the scale's floor, so every
+/// record qualifies for tier 1; the cut that bites is tier 2's.
+pub const TIER_MIN_SCORE: [u32; 3] = [0, 300, 400];
+
+/// The tier the limit is read from: the record's tier, held down to the highest tier
+/// whose minimum score this score meets.
+pub fn effective_tier(tier: u8, score: u32) -> u8 {
+    let mut t = tier;
+    while t > 0 && score < TIER_MIN_SCORE[(t as usize).min(TIER_MIN_SCORE.len() - 1)] {
+        t -= 1;
+    }
+    t
+}
+
 /// The most this ME ID may owe right now, before subtracting what it owes.
 pub fn credit_limit(cfg: &Config, r: &CreditRecord) -> Uint128 {
     if r.unresolved_defaults > 0 || cfg.limit_ladder.is_empty() {
         return Uint128::zero();
     }
-    let idx = (r.tier as usize).min(cfg.limit_ladder.len() - 1);
+    let tier = effective_tier(r.tier, compute(r).score);
+    let idx = (tier as usize).min(cfg.limit_ladder.len() - 1);
     let ladder = cfg.limit_ladder[idx];
     match r.cap {
         Some(c) => ladder.min(c),

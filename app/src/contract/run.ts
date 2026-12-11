@@ -2,10 +2,10 @@
 // each transaction's memo, so the app can rebuild the recorded run straight
 // from the chain. Keep these ids in sync with STEPS in demo/run.mjs.
 
-export type Actor = "lender" | "borrower" | "agent" | "keeper" | "underwriter" | "signer" | "second" | "deployer" | "shop" | "outsider" | "sub";
+export type Actor = "lender" | "borrower" | "agent" | "keeper" | "underwriter" | "signer" | "second" | "deployer" | "shop" | "outsider" | "sub" | "newcomer";
 
 /** Which record a step belongs to; the Run screen shows each as its own section. */
-export type Phase = "deploy" | "run" | "app" | "migrate" | "commitment" | "agents" | "growth" | "paylater" | "link";
+export type Phase = "deploy" | "run" | "app" | "migrate" | "commitment" | "agents" | "growth" | "paylater" | "link" | "overdue";
 
 export interface StepDef {
   id: string;
@@ -96,6 +96,15 @@ export const STEPS: StepDef[] = [
   // demo/agentline.mjs (0.4.1): the owner's own wallet can't be its agent, even unlinked
   { id: "link_unlink", phase: "link", actor: "sub", title: "The EVM wallet unlinks itself", why: "ME still lists it as the ME ID's sub-account." },
   { id: "link_self_agent", phase: "link", actor: "borrower", title: "The borrower offers their own unlinked EVM wallet an agent line", why: "Refused since 0.4.1: the sub-account ME lists is the same person, linked or not.", refused: true },
+  { id: "overdue_fund", phase: "overdue", actor: "deployer", title: "The deployer sends the new borrower gas money", why: "" },
+  { id: "overdue_first_borrow", phase: "overdue", actor: "newcomer", title: "A new ME ID borrows half its tier-0 limit", why: "A second person, with a testnet ME ID from ME's faucet page and nothing borrowed before." },
+  { id: "overdue_first_repay", phase: "overdue", actor: "newcomer", title: "Repaid on time: tier 1, and the pay-later shop now quotes it", why: "" },
+  { id: "overdue_small_borrow", phase: "overdue", actor: "newcomer", title: "A small loan, left unpaid", why: "" },
+  { id: "overdue_second_borrow", phase: "overdue", actor: "newcomer", title: "Inside that loan's grace, a second loan of half the limit", why: "Inside grace, borrowing still works." },
+  { id: "overdue_refused_borrow", phase: "overdue", actor: "newcomer", title: "Past due and grace, unmarked: another loan is asked for", why: "Nobody has marked the small loan defaulted, yet the ME ID can't borrow; the credit query shows nothing available.", refused: true },
+  { id: "overdue_refused_checkout", phase: "overdue", actor: "newcomer", title: "The same buyer checks out at the pay-later shop", why: "The shop reads Rillo's available credit, so it says no too, with no change to the shop.", refused: true },
+  { id: "overdue_second_repay", phase: "overdue", actor: "newcomer", title: "The second loan is repaid on time, with no promotion", why: "No tier can be earned while another loan of the ME ID is past grace (promotion: overdue)." },
+  { id: "overdue_small_repay", phase: "overdue", actor: "newcomer", title: "The small loan is repaid, late", why: "Late costs a tier and score; credit is available again." },
   { id: "freeze_sub_borrow", phase: "link", actor: "sub", title: "The linked EVM wallet borrows and doesn't pay it back", why: "" },
   { id: "freeze_refused_frozen", phase: "link", actor: "borrower", title: "After the keeper marks it defaulted, the main wallet tries to borrow", why: "The default is on the ME ID, so every wallet of that person is frozen.", refused: true },
   { id: "freeze_refused_frozen_agent", phase: "link", actor: "agent", title: "The ME ID's AI agent tries to borrow on its line", why: "An agent borrows on its owner's record, so it is frozen too.", refused: true },
@@ -126,17 +135,19 @@ export const ACTOR_LABEL: Record<Actor, string> = {
   shop: "Shop",
   outsider: "No ME ID",
   sub: "EVM wallet",
+  newcomer: "New borrower",
 };
 
 export const PHASES: { phase: Phase; title: string; lead: string; record: string }[] = [
   { phase: "deploy", title: "Deploy and hand-over", lead: "Both admin powers move from the deployer to the 2-of-3 multisig.", record: "DEPLOY.md" },
   { phase: "run", title: "The lifecycle", lead: "One borrower, start to finish, on a shortened copy: 10-minute loans instead of 14 days.", record: "demo/runs" },
   { phase: "app", title: "In the web app, with Meta Earth Wallet", lead: "The same borrower, signing in ME's own wallet extension.", record: "demo/runs/wallet-e2e.md" },
-  { phase: "migrate", title: "Upgrades, two of three signers each time", lead: "0.3.1 followed ME Hub testnet to med v2.0.20. 0.4.0 added linked wallets; 0.4.1 closed a gap in them; 0.4.2 stops borrowing once a loan is past grace, marked or not. Same address, same state.", record: "SECURITY.md" },
+  { phase: "migrate", title: "Upgrades, two of three signers each time", lead: "0.3.1 followed ME Hub testnet to med v2.0.20. 0.4.0 added linked wallets; 0.4.1 closed a gap in them; 0.4.2 stops borrowing once a loan is past grace, marked or not; 0.4.3 lets the score cap the tier, and shows a loan past grace to every app reading the record. Same address, same state.", record: "SECURITY.md" },
   { phase: "commitment", title: "ME fixed deposit: the commitment bonus", lead: "A locked ME Hub fixed deposit, read by the contract through ME's own query.", record: "demo/runs" },
   { phase: "growth", title: "A bigger pool, tier 2, and gas paid by Rillo", lead: "More money in both layers, then a second promotion, with the borrower's gas paid through an ME Hub fee grant.", record: "demo/runs" },
   { phase: "paylater", title: "Another app on the same record: pay later", lead: "A sample shop's own contract asks Rillo about the buyer before it fronts the money. One query; Rillo's record decides.", record: "demo/runs" },
   { phase: "link", title: "One person, two wallets, one record", lead: "An ME ID's EVM sub-account links itself and borrows on the same record. When it defaulted, the main wallet and the AI agent were refused too until it repaid; then the record climbed back.", record: "demo/runs" },
+  { phase: "overdue", title: "A loan past grace stops the ME ID", lead: "A second person, with a new testnet ME ID, lets a small loan run past due and grace. Before anyone marks it, the record shows nothing available, Rillo and the pay-later shop both refuse, and an on-time repayment earns no tier.", record: "demo/runs" },
   { phase: "agents", title: "The agents, on their own runs", lead: "Started by hand with their own keys, outside the scripted run: each acts only when its rules say so. An AI model ran the agent's line through the MCP server, and one of its repayments came late (demo/runs, .ai.md). The demo agent's line stays open.", record: "demo/runs" },
 ];
 
@@ -195,6 +206,8 @@ export const memoStepId = (memo: string): string | null => {
   if (link) return `link_${link[1]}`;
   const freeze = memo.match(/^rillo freeze: ([a-z_]+?)(?:_\d+)?$/);
   if (freeze) return `freeze_${freeze[1]}`;
+  const overdue = memo.match(/^rillo overdue: ([a-z_]+)$/);
+  if (overdue) return `overdue_${overdue[1]}`;
   if (memo === "rillo mcp: agent_borrow") return "ai_borrow";
   if (memo === "rillo mcp: repay") return "ai_repay";
   if (/^rillo underwriter: /.test(memo)) return "agents_underwriter";
