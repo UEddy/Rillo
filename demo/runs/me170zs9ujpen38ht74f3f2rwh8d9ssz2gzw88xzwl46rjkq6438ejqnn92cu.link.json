@@ -1,0 +1,137 @@
+{
+  "contract": "me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu",
+  "shop": "me1q8afd22a4xc8cquen7zlzpuy8tqw0h63d0r38j45w5q5yl5wd09s3gtnmp",
+  "chain": "mechain_400-1",
+  "finished": "2026-12-11T09:13:04.907Z",
+  "main": "me1fpcsz0ldu7wy3wqf2jk5u6hzsatrqrqrmkaus6",
+  "sub": "me1ca92l7k03cmqnw4u00ksq2hl2zgc828pgywwph",
+  "did": "2612107060538",
+  "steps": [
+    {
+      "id": "sub_account",
+      "title": "The main account binds its EVM address as its ME sub-account (x/kyc MsgCreateSubAccount, done earlier)",
+      "hash": "38A5F62A15AAB1328F8D9C04757A7DF4219D4B0374A437C1D4127B19A2299CA3",
+      "height": 5788028,
+      "refused": false,
+      "signer": "main (secp256k1)",
+      "result": "ME lists me1ca92l7k03cmqnw4u00ksq2hl2zgc828pgywwph under ME ID 2612107060538"
+    },
+    {
+      "id": "gas",
+      "title": "The deployer sends the sub-account gas money",
+      "hash": "CB2C3D373FDAA07036DCFA50F650DE3BA89455F50ADCCA558E0AD9EE68126E7F",
+      "height": 5788230,
+      "refused": false,
+      "signer": "deployer (secp256k1)",
+      "result": "0.02 MEC"
+    },
+    {
+      "id": "borrow_unlinked",
+      "title": "Before linking, the sub-account tries to borrow",
+      "hash": "68A1110F68812AC43A0D795AB9D3C43831136FA6DF1DBC27E861E386F033A9CD",
+      "height": 5788232,
+      "refused": true,
+      "signer": "sub (eth_secp256k1)",
+      "result": "refused: this address has no ME ID"
+    },
+    {
+      "id": "link_stranger",
+      "title": "A wallet ME doesn't list tries to link to the same ME ID",
+      "hash": "E4988FA242295A4B188381ED52F1AE195BE2614645764353CC5B784F2AD1827D",
+      "height": 5788233,
+      "refused": true,
+      "signer": "deployer (secp256k1)",
+      "result": "refused: ME does not list this wallet as the sub-account of that address's ME ID"
+    },
+    {
+      "id": "link",
+      "title": "The sub-account links itself to its ME ID",
+      "hash": "0BC40733CBC02E0FC04C46603A8FEDCE2D66131766DAFE034B038535CD0CDE34",
+      "height": 5788235,
+      "refused": false,
+      "signer": "sub (eth_secp256k1)",
+      "result": "linked to me1fpcsz0ldu7wy3wqf2jk5u6hzsatrqrqrmkaus6, ME ID 2612107060538"
+    },
+    {
+      "id": "borrow",
+      "title": "The sub-account borrows",
+      "hash": "7BF57BB7977C35AC6E40D3664B0EEC30AFDEEC19A475C2CEE38032D76F0F3D82",
+      "height": 5788237,
+      "refused": false,
+      "signer": "sub (eth_secp256k1)",
+      "result": "loan 9: 0.05 MEC on ME ID 2612107060538, sent to the sub-account"
+    },
+    {
+      "id": "checkout",
+      "title": "At the pay-later shop (code 112, unchanged since before 0.4.0), the sub-account checks out",
+      "hash": "FAEFE1307DDDDA06D84F5F7A812F6B03E4DE260E730EAC6650F49678EB909D55",
+      "height": 5788239,
+      "refused": false,
+      "signer": "sub (eth_secp256k1)",
+      "result": "order 2: 0.01 MEC on ME ID 2612107060538; the seller is paid"
+    },
+    {
+      "id": "checkout_main",
+      "title": "The main account tries a second order at the shop",
+      "hash": "4A4403074C27051B34B58D4BF48CF5658DD82C21A37FBC79DBEC71A36FC2D117",
+      "height": 5788240,
+      "refused": true,
+      "signer": "main (secp256k1)",
+      "result": "refused: this ME ID already has open order 2 here; pay it first"
+    },
+    {
+      "id": "pay",
+      "title": "The sub-account pays the order back",
+      "hash": "D0B4C491CC3E7ACE64306F0A77979BB25B88C7BA94F3CC7B1F6E72397812D391",
+      "height": 5788242,
+      "refused": false,
+      "signer": "sub (eth_secp256k1)",
+      "result": "order 2 paid"
+    },
+    {
+      "id": "repay",
+      "title": "The sub-account repays the loan",
+      "hash": "4F20FFE730DAF701DCB9B2ED5134D3516617B2BE9832277BCB17ED80A890023C",
+      "height": 5788244,
+      "refused": false,
+      "signer": "sub (eth_secp256k1)",
+      "result": "0.0505 MEC; on time: true, promotion: low_utilization"
+    }
+  ],
+  "record_before": {
+    "did": "2612107060538",
+    "first_seen": "1796939517893011034",
+    "loans_taken": 8,
+    "active_loans": 0,
+    "repaid_on_time": 3,
+    "repaid_late": 1,
+    "defaults": 1,
+    "unresolved_defaults": 0,
+    "total_borrowed": "80000000",
+    "total_repaid": "80800000",
+    "outstanding": "0",
+    "tier": 2,
+    "last_promoted_at": "1796961925207456247",
+    "cap": null,
+    "commitment_verified": true,
+    "last_activity": "1796961925207456247"
+  },
+  "record_after": {
+    "did": "2612107060538",
+    "first_seen": "1796939517893011034",
+    "loans_taken": 9,
+    "active_loans": 0,
+    "repaid_on_time": 3,
+    "repaid_late": 1,
+    "defaults": 1,
+    "unresolved_defaults": 0,
+    "total_borrowed": "85000000",
+    "total_repaid": "85850000",
+    "outstanding": "0",
+    "tier": 2,
+    "last_promoted_at": "1796961925207456247",
+    "cap": null,
+    "commitment_verified": true,
+    "last_activity": "1796980376449002346"
+  }
+}

@@ -3,13 +3,14 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "node --test roles.test.mjs multisig.test.mjs audit3.test.mjs",
+    "test": "node --test roles.test.mjs multisig.test.mjs audit3.test.mjs ethsign.test.mjs",
     "check": "node deploy.mjs instantiate.demo.json --check",
     "deploy:demo": "node deploy.mjs instantiate.demo.json",
     "demo:dry-run": "node ../demo/run.mjs --dry-run"
   },
   "dependencies": {
     "@cosmjs/cosmwasm-stargate": "0.32.4",
+    "@cosmjs/crypto": "0.32.4",
     "@cosmjs/encoding": "0.32.4",
     "@cosmjs/proto-signing": "0.32.4",
     "@cosmjs/stargate": "0.32.4",

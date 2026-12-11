@@ -36,6 +36,8 @@ export interface Api {
   pool(): Promise<PoolResponse>;
   meId(address: string): Promise<MeId | null>;
   creditByAddress(address: string): Promise<CreditResponse>;
+  /** The main account a wallet linked itself to (contract 0.4.0: an ME ID's EVM sub-account); null if none. */
+  linkedWallet(address: string): Promise<string | null>;
   /** The same record asked for by ME ID alone, with no address: the key the contract stores it under. */
   creditByDid(did: string): Promise<CreditResponse>;
   loansByDid(did: string): Promise<Loan[]>;
@@ -90,6 +92,7 @@ const mockApi: Api = {
   pool: () => delay(M.mockPool),
   meId: (a) => delay(a in M.mockMeIds ? M.mockMeIds[a] : null),
   creditByAddress: (a) => (M.mockCredit[a] ? delay(M.mockCredit[a]) : notFound("this address has no ME ID")),
+  linkedWallet: () => delay(null),
   creditByDid: (d) => {
     const hit = Object.values(M.mockCredit).find((c) => c.record.did === d);
     return hit ? delay(hit) : notFound("no credit record for this ME ID");
@@ -134,12 +137,16 @@ function describe(id: string | null, t: lcd.TxResponse): string {
   const m = (k: string) => (a(k) ? `${mecNumber(a(k)!)} MEC` : "");
   if (t.code !== 0) {
     const reason = lcd.contractReason(t.raw_log) ?? t.raw_log;
-    if (id?.startsWith("paylater_")) return `Refused: ${shopWords(reason)}`;
+    if (id?.startsWith("paylater_") || id === "link_checkout_main") return `Refused: ${shopWords(reason)}`;
     return `Refused: ${reason}`;
   }
-  if (id === "growth_fund_lender") {
+  if (id === "link_sub_account") {
+    const m = t.tx.body.messages[0] as { sub_account?: string };
+    return `ME now lists ${shortAddr(m.sub_account ?? "")} as this ME ID's sub-account`;
+  }
+  if (id === "growth_fund_lender" || id === "link_gas") {
     const m = t.tx.body.messages[0] as { amount?: { amount: string }[] };
-    return `${mecNumber(m.amount?.[0]?.amount ?? "0")} MEC sent to the lender`;
+    return `${mecNumber(m.amount?.[0]?.amount ?? "0")} MEC sent to the ${id === "link_gas" ? "EVM wallet" : "lender"}`;
   }
   if (id === "growth_grant_gas") {
     const m = t.tx.body.messages[0] as {
@@ -199,6 +206,10 @@ function describe(id: string | null, t: lcd.TxResponse): string {
       return `Admin hand-over offered to ${shortAddr(a("pending") ?? "")}: it must accept`;
     case "rillo/accept_admin":
       return `Rillo's admin is now ${shortAddr(a("admin") ?? "")}`;
+    case "rillo/link_wallet":
+      return `Linked to ${shortAddr(a("main") ?? "")}: ME ID ${a("did")}'s record now answers for this wallet`;
+    case "rillo/unlink_wallet":
+      return "Link ended";
     case "rillo/revoke_agent_line":
       return "Line closed";
     case "rillo/set_cap":
@@ -206,6 +217,12 @@ function describe(id: string | null, t: lcd.TxResponse): string {
     default:
       return id ? (stepById.get(id)?.title ?? "") : (a("action") ?? "");
   }
+}
+
+/** Who signed: a contract call's sender, an x/kyc message's creator, a bank send's from_address. */
+function signerOf(t: lcd.TxResponse): string {
+  const m = t.tx.body.messages[0] as { sender?: string; creator?: string; from_address?: string } | undefined;
+  return m?.sender ?? m?.creator ?? m?.from_address ?? "";
 }
 
 function liveApi(contract: string): Api {
@@ -216,6 +233,7 @@ function liveApi(contract: string): Api {
     pool: () => lcd.smart<PoolResponse>(contract, { pool: {} }),
     meId: (a) => lcd.meId(a),
     creditByAddress: (a) => lcd.smart<CreditResponse>(contract, { credit_by_address: { address: a } }),
+    linkedWallet: (a) => lcd.smart<string | null>(contract, { linked_wallet: { address: a } }),
     creditByDid: (d) => lcd.smart<CreditResponse>(contract, { credit: { did: d } }),
     loansByDid: async (d) => (await lcd.smart<LoansResponse>(contract, { loans_by_did: { did: d, limit: 30 } })).loans,
     lastPromotion: async (d) => {
@@ -298,7 +316,8 @@ function liveApi(contract: string): Api {
         creator ? lcd.creatorTxs(creator, 200).then((ts) => ts.filter(toUs)).catch(() => []) : [],
         // demo/growth.mjs: the creator key funds the lender and grants gas; neither is a contract call
         // demo/paylater.mjs: the same key uploads and opens the sample shop
-        creator ? lcd.senderTxs(creator).then((ts) => ts.filter((t) => /^(rillo growth: |rillo paylater: |rillo-paylater \d)/.test(t.tx.body.memo))).catch(() => []) : [],
+        // demo/link.mjs: and sends the linked wallet its gas money
+        creator ? lcd.senderTxs(creator).then((ts) => ts.filter((t) => /^(rillo growth: |rillo paylater: |rillo-paylater \d|rillo link: )/.test(t.tx.body.memo))).catch(() => []) : [],
         PAYLATER_SHOP ? lcd.contractTxs(PAYLATER_SHOP, 50).catch(() => []) : [],
       ]);
       // the fixed deposit behind a verified commitment is a tx to ME's wstaking module, not to Rillo
@@ -306,8 +325,15 @@ function liveApi(contract: string): Api {
         ...new Set(own.filter((t) => lcd.wasmAttr(t.events, "action") === "rillo/verify_commitment").map((t) => t.tx.body.messages[0]?.sender ?? "")),
       ].filter(Boolean);
       const deposits = (await Promise.all(committers.map((c) => lcd.sctDepositTxs(c).catch(() => [])))).flat();
+      // a linked wallet's ME sub-account is bound by its main account in ME's x/kyc, not through Rillo
+      const mains = [
+        ...new Set(own.filter((t) => lcd.wasmAttr(t.events, "action") === "rillo/link_wallet").map((t) => lcd.wasmAttr(t.events, "main") ?? "")),
+      ].filter(Boolean);
+      const binds = (
+        await Promise.all(mains.map((m) => lcd.senderTxs(m).then((ts) => ts.filter((t) => t.tx.body.memo === "rillo link: ME sub-account")).catch(() => [])))
+      ).flat();
       const seen = new Set<string>();
-      const txs = [...own, ...adm, ...byCreator, ...bySponsor, ...shop, ...deposits]
+      const txs = [...own, ...adm, ...byCreator, ...bySponsor, ...shop, ...deposits, ...binds]
         .filter((t) => (seen.has(t.txhash) ? false : (seen.add(t.txhash), true)))
         .sort((x, y) => Number(x.height) - Number(y.height));
       return txs
@@ -318,7 +344,7 @@ function liveApi(contract: string): Api {
             step: id ? (stepById.get(id) ?? null) : null,
             memo: t.tx.body.memo,
             hash: t.txhash,
-            signer: t.tx.body.messages[0]?.sender ?? "",
+            signer: signerOf(t),
             timeMs: Date.parse(t.timestamp),
             height: Number(t.height),
             ok: t.code === 0,

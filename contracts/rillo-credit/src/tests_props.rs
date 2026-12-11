@@ -6,7 +6,9 @@
 //! - a vault pays only its own ME ID's loans, and never more than it holds;
 //! - a freeze ends only when that ME ID's defaulted debt is repaid;
 //! - the underwriter's cap never lifts a limit above the ladder (in check_invariant);
-//! - score always 300..=850 (in check_invariant).
+//! - score always 300..=850 (in check_invariant);
+//! - a linked wallet borrows only while it is linked and ME lists it as the ME ID's
+//!   sub-account, and its loans land on that ME ID's record.
 //!
 //! PROPTEST_CASES raises the number of seeds (default 512 per property here).
 
@@ -17,7 +19,7 @@ use proptest::prelude::*;
 
 use crate::error::ContractError;
 use crate::msg::{ExecuteMsg, QueryMsg, TrancheKind};
-use crate::state::{LoanStatus, LINES, OFFERS, VAULTS};
+use crate::state::{LoanStatus, LINES, OFFERS, VAULTS, WALLET_LINKS};
 use crate::tests::{attr, DAY, T};
 
 const HUMANS: [&str; 3] = ["alice", "bob", "carol"];
@@ -110,6 +112,12 @@ enum Act {
     Donate(u128),
     /// ME moves alice's ME ID to a new address (once).
     MoveAlice,
+    /// bob's EVM sub-account links itself to bob's ME ID
+    LinkBob,
+    /// bob's EVM sub-account borrows
+    LinkedBorrow(u128),
+    /// ME drops or restores bob's sub-account binding
+    ToggleBobSub,
     Advance(u64),
 }
 
@@ -139,6 +147,9 @@ fn act() -> impl Strategy<Value = Act> {
         1 => Just(Act::Claim),
         1 => (1u128..10_000_000).prop_map(Act::Donate),
         1 => Just(Act::MoveAlice),
+        1 => Just(Act::LinkBob),
+        2 => amt.clone().prop_map(Act::LinkedBorrow),
+        1 => Just(Act::ToggleBobSub),
         4 => prop_oneof![1u64..3_600, DAY..3 * DAY, 7 * DAY..15 * DAY, 20 * DAY..30 * DAY].prop_map(Act::Advance),
     ]
 }
@@ -155,6 +166,7 @@ impl Sim {
         // every offer, accept, reject and cancel is a step of its own here
         t.auto_accept = false;
         t.human("dave", "did:me:dave", 1);
+        t.deps.querier.subs.insert("bob".into(), "bob_evm".into());
         t.fund_pool(300_000_000, 60_000_000);
         Sim { t, moved: false }
     }
@@ -534,7 +546,46 @@ impl Sim {
                 self.t.advance(s);
                 return;
             }
+            Act::LinkBob => (
+                false,
+                None,
+                self.t
+                    .exec("bob_evm", 0, ExecuteMsg::LinkWallet { main: "bob".into() }),
+            ),
+            Act::LinkedBorrow(amount) => (
+                true,
+                None,
+                self.t.exec(
+                    "bob_evm",
+                    0,
+                    ExecuteMsg::Borrow {
+                        amount: Uint128::new(amount),
+                    },
+                ),
+            ),
+            Act::ToggleBobSub => {
+                let subs = &mut self.t.deps.querier.subs;
+                if subs.remove("bob").is_none() {
+                    subs.insert("bob".into(), "bob_evm".into());
+                }
+                return;
+            }
         };
+
+        // a linked wallet borrows only on a link ME backs, and onto that ME ID's record
+        if let (Act::LinkedBorrow(_), Ok(r)) = (a, &res) {
+            let linked = WALLET_LINKS
+                .may_load(&self.t.deps.storage, &Addr::unchecked("bob_evm"))
+                .unwrap();
+            assert_eq!(linked, Some(Addr::unchecked("bob")), "borrowed unlinked");
+            assert_eq!(
+                self.t.deps.querier.subs.get("bob").map(String::as_str),
+                Some("bob_evm"),
+                "borrowed on a link ME dropped"
+            );
+            let id: u64 = attr(r, "loan_id").parse().unwrap();
+            assert_eq!(self.t.loan(id).did, "did:me:bob");
+        }
 
         // only an accepted, live line can borrow
         if let (Act::AgentBorrow { agent, .. }, Ok(_)) = (a, &res) {

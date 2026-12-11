@@ -10,7 +10,8 @@
 //    (multisig.mjs migrateThroughMultisig). The deployer has no power here: it only pays
 //    for the upload.
 // 4. Reads the chain back: Rillo runs the new code, its cw2 version is the new one, and both
-//    admins are still the multisig. Writes demo/runs/<rillo>.migrate.{json,md}.
+//    admins are still the multisig. Writes demo/runs/<rillo>.migrate-<version>.{json,md}
+//    (the 0.3.1 upgrade, run before versioned names, is demo/runs/<rillo>.migrate.{json,md}).
 //
 // Keys are read at hidden prompts only (lib.mjs). Testnet only, like every key here.
 
@@ -45,6 +46,7 @@ const admin = JSON.parse(readFileSync(resolve(adminPath), "utf8"));
 checkAdminConfig(admin, {});
 
 const wasm = readFileSync(WASM);
+const VERSION = readFileSync(new URL("../contracts/rillo-credit/Cargo.toml", import.meta.url), "utf8").match(/^version = "([^"]+)"/m)[1];
 const hash = createHash("sha256").update(wasm).digest("hex");
 if (hash !== RILLO_SHA256) {
   console.error(`refused: ${WASM} has sha256 ${hash}, not the recorded build ${RILLO_SHA256} (DEPLOY.md §1)`);
@@ -88,9 +90,9 @@ if (!codeId) {
   const d = await promptWallet(DirectSecp256k1HdWallet, "Deployer (pays for the upload only)");
   const dc = await SigningCosmWasmClient.connectWithSigner(RPC, d.wallet, { gasPrice: price });
   if ((await promptLine(`Upload ${wasm.length} bytes and migrate ${RILLO}? [y/N] `)).trim().toLowerCase() !== "y") process.exit(1);
-  const up = await dc.upload(d.address, wasm, "auto", "rillo-credit v0.3.1");
+  const up = await dc.upload(d.address, wasm, "auto", `rillo-credit v${VERSION}`);
   codeId = up.codeId;
-  note("upload", `Deployer uploads rillo-credit 0.3.1 (code ${codeId})`, up.transactionHash, `code ${codeId}, sha256 ${hash.slice(0, 8)}…`);
+  note("upload", `Deployer uploads rillo-credit ${VERSION} (code ${codeId})`, up.transactionHash, `code ${codeId}, sha256 ${hash.slice(0, 8)}…`);
 } else if ((await promptLine(`Migrate ${RILLO} to code ${codeId}? [y/N] `)).trim().toLowerCase() !== "y") process.exit(1);
 const onChain = String((await reader.getCodeDetails(codeId)).checksum).toLowerCase();
 if (onChain !== hash) throw new Error(`code ${codeId} has sha256 ${onChain}, not ${hash}`);
@@ -134,7 +136,8 @@ const rec = {
   problems,
 };
 mkdirSync(new URL("../demo/runs/", import.meta.url), { recursive: true });
-const base = new URL(`../demo/runs/${RILLO}.migrate`, import.meta.url).pathname;
+const name = `${RILLO}.migrate-${to.version}`;
+const base = new URL(`../demo/runs/${name}`, import.meta.url).pathname;
 writeFileSync(`${base}.json`, JSON.stringify(rec, null, 2) + "\n");
 writeFileSync(
   `${base}.md`,
@@ -155,7 +158,7 @@ writeFileSync(
     "",
   ].join("\n"),
 );
-console.log(`record    demo/runs/${RILLO}.migrate.md`);
+console.log(`record    demo/runs/${name}.md`);
 if (problems.length) {
   console.error(problems.join("\n"));
   process.exit(1);

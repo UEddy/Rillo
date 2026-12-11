@@ -2,10 +2,10 @@
 // each transaction's memo, so the app can rebuild the recorded run straight
 // from the chain. Keep these ids in sync with STEPS in demo/run.mjs.
 
-export type Actor = "lender" | "borrower" | "agent" | "keeper" | "underwriter" | "signer" | "second" | "deployer" | "shop" | "outsider";
+export type Actor = "lender" | "borrower" | "agent" | "keeper" | "underwriter" | "signer" | "second" | "deployer" | "shop" | "outsider" | "sub";
 
 /** Which record a step belongs to; the Run screen shows each as its own section. */
-export type Phase = "deploy" | "run" | "app" | "migrate" | "commitment" | "agents" | "growth" | "paylater";
+export type Phase = "deploy" | "run" | "app" | "migrate" | "commitment" | "agents" | "growth" | "paylater" | "link";
 
 export interface StepDef {
   id: string;
@@ -57,8 +57,8 @@ export const STEPS: StepDef[] = [
   { id: "app_deposit", phase: "app", actor: "lender", title: "Lender deposits in the web app", why: "ME's own wallet signs the contract call." },
   { id: "app_withdraw", phase: "app", actor: "lender", title: "Lender withdraws in the web app", why: "ME's own wallet signs the contract call." },
   { id: "app_fund_vault", phase: "app", actor: "borrower", title: "Borrower tops up the repayment vault in the web app", why: "ME's own wallet signs the contract call." },
-  // deploy/migrate.mjs: ME Hub changed a query, Rillo moved to 0.3.1 through the multisig
-  { id: "migrate_propose", phase: "migrate", actor: "signer", title: "Signer 1 proposes moving Rillo to 0.3.1", why: "Testnet's med v2.0.20 changed which fixed-deposit query a contract may call." },
+  // deploy/migrate.mjs, twice with the same memos: 0.3.1 (med v2.0.20 changed a query), 0.4.0 (linked wallets)
+  { id: "migrate_propose", phase: "migrate", actor: "signer", title: "Signer 1 proposes the upgrade", why: "The new code is already uploaded; nothing changes until two of three signers agree." },
   { id: "migrate_vote", phase: "migrate", actor: "signer", title: "Signer 2 votes yes", why: "Two of three agree." },
   { id: "migrate_execute", phase: "migrate", actor: "signer", title: "The multisig runs the migrate", why: "Same address and state, new code; the deployer took no part." },
   // demo/commitment.mjs, after the run: ME's second capability, a locked fixed deposit
@@ -82,6 +82,17 @@ export const STEPS: StepDef[] = [
   { id: "paylater_refused_open_order", phase: "paylater", actor: "borrower", title: "The buyer asks for a second order", why: "One open order per ME ID, whichever of its addresses asks.", refused: true },
   { id: "paylater_refused_overdue", phase: "paylater", actor: "borrower", title: "Past the term, the buyer asks again", why: "The unpaid order is overdue, so the ME ID waits until it is paid.", refused: true },
   { id: "paylater_pay", phase: "paylater", actor: "borrower", title: "The buyer pays the order back", why: "The ME ID is free to buy again. The buyer's Rillo record never changed: the shop only reads it." },
+  // demo/link.mjs, memos "rillo link: <step>": an ME ID's EVM sub-account shares its record (0.4.0)
+  { id: "link_sub_account", phase: "link", actor: "borrower", title: "The borrower binds their EVM address as ME sub-account", why: "ME's own x/kyc message: one EVM wallet per ME ID, made from the same key." },
+  { id: "link_gas", phase: "link", actor: "deployer", title: "The deployer sends the EVM wallet gas money", why: "" },
+  { id: "link_borrow_unlinked", phase: "link", actor: "sub", title: "Before linking, the EVM wallet tries to borrow", why: "ME's Did query doesn't resolve a sub-account, so to Rillo it is a stranger.", refused: true },
+  { id: "link_link_stranger", phase: "link", actor: "outsider", title: "A wallet ME doesn't list tries to link", why: "Rillo asks ME which wallet is this ME ID's sub-account; only that one may link.", refused: true },
+  { id: "link_link", phase: "link", actor: "sub", title: "The EVM wallet links itself", why: "Signed as eth_secp256k1. Rillo checks ME's answer now and on every later use." },
+  { id: "link_borrow", phase: "link", actor: "sub", title: "The EVM wallet borrows on the same record", why: "The loan is on the ME ID, not the wallet: one person, one limit." },
+  { id: "link_checkout", phase: "link", actor: "sub", title: "The EVM wallet checks out at the pay-later shop", why: "The shop's code predates linking and is unchanged: it asks Rillo, and Rillo knows the wallet now." },
+  { id: "link_checkout_main", phase: "link", actor: "borrower", title: "The main wallet asks the shop for a second order", why: "Same ME ID, so the same one open order.", refused: true },
+  { id: "link_pay", phase: "link", actor: "sub", title: "The EVM wallet pays the order back", why: "" },
+  { id: "link_repay", phase: "link", actor: "sub", title: "The EVM wallet repays the loan", why: "On time, and on the ME ID's one record." },
   // agents/, started by hand after the run, with memos "rillo underwriter: <action>" / "rillo keeper: <kind>"
   { id: "agents_underwriter", phase: "agents", actor: "underwriter", title: "The underwriting agent reviews the record", why: "Its hard rules decide; its reason is written on chain." },
   { id: "agents_keeper", phase: "agents", actor: "keeper", title: "The keeper acts on a due loan", why: "Not AI: it repays from the vault or marks a default, only when the chain says it may." },
@@ -100,16 +111,18 @@ export const ACTOR_LABEL: Record<Actor, string> = {
   deployer: "Deployer",
   shop: "Shop",
   outsider: "No ME ID",
+  sub: "EVM wallet",
 };
 
 export const PHASES: { phase: Phase; title: string; lead: string; record: string }[] = [
   { phase: "deploy", title: "Deploy and hand-over", lead: "Both admin powers move from the deployer to the 2-of-3 multisig.", record: "DEPLOY.md" },
   { phase: "run", title: "The lifecycle", lead: "One borrower, start to finish, on a shortened copy: 10-minute loans instead of 14 days.", record: "demo/runs" },
   { phase: "app", title: "In the web app, with Meta Earth Wallet", lead: "The same borrower, signing in ME's own wallet extension.", record: "demo/runs/wallet-e2e.md" },
-  { phase: "migrate", title: "Upgrade to 0.3.1", lead: "ME Hub testnet moved to med v2.0.20; two of three signers moved Rillo with it.", record: "SECURITY.md" },
+  { phase: "migrate", title: "Upgrades, two of three signers each time", lead: "0.3.1 followed ME Hub testnet to med v2.0.20. 0.4.0 added linked wallets. Same address, same state.", record: "SECURITY.md" },
   { phase: "commitment", title: "ME fixed deposit: the commitment bonus", lead: "A locked ME Hub fixed deposit, read by the contract through ME's own query.", record: "demo/runs" },
   { phase: "growth", title: "A bigger pool, tier 2, and gas paid by Rillo", lead: "More money in both layers, then a second promotion, with the borrower's gas paid through an ME Hub fee grant.", record: "demo/runs" },
   { phase: "paylater", title: "Another app on the same record: pay later", lead: "A sample shop's own contract asks Rillo about the buyer before it fronts the money. One query; Rillo's record decides.", record: "demo/runs" },
+  { phase: "link", title: "One person, two wallets, one record", lead: "An ME ID's EVM sub-account links itself and borrows on the same record. A default on either wallet freezes both.", record: "demo/runs" },
   { phase: "agents", title: "The agents, on their own runs", lead: "Started by hand with their own keys, outside the scripted run: each acts only when its rules say so.", record: "demo/runs" },
 ];
 
@@ -150,6 +163,9 @@ export const memoStepId = (memo: string): string | null => {
   const paylater = memo.match(/^rillo paylater: ([a-z_]+)$/);
   if (paylater) return `paylater_${paylater[1]}`;
   if (/^rillo-paylater \d/.test(memo)) return "paylater_upload";
+  if (memo === "rillo link: ME sub-account") return "link_sub_account";
+  const link = memo.match(/^rillo link: ([a-z_]+)$/);
+  if (link) return `link_${link[1]}`;
   if (/^rillo underwriter: /.test(memo)) return "agents_underwriter";
   if (/^rillo keeper: /.test(memo)) return "agents_keeper";
   return DEPLOY_MEMOS[memo] ?? null;

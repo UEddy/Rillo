@@ -8,10 +8,11 @@
 //! Requests are protobuf-encoded; wasmd v0.43 returns the response as proto
 //! JSON (original field names, enums as names, int64/uint64 as strings).
 
-use cosmwasm_std::{Addr, Binary, Coin, QuerierWrapper, QueryRequest, Timestamp, Uint128};
+use cosmwasm_std::{Addr, Binary, Coin, QuerierWrapper, QueryRequest, Storage, Timestamp, Uint128};
 use serde::Deserialize;
 
 use crate::error::ContractError;
+use crate::state::WALLET_LINKS;
 
 pub const DID_QUERY_PATH: &str = "/metaearth.did.Query/Did";
 pub const FIXED_DEPOSIT_QUERY_PATH: &str = "/metaearth.wstaking.Query/FixedDeposit";
@@ -26,6 +27,8 @@ pub struct MeIdentity {
     pub did: String,
     pub active: bool,
     pub kyc_level: u8,
+    /// The EVM wallet ME binds to this ME ID (x/kyc `MsgCreateSubAccount`), or "".
+    pub sub_account: String,
 }
 
 #[derive(Deserialize)]
@@ -44,6 +47,11 @@ struct DidInfoJson {
     status: String,
     #[serde(rename = "kycLevel")]
     kyc_level: String,
+    /// me-hub proto/metaearth/did/did.proto DidInfo field 7: the one EVM (eth_secp256k1)
+    /// address ME lets the holder bind, derived from the main account's own key
+    /// (x/kyc/keeper/msg_server_sub_account.go). Absent on older answers.
+    #[serde(default)]
+    sub_account: String,
 }
 
 #[derive(Deserialize)]
@@ -146,6 +154,7 @@ pub fn parse_did_response(bz: &[u8], queried: &str) -> Result<MeIdentity, Contra
         did: r.info.did,
         active: r.info.status == "DID_STATUS_ACTIVE" || r.info.status == "1",
         kyc_level: kyc_level_from_name(&r.info.kyc_level)?,
+        sub_account: r.info.sub_account,
     })
 }
 
@@ -187,13 +196,38 @@ pub fn query_identity(querier: &QuerierWrapper, addr: &Addr) -> Result<MeIdentit
     parse_did_response(bz.as_slice(), addr.as_str())
 }
 
-/// Require an active ME ID at or above `min_level`.
+/// An address's ME ID: its own, or, for a wallet linked with `LinkWallet`, the ME ID of the
+/// main account it was linked to, but only while ME still names that main account as the
+/// ME ID's address and this wallet as its `sub_account`. Both are re-read on every call, so
+/// a link ME no longer backs stops counting at once. The Did query itself doesn't resolve a
+/// sub-account (it answers "DID not found"), hence the stored hint.
+pub fn resolve_identity(
+    storage: &dyn Storage,
+    querier: &QuerierWrapper,
+    addr: &Addr,
+) -> Result<MeIdentity, ContractError> {
+    match query_identity(querier, addr) {
+        Err(ContractError::NoMeId {}) => {}
+        other => return other,
+    }
+    let main = WALLET_LINKS
+        .may_load(storage, addr)?
+        .ok_or(ContractError::NoMeId {})?;
+    let id = query_identity(querier, &main)?;
+    if id.sub_account != addr.as_str() {
+        return Err(ContractError::NoMeId {});
+    }
+    Ok(id)
+}
+
+/// Require an active ME ID at or above `min_level` (an address's own, or a linked wallet's).
 pub fn require_verified(
+    storage: &dyn Storage,
     querier: &QuerierWrapper,
     addr: &Addr,
     min_level: u8,
 ) -> Result<MeIdentity, ContractError> {
-    let id = query_identity(querier, addr)?;
+    let id = resolve_identity(storage, querier, addr)?;
     if !id.active {
         return Err(ContractError::MeIdInactive {});
     }
@@ -336,7 +370,8 @@ mod tests {
             MeIdentity {
                 did: "did:me:0x1234".into(),
                 active: true,
-                kyc_level: 2
+                kyc_level: 2,
+                sub_account: String::new(),
             }
         );
         // the same answer for another address: the ME ID now lives at me1xyz

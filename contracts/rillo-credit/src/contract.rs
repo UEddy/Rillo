@@ -6,7 +6,7 @@ use cw_storage_plus::Bound;
 use cw_utils::must_pay;
 
 use crate::error::ContractError;
-use crate::meid::{query_fixed_deposit, query_identity, require_verified};
+use crate::meid::{query_fixed_deposit, query_identity, require_verified, resolve_identity};
 use crate::msg::{
     AgentLinesResponse, ConfigUpdate, CreditResponse, ExecuteMsg, InstantiateMsg, LenderResponse,
     LineOffersResponse, LoansResponse, PoolResponse, QueryMsg, TrancheKind,
@@ -20,7 +20,7 @@ use crate::state::{
     AgentLine, Config, CreditRecord, LineOffer, Loan, LoanStatus, Pool, Tranche, ACTIVE_BY_DUE,
     CONFIG, JUNIOR, LINES, LINES_BY_DID, LOANS, LOANS_BY_DID, LOAN_SEQ, OFFERS, OFFERS_BY_AGENT,
     PENDING_ADMIN, POOL, RECORDS, SENIOR, SHARES, TRANCHE_JUNIOR, TRANCHE_SENIOR, UNLOCKS_AT,
-    VAULTS,
+    VAULTS, WALLET_LINKS,
 };
 
 const CONTRACT_NAME: &str = "crates.io:rillo-credit";
@@ -286,6 +286,8 @@ pub fn execute(
         ExecuteMsg::CancelAgentLine { agent } => exec_cancel_line(deps, info, agent),
         ExecuteMsg::FundVault {} => exec_fund_vault(deps, info),
         ExecuteMsg::WithdrawVault { amount } => exec_withdraw_vault(deps, info, amount),
+        ExecuteMsg::LinkWallet { main } => exec_link_wallet(deps, info, main),
+        ExecuteMsg::UnlinkWallet {} => exec_unlink_wallet(deps, info),
         ExecuteMsg::AgentBorrow { amount } => exec_agent_borrow(deps, env, info, amount),
         ExecuteMsg::AutoRepay { loan_id } => exec_auto_repay(deps, env, info, loan_id),
         ExecuteMsg::MarkDefault { loan_id } => exec_mark_default(deps, env, info, loan_id),
@@ -624,7 +626,7 @@ fn exec_borrow(
 ) -> Result<Response, ContractError> {
     no_funds(&info)?;
     let cfg = CONFIG.load(deps.storage)?;
-    let id = require_verified(&deps.querier, &info.sender, cfg.min_kyc_level)?;
+    let id = require_verified(deps.storage, &deps.querier, &info.sender, cfg.min_kyc_level)?;
     let (loan, _) = open_loan(
         deps,
         &env,
@@ -655,7 +657,7 @@ fn exec_agent_borrow(
         return Err(ContractError::LineInactive {});
     }
     // the owner must still be a verified human holding the same ME ID
-    let owner_id = require_verified(&deps.querier, &line.owner, cfg.min_kyc_level)?;
+    let owner_id = require_verified(deps.storage, &deps.querier, &line.owner, cfg.min_kyc_level)?;
     if owner_id.did != line.did {
         return Err(ContractError::LineInactive {});
     }
@@ -1008,7 +1010,7 @@ fn exec_verify_commitment(
 ) -> Result<Response, ContractError> {
     no_funds(&info)?;
     let cfg = CONFIG.load(deps.storage)?;
-    let id = require_verified(&deps.querier, &info.sender, cfg.min_kyc_level)?;
+    let id = require_verified(deps.storage, &deps.querier, &info.sender, cfg.min_kyc_level)?;
     let now = env.block.time;
     let mut rec = load_record(deps.storage, &id.did, now)?;
     if rec.commitment_verified {
@@ -1057,9 +1059,13 @@ fn exec_open_line(
 ) -> Result<Response, ContractError> {
     no_funds(&info)?;
     let cfg = CONFIG.load(deps.storage)?;
-    let owner_id = require_verified(&deps.querier, &info.sender, cfg.min_kyc_level)?;
+    let owner_id = require_verified(deps.storage, &deps.querier, &info.sender, cfg.min_kyc_level)?;
     let agent = deps.api.addr_validate(&agent)?;
     if agent == info.sender || agent == env.contract.address {
+        return Err(ContractError::SelfAgent {});
+    }
+    // nor a wallet of the same ME ID (its main account, or its linked sub-account)
+    if resolve_identity(deps.storage, &deps.querier, &agent).is_ok_and(|a| a.did == owner_id.did) {
         return Err(ContractError::SelfAgent {});
     }
     if cap.is_zero() {
@@ -1167,7 +1173,7 @@ fn exec_accept_line(
         return Err(ContractError::LineInactive {});
     }
     // the offer stands only while its owner still holds that ME ID, verified
-    let owner_id = require_verified(&deps.querier, &offer.owner, cfg.min_kyc_level)?;
+    let owner_id = require_verified(deps.storage, &deps.querier, &offer.owner, cfg.min_kyc_level)?;
     if owner_id.did != offer.did {
         return Err(ContractError::LineInactive {});
     }
@@ -1234,8 +1240,8 @@ fn exec_cancel_line(
 ) -> Result<Response, ContractError> {
     no_funds(&info)?;
     let agent = deps.api.addr_validate(&agent)?;
-    let id =
-        query_identity(&deps.querier, &info.sender).map_err(|_| ContractError::Unauthorized {})?;
+    let id = resolve_identity(deps.storage, &deps.querier, &info.sender)
+        .map_err(|_| ContractError::Unauthorized {})?;
     if !OFFERS.has(deps.storage, (&id.did, &agent)) {
         return Err(ContractError::LineNotFound {});
     }
@@ -1265,7 +1271,7 @@ fn load_line_for(
     }
     // the owner side: whoever holds the line's ME ID now, checked on chain every time,
     // so an address ME has re-bound away from the ME ID loses control (audit C3)
-    match query_identity(&deps.querier, &info.sender) {
+    match resolve_identity(deps.storage, &deps.querier, &info.sender) {
         Ok(id) if id.did == line.did => Ok((agent, line, true)),
         _ => Err(ContractError::Unauthorized {}),
     }
@@ -1319,7 +1325,7 @@ fn exec_revoke_line(
 fn exec_fund_vault(deps: DepsMut, info: MessageInfo) -> Result<Response, ContractError> {
     let cfg = CONFIG.load(deps.storage)?;
     let amount = must_pay(&info, &cfg.denom)?;
-    let id = require_verified(&deps.querier, &info.sender, cfg.min_kyc_level)?;
+    let id = require_verified(deps.storage, &deps.querier, &info.sender, cfg.min_kyc_level)?;
     let bal = VAULTS.may_load(deps.storage, &id.did)?.unwrap_or_default() + amount;
     VAULTS.save(deps.storage, &id.did, &bal)?;
     let mut pool = POOL.load(deps.storage)?;
@@ -1343,7 +1349,7 @@ fn exec_withdraw_vault(
     }
     let cfg = CONFIG.load(deps.storage)?;
     // the address holding an active ME ID may withdraw that ME ID's vault, at any level
-    let id = query_identity(&deps.querier, &info.sender)?;
+    let id = resolve_identity(deps.storage, &deps.querier, &info.sender)?;
     if !id.active {
         return Err(ContractError::MeIdInactive {});
     }
@@ -1360,6 +1366,61 @@ fn exec_withdraw_vault(
         .add_attribute("action", "rillo/withdraw_vault")
         .add_attribute("did", id.did)
         .add_attribute("amount", amount))
+}
+
+// ----- linked wallets (ME x/kyc sub-accounts) -----
+
+/// The wallet ME binds to an ME ID as its sub-account links itself to that ME ID's record.
+/// ME already guarantees the pairing: only the ME ID's main account can create a sub-account,
+/// one per ME ID, and only for the EVM address of the main account's own key
+/// (me-hub x/kyc/keeper/msg_server_sub_account.go). Here the contract checks ME's answer for
+/// `main` names `main` itself (A7) and this sender as `sub_account`.
+fn exec_link_wallet(
+    deps: DepsMut,
+    info: MessageInfo,
+    main: String,
+) -> Result<Response, ContractError> {
+    no_funds(&info)?;
+    let cfg = CONFIG.load(deps.storage)?;
+    let main = deps.api.addr_validate(&main)?;
+    if main == info.sender {
+        return Err(ContractError::NotSubAccount {});
+    }
+    // a wallet with an ME ID of its own already has a record; it can't take another's
+    match query_identity(&deps.querier, &info.sender) {
+        Err(ContractError::NoMeId {}) => {}
+        _ => return Err(ContractError::WalletHasMeId {}),
+    }
+    let id = query_identity(&deps.querier, &main)?;
+    if id.sub_account != info.sender.as_str() {
+        return Err(ContractError::NotSubAccount {});
+    }
+    if !id.active {
+        return Err(ContractError::MeIdInactive {});
+    }
+    if id.kyc_level < cfg.min_kyc_level {
+        return Err(ContractError::KycTooLow {
+            have: id.kyc_level,
+            need: cfg.min_kyc_level,
+        });
+    }
+    WALLET_LINKS.save(deps.storage, &info.sender, &main)?;
+    Ok(Response::new()
+        .add_attribute("action", "rillo/link_wallet")
+        .add_attribute("wallet", info.sender)
+        .add_attribute("main", main)
+        .add_attribute("did", id.did))
+}
+
+fn exec_unlink_wallet(deps: DepsMut, info: MessageInfo) -> Result<Response, ContractError> {
+    no_funds(&info)?;
+    if !WALLET_LINKS.has(deps.storage, &info.sender) {
+        return Err(ContractError::NotSubAccount {});
+    }
+    WALLET_LINKS.remove(deps.storage, &info.sender);
+    Ok(Response::new()
+        .add_attribute("action", "rillo/unlink_wallet")
+        .add_attribute("wallet", info.sender))
 }
 
 // ----- underwriting agent -----
@@ -1601,7 +1662,7 @@ pub fn query(deps: Deps, env: Env, msg: QueryMsg) -> StdResult<Binary> {
         QueryMsg::Credit { did } => to_json_binary(&credit_for(deps, &env, &did)?),
         QueryMsg::CreditByAddress { address } => {
             let addr = deps.api.addr_validate(&address)?;
-            let id = query_identity(&deps.querier, &addr)
+            let id = resolve_identity(deps.storage, &deps.querier, &addr)
                 .map_err(|e| cosmwasm_std::StdError::generic_err(e.to_string()))?;
             to_json_binary(&credit_for(deps, &env, &id.did)?)
         }
@@ -1715,6 +1776,10 @@ pub fn query(deps: Deps, env: Env, msg: QueryMsg) -> StdResult<Binary> {
         }
         QueryMsg::Vault { did } => {
             to_json_binary(&VAULTS.may_load(deps.storage, &did)?.unwrap_or_default())
+        }
+        QueryMsg::LinkedWallet { address } => {
+            let addr = deps.api.addr_validate(&address)?;
+            to_json_binary(&WALLET_LINKS.may_load(deps.storage, &addr)?)
         }
     }
 }

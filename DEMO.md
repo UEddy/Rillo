@@ -28,14 +28,14 @@ second.
 
 The demo copy `me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu` ran the whole plan on 2026-12-10, from 21:51 to 22:17 UTC. Every hash and
 explorer link is in [`demo/runs/me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu.md`](demo/runs/me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu.md). The web app's Run screen rebuilds the
-same list straight from the chain, from the transaction memos, refused steps included. It shows 57 transactions in eight
-sections: the deploy hand-over (4), the lifecycle (25), the wallet-signed web-app transactions (6), the upgrade (3), the
+same list straight from the chain, from the transaction memos, refused steps included. It shows 70 transactions in nine
+sections: the deploy hand-over (4), the lifecycle (25), the wallet-signed web-app transactions (6), the two upgrades (6), the
 fixed deposit (3), the growth run (6, `demo/runs/<contract>.growth.md`), the sample shop's pay-later run
-(9, `demo/runs/<contract>.paylater.md`) and the agents on their own runs (1, `demo/runs/<contract>.agents.md`). The same borrower then
+(9, `demo/runs/<contract>.paylater.md`), the linked wallet (10, `demo/runs/<contract>.link.md`) and the agents on their own runs (1, `demo/runs/<contract>.agents.md`). The same borrower then
 borrowed and repaid in the web app with ME's Meta Earth Wallet:
 [`demo/runs/wallet-e2e.md`](demo/runs/wallet-e2e.md).
 
-Four short records follow the run on the same contract. The Run screen shows all four, after the
+Six short records follow the run on the same contract. The Run screen shows all of them, after the
 lifecycle steps.
 
 - **The upgrade** ([`….migrate.md`](demo/runs/me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu.migrate.md)):
@@ -66,6 +66,20 @@ lifecycle steps.
   - refused: a second order while the first is open, and again once it is overdue;
   - the buyer pays it back, late; the ME ID can buy again;
   - the buyer's Rillo record is read before and after, and is unchanged: the shop only reads it.
+- **The 0.4.0 upgrade** ([`….migrate-0.4.0.md`](demo/runs/me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu.migrate-0.4.0.md)):
+  the same three multisig steps moved the copy from code 111 to code 113 (linked wallets).
+- **One person, two wallets, one record** ([`….link.md`](demo/runs/me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu.link.md),
+  `node demo/link.mjs <contract> <shop>`; the borrower's and the deployer's keys at hidden prompts):
+  - the borrower's main account binds the EVM address of the same key as its ME sub-account (x/kyc
+    `MsgCreateSubAccount`); ME's Did query answers "DID not found" for that address;
+  - refused: the EVM wallet borrowing before it links ("this address has no ME ID"), and a wallet ME doesn't
+    list linking to the borrower's ME ID;
+  - the EVM wallet links itself, signing as eth_secp256k1; `credit_by_address` for it now returns the main
+    account's record, field for field;
+  - it borrows 0.05 MEC (loan 9, on ME ID 2612107060538), checks out 0.01 MEC at the pay-later shop, whose code
+    predates 0.4.0, and the main wallet is refused a second order there: one ME ID, one open order;
+  - it pays the order and repays the loan on time. The loan was under half the limit on purpose, so the score
+    doesn't move (the anti-farming rule).
 
 ## What the run shows
 
@@ -274,6 +288,12 @@ On testnet, Eddy can't put an existing ME ID on a second address himself:
   (`x/kyc/keeper/msg_server_sub_account.go`), but it must be an eth_secp256k1 key, and
   the Did query doesn't resolve sub-accounts (`x/did/keeper/grpc_query.go:17-39`). It
   would be refused for having no ME ID, not for being frozen.
+
+**Since 0.4.0, a sub-account can link.** Rillo no longer depends on the Did query for it: the
+EVM wallet sends `link_wallet`, Rillo checks that ME lists it as the ME ID's `sub_account`, and the
+wallet then shares the record (`demo/runs/<contract>.link.md`). The live run shows the shared limit and
+the shop's one-order rule across both wallets; the freeze after a default across both wallets is
+`a_default_on_one_wallet_freezes_the_other` (it wasn't run live, to keep the demo borrower's tier-2 record).
 
 So step 24 only runs if the second wallet really resolves to the borrower's ME ID. The
 runner checks this and otherwise skips the step with that reason. The behaviour itself

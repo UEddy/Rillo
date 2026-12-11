@@ -24,6 +24,8 @@ mod tests_audit3;
 #[cfg(test)]
 mod tests_lifecycle;
 #[cfg(test)]
+mod tests_link;
+#[cfg(test)]
 mod tests_multisig;
 #[cfg(test)]
 mod tests_props;
