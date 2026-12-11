@@ -173,7 +173,7 @@ function Shift({ run, tall }: { run?: RunEntry[]; tall: boolean }) {
             </p>
             <Lookup />
             <Tries run={run} />
-            <p class="demo-note">The live demo on ME testnet lends test MEC instead: 0.2 to 2 MEC, with 10-minute loans.</p>
+            <p class="demo-note">Those are the terms for mainnet, where Rillo isn't deployed yet. The live demo on ME testnet lends test MEC instead: 0.2 to 2 MEC, with 10-minute loans.</p>
           </div>
           <div class="split-visual">
             <Blocks
@@ -222,8 +222,13 @@ function AgentProof() {
           <code>{`"rillo": {
   "command": "node",
   "args": ["agents/mcp/server.mjs"],
-  "env": { "RILLO_CONTRACT": "${contract}",
-           "RILLO_AGENT_MNEMONIC": "${env}" } }`}</code>
+  "env": {
+    "RILLO_CONTRACT":
+      "${contract}",
+    "RILLO_AGENT_MNEMONIC":
+      "${env}"
+  }
+}`}</code>
         </pre>
       </div>
     </>

@@ -36,6 +36,8 @@ export interface Api {
   pool(): Promise<PoolResponse>;
   meId(address: string): Promise<MeId | null>;
   creditByAddress(address: string): Promise<CreditResponse>;
+  /** The same record asked for by ME ID alone, with no address: the key the contract stores it under. */
+  creditByDid(did: string): Promise<CreditResponse>;
   loansByDid(did: string): Promise<Loan[]>;
   lastPromotion(did: string): Promise<LastPromotion | null>;
   lender(address: string): Promise<LenderResponse>;
@@ -59,6 +61,9 @@ export interface DefaultEntry {
   loss: string;
   firstLoss: string;
   senior: string;
+  /** The loan's status now: "recovered" once the borrower has repaid it after the default. */
+  status?: string;
+  writtenOff?: boolean;
 }
 
 const delay = <T>(v: T, ms = 120) => new Promise<T>((r) => setTimeout(() => r(v), ms));
@@ -71,6 +76,10 @@ const mockApi: Api = {
   pool: () => delay(M.mockPool),
   meId: (a) => delay(a in M.mockMeIds ? M.mockMeIds[a] : null),
   creditByAddress: (a) => (M.mockCredit[a] ? delay(M.mockCredit[a]) : notFound("this address has no ME ID")),
+  creditByDid: (d) => {
+    const hit = Object.values(M.mockCredit).find((c) => c.record.did === d);
+    return hit ? delay(hit) : notFound("no credit record for this ME ID");
+  },
   loansByDid: (d) => delay(M.mockLoans[d] ?? []),
   lastPromotion: (d) => delay(M.mockLastPromotion[d] ?? null),
   lender: (a) =>
@@ -158,6 +167,7 @@ function liveApi(contract: string): Api {
     pool: () => lcd.smart<PoolResponse>(contract, { pool: {} }),
     meId: (a) => lcd.meId(a),
     creditByAddress: (a) => lcd.smart<CreditResponse>(contract, { credit_by_address: { address: a } }),
+    creditByDid: (d) => lcd.smart<CreditResponse>(contract, { credit: { did: d } }),
     loansByDid: async (d) => (await lcd.smart<LoansResponse>(contract, { loans_by_did: { did: d, limit: 30 } })).loans,
     lastPromotion: async (d) => {
       const txs = await lcd.repaymentsFor(contract, d, 10);
@@ -199,15 +209,26 @@ function liveApi(contract: string): Api {
         return { address: admin, multisig: null };
       }
     },
-    defaults: async () =>
-      (await lcd.actionTxs(contract, "rillo/default")).map((t) => ({
-        hash: t.txhash,
-        timeMs: Date.parse(t.timestamp),
-        loanId: lcd.wasmAttr(t.events, "loan_id") ?? "",
-        loss: lcd.wasmAttr(t.events, "loss") ?? "0",
-        firstLoss: lcd.wasmAttr(t.events, "first_loss_absorbed") ?? "0",
-        senior: lcd.wasmAttr(t.events, "senior_absorbed") ?? "0",
-      })),
+    defaults: async () => {
+      const txs = await lcd.actionTxs(contract, "rillo/default");
+      return Promise.all(
+        txs.map(async (t) => {
+          const loanId = lcd.wasmAttr(t.events, "loan_id") ?? "";
+          // the loan's status now: a defaulted loan can since have been repaid (recovered)
+          const loan = await lcd.smart<Loan>(contract, { loan: { id: Number(loanId) } }).catch(() => null);
+          return {
+            hash: t.txhash,
+            timeMs: Date.parse(t.timestamp),
+            loanId,
+            loss: lcd.wasmAttr(t.events, "loss") ?? "0",
+            firstLoss: lcd.wasmAttr(t.events, "first_loss_absorbed") ?? "0",
+            senior: lcd.wasmAttr(t.events, "senior_absorbed") ?? "0",
+            status: loan?.status,
+            writtenOff: loan?.written_off ?? false,
+          };
+        }),
+      );
+    },
     run: async () => {
       // the admin's proposals and votes are transactions on the multisig, not on Rillo
       const { admin } = await lcd.smart<Config>(contract, { config: {} });

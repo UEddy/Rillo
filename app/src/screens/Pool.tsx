@@ -1,3 +1,5 @@
+import { useState } from "preact/hooks";
+import { TERMS, economics } from "../contract/terms";
 import { api } from "../contract/api";
 import { DefaultMoment } from "../components/DefaultMoment";
 import { Loading, ReadError, Notice, Addr, TxLink } from "../components/ui";
@@ -22,17 +24,91 @@ function Defaults({ list }: { list: DefaultEntry[] | null }) {
           {list.map((x) => (
             <li>
               <span class="k">
-                Loan #{x.loanId}: {mecNumber(x.loss)} MEC lost
+                Loan #{x.loanId}: {mecNumber(x.loss)} MEC defaulted
+                {x.status === "recovered" ? ", since repaid in full" : x.writtenOff ? ", written off" : ", still unpaid"}
               </span>
               <span class="v small">
-                first-loss {mecNumber(x.firstLoss)}, senior{" "}
-                {mecNumber(x.senior)} <TxLink hash={x.hash}>View</TxLink>
+                taken by first-loss {mecNumber(x.firstLoss)}, senior {mecNumber(x.senior)} <TxLink hash={x.hash}>View</TxLink>
               </span>
             </li>
           ))}
         </ul>
       )}
     </div>
+  );
+}
+
+const usd = (n: number) => n.toLocaleString("en-US", { maximumFractionDigits: n < 100 ? 1 : 0 });
+const pc = (n: number) => `${n.toLocaleString("en-US", { maximumFractionDigits: 1 })}%`;
+
+/**
+ * Lending on the product's real terms (terms.ts), not the demo copy's: what each layer earns
+ * before losses and how much loss the pool takes before new loans pause. Same formulas as the
+ * README's "The arithmetic", pinned by scripts/terms.test.mjs.
+ */
+function Economics() {
+  const [size, setSize] = useState(1000);
+  const [fl, setFl] = useState(15);
+  const [use, setUse] = useState(80);
+  const e = economics(size, fl, use);
+  return (
+    <section aria-labelledby="h-econ">
+      <h2 id="h-econ">Lending on the real terms</h2>
+      <p class="lead" style={{ marginTop: 12 }}>
+        In {TERMS.asset}, with {TERMS.termDays}-day loans at {TERMS.feePct}%, before losses. Move the sliders.
+      </p>
+      <div class="econ-inputs" style={{ marginTop: 16 }}>
+        <label>
+          <span class="label">
+            Pool size: <b class="num">{usd(size)} {TERMS.asset}</b>
+          </span>
+          <input type="range" min={100} max={100000} step={100} value={size} onInput={(ev) => setSize(Number((ev.target as HTMLInputElement).value))} />
+        </label>
+        <label>
+          <span class="label">
+            First-loss share: <b class="num">{fl}%</b>
+          </span>
+          <input type="range" min={TERMS.minFirstLossPct} max={50} step={0.5} value={fl} onInput={(ev) => setFl(Number((ev.target as HTMLInputElement).value))} />
+        </label>
+        <label>
+          <span class="label">
+            Lent out: <b class="num">{use}%</b>
+          </span>
+          <input type="range" min={0} max={100} step={5} value={use} onInput={(ev) => setUse(Number((ev.target as HTMLInputElement).value))} />
+        </label>
+      </div>
+      <div class="figs four" style={{ "--n": 4, marginTop: 16 } as never} aria-live="polite">
+        <div>
+          <span class="label">Senior earns</span>
+          <b>{pc(e.seniorApyPct)}</b>
+          <span class="small muted">a year</span>
+        </div>
+        <div>
+          <span class="label">First-loss earns</span>
+          <b>{pc(e.firstLossApyPct)}</b>
+          <span class="small muted">a year, for taking defaults first</span>
+        </div>
+        <div>
+          <span class="label">Losses before a pause</span>
+          <b>
+            {usd(e.absorbable)} {TERMS.asset}
+          </b>
+          <span class="small muted">
+            {e.tier0Defaults} first-tier default{e.tier0Defaults === 1 ? "" : "s"}; senior untouched
+          </span>
+        </div>
+        <div>
+          <span class="label">Break-even</span>
+          <b>1 in {Math.round(e.breakEvenLoansPerDefault)}</b>
+          <span class="small muted">loans defaulting each term</span>
+        </div>
+      </div>
+      <p class="small muted" style={{ marginTop: 8 }}>
+        Lenders keep {100 - TERMS.protocolPct}% of each fee, about {pc(e.yearlyOnLentPct)} a year on money lent out; first-loss gets{" "}
+        {TERMS.firstLossWeight}× senior's share per {TERMS.asset}. Projections from the contract's settings, not results: Rillo has only run
+        on testnet.
+      </p>
+    </section>
   );
 }
 
@@ -87,7 +163,7 @@ export function Pool() {
                       </p>
                     </Notice>
                   )}
-                  <div class="figs" style={{ "--n": 4 } as never}>
+                  <div class="figs four" style={{ "--n": 4 } as never}>
                     <div>
                       <span class="label">Senior</span>
                       <b>{pct(10_000 - pool.first_loss_ratio_bps)}</b>
@@ -156,6 +232,7 @@ export function Pool() {
                     Returns are since launch. Only money that isn't lent out can
                     be withdrawn.
                   </p>
+                  <Economics />
                   {admin && (
                     <section aria-labelledby="h-admin">
                       <h2 id="h-admin">Who can change the rules</h2>

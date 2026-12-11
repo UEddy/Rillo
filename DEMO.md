@@ -15,7 +15,7 @@ loan, which is about 26% a year on the 14-day term.
 | Minimum loan age for promotion | 60 s | 604,800 s (7 days) |
 | Promotion cooldown | 60 s | 604,800 s (7 days) |
 | Fee per loan | 1% (100 bps) | 1% (100 bps) |
-| Credit limits by tier | 0.2 / 0.5 / 1 / 2 MEC | 5 / 20 / 50 / 150 MEC |
+| Credit limits by tier | 0.2 / 0.5 / 1 / 2 MEC | 5 / 20 / 50 / 150 (USDT for mainnet; MEC in this testnet config, as testnet has no USDT) |
 | Commitment minimum | 0.04 MEC | 1 MEC |
 | Everything else | same | same |
 
@@ -28,9 +28,9 @@ second.
 
 The demo copy `me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu` ran the whole plan on 2026-12-10, from 21:51 to 22:17 UTC. Every hash and
 explorer link is in [`demo/runs/me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu.md`](demo/runs/me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu.md). The web app's Run screen rebuilds the
-same list straight from the chain, from the transaction memos, refused steps included. It shows 41 transactions in five
-sections: the deploy hand-over (4), the lifecycle (25), the wallet-signed web-app transactions (6), the upgrade (3) and the
-fixed deposit (3). The same borrower then
+same list straight from the chain, from the transaction memos, refused steps included. It shows 42 transactions in six
+sections: the deploy hand-over (4), the lifecycle (25), the wallet-signed web-app transactions (6), the upgrade (3), the
+fixed deposit (3) and the agents on their own runs (1, `demo/runs/<contract>.agents.md`). The same borrower then
 borrowed and repaid in the web app with ME's Meta Earth Wallet:
 [`demo/runs/wallet-e2e.md`](demo/runs/wallet-e2e.md).
 
