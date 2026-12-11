@@ -7,7 +7,7 @@
 | Chain ID | `mechain_400-1` |
 | LCD | https://beta-hub-1317.explorer-testnet.me |
 | RPC | https://beta-hub-26657.explorer-testnet.me |
-| Node | `med` v2.0.18: wasmd v0.43.0, wasmvm v1.4.1, cosmos-sdk v0.47.13, ethermint v0.22.0 |
+| Node | `med` v2.0.20 (me-hub `d5d0e10c`, applied at height 5,730,420 on 2026-12-08; v2.0.19 at 5,590,100 on 2026-11-30; no upgrade pending in `/cosmos/upgrade/v1beta1/current_plan` or `/metaearth/wupgrade/pending` on 2026-12-11): wasmd v0.43.0, wasmvm v1.4.1, cosmos-sdk v0.47.13, ethermint v0.22.0 |
 | Address prefix | `me` |
 | Fee denom | `umec` (MEC has 8 decimals) |
 | Minimum gas price | `0.02umec` |
@@ -49,8 +49,19 @@ both pass `cosmwasm-check 1.4.1` with the chain's capabilities):
 
 | File | sha256 | Bytes | Source |
 |---|---|---|---|
-| `rillo_credit.wasm` 0.3.0 | `4b6ea16d2e347a028fe56c3676f402f3d2cb15e78bf1f74bde87327d247e6401` | 504,342 (164,747 gzip -9) | this repo, contract source as of commit `b88dcad` |
-| `cw3_fixed_multisig.wasm` v1.1.2 | `68015cf277f57333eede863a01f757d9a3b1278886a53b23ac2d06f27846b8d7` | 277,967 | cw-plus tag `v1.1.2`, unmodified |
+| `rillo_credit.wasm` 0.4.1 | `c864966983a0f2f6ba00697de7ff7df17be451af8732e4cb27942928e96f93d2` | 518,077 (169,014 gzip -9) | this repo, 0.4.1: an owner's own ME sub-account can't be its agent, linked or not (judge 7), testnet code 114 (built 2026-12-11) |
+| `rillo_credit.wasm` 0.4.0 | `8123f5bb4572492ba1d1402c6fe5f7b9ee7c2acd7652f2c941e118b2eada44ea` | 517,757 (169,037 gzip -9) | commit `04db476`, 0.4.0: linked wallets (an ME ID's x/kyc EVM sub-account shares its record), testnet code 113 (built 2026-12-11) |
+| `rillo_credit.wasm` 0.3.1 | `ae5897175678034b3ba30f01bc17848a8e1c27c6b01acc2d03befaea6069a22e` | 504,862 (164,721 gzip -9) | commit `f7c3f1e`, 0.3.1: reads ME fixed deposits through med v2.0.20's `FixedDepositForSctPrompt`, code 111 (built 2026-12-10) |
+| `rillo_credit.wasm` 0.3.0 | `4b6ea16d2e347a028fe56c3676f402f3d2cb15e78bf1f74bde87327d247e6401` | 504,342 (164,747 gzip -9) | superseded: its commitment check can't read a fixed deposit on testnet since med v2.0.20 (§6); was testnet code 110 |
+| `rillo_paylater.wasm` 0.1.0 | `61d8a796e9580b8a8e9b831af3bd2c5a05b4b2b86407f7528357433878e4751e` | 266,073 (96,868 gzip -9) | commit `f7c3f1e`, `contracts/rillo-paylater`: the sample shop that reads Rillo, testnet code 112, the live shop (built 2026-12-11) |
+| `rillo_paylater.wasm` 0.1.0, rebuilt | `4ceae1e72d408e6d5c9c1428dd52ec2ff7c1885905e65768fdc914b8fa76bb77` | 266,291 (96,861 gzip -9) | this repo: the same shop source, built against this Rillo's crate (one more query variant since 0.3.1), so the bytes differ. Not uploaded: the live shop stays on code 112 and reads Rillo 0.4.0 unchanged |
+| `cw3_fixed_multisig.wasm` v1.1.2 | `abd1ee3b8fd33e4b733841ce3f084f42d99284f32c60d92dbb5018924b512ec2` | 287,172 (101,988 gzip -9) | cw-plus tag `v1.1.2`, unmodified source, lockfile `scripts/cw-plus/v1.1.2.Cargo.lock` (built 2026-12-10) |
+
+A comment edit that adds or removes lines in a contract's source changes its wasm (the build keeps
+panic locations for overflow checks), even though the code is the same. So a deployed code is
+rebuilt from the commit that recorded it: code 111 and code 112 from `f7c3f1e` (`git worktree add
+/tmp/f7c3f1e f7c3f1e`, then the optimizer there gives `ae589717…` and `61d8a796…`, checked
+2026-12-11), code 113 from `04db476`, code 114 from this commit.
 
 The CI job's `rillo-credit-wasm` artifact should give the same hashes; if it doesn't, use
 the CI one and record it here. 0.2.0 (`6071dbdd...`) and 0.1 (`5e62ad2a...`) are
@@ -58,12 +69,36 @@ superseded: don't deploy them, nor the first 0.3.0 build (`5c4e6a93...`, before 
 audit's fixes). `migrate` refuses anything older than 0.3.0.
 
 **The multisig build.** `scripts/build-multisig.sh` clones cw-plus at tag `v1.1.2`, checks
-the tag's commit, and changes one line of its `Cargo.lock`: `bnum` 0.8.0 → 0.8.1
-(`cargo +1.81.0 update -p bnum --precise 0.8.1`). bnum 0.8.0 does not compile on the
-optimizer's Rust 1.81; 0.8.1 is the same crate's patch release. The script asserts that the
-lockfile diff is that version and its checksum only, and touches no source. v1.1.2 uses
-cosmwasm-std 1.4 (the chain supports up to `cosmwasm_1_4`); v2.0.0 needs std 2.x and won't
-run here. `deploy/multisig.mjs` refuses a multisig wasm whose sha256 is not the one above.
+the tag's commit and the tag's `Cargo.lock` hash, then swaps in
+`scripts/cw-plus/v1.1.2.Cargo.lock`. No source file changes; the script fails if anything but
+`Cargo.lock` differs. Our lockfile is the tag's after two commands:
+`cargo +1.81.0 update -p cosmwasm-std --precise 1.5.11` (and the crates it pulls in), then
+`cargo +1.81.0 update -p zeroize --precise 1.8.2` (1.9 needs Rust 1.85). Both versions are
+the ones Rillo's own `Cargo.lock` uses.
+
+Why the cosmwasm-std bump is required, not cosmetic. The tag locks cosmwasm-std 1.4.0, whose
+`release_buffer` records a buffer's capacity as its length, so the contract frees memory with
+the wrong size. Rust 1.78 and later ship dlmalloc 0.2.6, which asserts on that in release
+builds. The first build (sha256 `68015cf2...`, uploaded to testnet as code 108, 2026-12-10)
+aborted on instantiate with `assertion failed: psize <= size + max_overhead`. CosmWasm fixed
+it in cosmwasm-std 1.5.4 ("Correctly deallocate vectors that were turned into a `Region` via
+`release_buffer`", CosmWasm PR #2062, in its CHANGELOG). cw3-fixed-multisig asks for
+cosmwasm-std `1.4.0`, i.e. `^1.4`, so 1.5.11 is in range. v1.1.2 needs at most
+`cosmwasm_1_4` (the chain's level); v2.0.0 needs std 2.x and won't run here.
+`deploy/multisig.mjs` refuses a multisig wasm whose sha256 is not the one above. **Never use
+code 108.**
+
+**Run both wasm files before a chain does.** `cosmwasm-check` only validates a wasm
+statically, and it passed the broken build. `tools/vm-smoke` loads both files into
+cosmwasm-vm 1.4.1 (the chain's wasmvm version) and runs the multisig's
+instantiate/propose/vote/execute and Rillo's instantiate, deposits, admin handover and pause:
+
+```
+# machine: dev box or CI (Rust 1.83)
+cd tools/vm-smoke && cargo +1.83.0 run --locked --release -- ../../artifacts
+```
+
+It aborts with the chain's exact message on code 108's bytes and passes on the build above.
 
 Config rules the contract enforces at instantiate and on every config change
 (`validate_config`, SECURITY.md):
@@ -111,7 +146,8 @@ Checklist, before `deploy.mjs` runs for real:
   `verified`, and `node agents/underwriter/run.mjs --check --contract <addr>` and the
   same for the keeper pass.
 
-**On testnet one person (Eddy) holds all three signer keys.** That proves the mechanism
+**On testnet one party holds all three signer keys** (the demo copy uses throwaway testnet
+keys whose addresses are in `instantiate.demo.json` and `admin.demo.json`). That proves the mechanism
 (no single key can act, and the deployer has nothing left), not separation of people.
 On mainnet the three signers would be separate people or separate devices.
 
@@ -235,3 +271,49 @@ Loans are blocked until first-loss capital is in the pool
    `{"accept_agent_line":{"did":"<owner's ME ID>"}}` within `line_offer_secs`, through the
    MCP tool `rillo_accept_line`. The agent can `reject_agent_line` and the owner can
    `cancel_agent_line` while it is pending. Only an accepted line can borrow.
+
+## 6. The deployed demo copy (2026-12-10)
+
+`node deploy/deploy.mjs deploy/instantiate.demo.json` on `mechain_400-1` (med v2.0.20), with the
+throwaway testnet keys:
+
+| # | Step | Tx |
+|---|---|---|
+| 1 | Upload cw3-fixed-multisig (code 109, sha256 `abd1ee3b…`) | [F3D5F975…](https://www.explorer-testnet.me/en-US/transactions/F3D5F9751755403178ABCEA2A827666C8081B765984BAC4E52B62DD011CFFA09?netType=hub) |
+| 2 | Instantiate the multisig `me1j9l4…weqzt` (no wasm admin) | [3B13CEB1…](https://www.explorer-testnet.me/en-US/transactions/3B13CEB17CA9C7134C20430A4791F51AB2BF6D4BCBECCD5A62B9EB9D1516287F?netType=hub) |
+| 3 | Upload Rillo 0.3.0 (code 110, sha256 `4b6ea16d…`) | [93557544…](https://www.explorer-testnet.me/en-US/transactions/935575444B46324DAC0F4EA9DB348E0EBFB1A7D3FF8A016F3824CC4F6347A05E?netType=hub) |
+| 4 | Instantiate Rillo `me170zs9…n92cu` | [766ABAE9…](https://www.explorer-testnet.me/en-US/transactions/766ABAE9083FDECA8C19490571CB3F95D81556C9862397D243D79C8E42714686?netType=hub) |
+| 5 | Deployer proposes the multisig as Rillo's admin | [A5665E83…](https://www.explorer-testnet.me/en-US/transactions/A5665E837F9EB33BE562D6823F022966CD651C86F55A4E75BB30A7014AE39A95?netType=hub) |
+| 6 | Signer 1 proposes, in the multisig, to accept | [B85D314A…](https://www.explorer-testnet.me/en-US/transactions/B85D314A476B4E65F2BD0FE3B2D21A3DE67DCECD567BD863B0BA693B979D237C?netType=hub) |
+| 7 | Signer 2 votes yes | [59D49720…](https://www.explorer-testnet.me/en-US/transactions/59D49720008DBFB8643D8D7240D71DF8B1C30287765A905B417FE3C34989042A?netType=hub) |
+| 8 | The multisig executes `accept_admin` | [2E81732C…](https://www.explorer-testnet.me/en-US/transactions/2E81732C8353731ABED3F7A00866AD8DAABDB8738F64F39691E2B05E4916ACBE?netType=hub) |
+| 9 | Wasm admin moved to the multisig (`MsgUpdateAdmin`) | [D07F5B4F…](https://www.explorer-testnet.me/en-US/transactions/D07F5B4FB56A5BF881909F7ABA1AE2CE7533EC607AD83AB275CA8331FF1D7F57?netType=hub) |
+
+The deploy ended by reading both admin powers back. They are the 2-of-3 multisig, which runs the
+pinned code with three voters of weight 1. Anyone can repeat that check with no keys:
+`node deploy/deploy.mjs --verify me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu deploy/admin.demo.json`.
+
+**Code 108 is the first multisig upload**, made the same day from the build with cosmwasm-std
+1.4.0. It aborts on instantiate (§1) and nothing uses it. `deploy.mjs` refuses it because its
+hash isn't the pinned one.
+
+### The move to 0.3.1 (2026-12-10)
+
+0.3.0's commitment check could not read a fixed deposit on testnet. med v2.0.20 changed which
+fixed-deposit query a contract may call (SECURITY.md, "Version 0.3.1"). The demo copy keeps its
+address, its state and its run. `node deploy/migrate.mjs <rillo> deploy/admin.demo.json` moved
+it to code 111 (0.3.1, sha256 `ae589717…`) through the multisig:
+- the deployer uploads, and has no other power;
+- signer 1 proposes the `WasmMsg::Migrate`, signer 2 votes yes, and signer 1 executes;
+- the script reads back the code, the cw2 version and both admins.
+
+| Step | Tx |
+|---|---|
+| Upload Rillo 0.3.1 (code 111) | [33798463…](https://www.explorer-testnet.me/en-US/transactions/337984637F5530DC7070569F3429531D2C8CB64669C3C2E0D06E7FFB0B6895F0?netType=hub) |
+| Signer 1 proposes the migrate (proposal 4) | [6A516BA3…](https://www.explorer-testnet.me/en-US/transactions/6A516BA3045485C857A1F59C946282F83233603E46D3E434AB194EC162A20E39?netType=hub) |
+| Signer 2 votes yes | [5E9F2C15…](https://www.explorer-testnet.me/en-US/transactions/5E9F2C15E56F7C86C4E3AF70D0F7AF016F9DA5392E9604008D0D265AF6302078?netType=hub) |
+| The multisig executes: 0.3.0 -> 0.3.1 | [5D030478…](https://www.explorer-testnet.me/en-US/transactions/5D03047815190A984DEB5D32258F439A71245BE0289CC2DD12C5C28DD59DD635?netType=hub) |
+
+`--verify` now expects 0.3.1's hash. `node deploy/migrate.mjs <rillo> <admin.json> --check` runs
+the same preflight with no keys.
+

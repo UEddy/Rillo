@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from "preact/hooks";
+import { useEffect, useRef } from "preact/hooks";
+import { RUN_BORROWER } from "../config";
 import { TERMS } from "../contract/terms";
 import { LossSteps } from "./LossSteps";
 
@@ -7,11 +8,10 @@ import { LossSteps } from "./LossSteps";
  * bottom step, first-loss, which absorbs it; it stops at the step up to senior. Scrolling
  * drives it (one passive listener, one CSS variable, transforms only). The words
  * describe the mechanism in the contract's own terms (pool.rs apply_loss: junior
- * absorbs first), with no invented amounts. Reduced motion shows the end state.
+ * absorbs first); the only amounts are the recorded run's, read from its default tx. Reduced motion shows the end state.
  */
 export function PoolScene() {
   const ref = useRef<HTMLElement>(null);
-  const [p, setP] = useState(1);
   useEffect(() => {
     const el = ref.current;
     if (!el || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
@@ -26,8 +26,6 @@ export function PoolScene() {
       const k = (start - r.top) / (start - end);
       const v = Math.min(1, Math.max(0, k));
       el.style.setProperty("--flow", v.toFixed(3));
-      const q = Math.round(v * 20) / 20;
-      setP((old) => (old === q ? old : q));
     };
     const on = () => {
       if (!raf) raf = requestAnimationFrame(read);
@@ -41,7 +39,6 @@ export function PoolScene() {
       if (raf) cancelAnimationFrame(raf);
     };
   }, []);
-  const filled = Math.round(Math.min(1, Math.max(0, (p - 0.35) / 0.55)) * 100);
   return (
     <section class="band pool-scene after" ref={ref} aria-labelledby="h-pool" style={{ "--flow": "1" } as never}>
       <div class="wrap scene-grid">
@@ -51,14 +48,15 @@ export function PoolScene() {
             Lenders pick a layer. First-loss covers defaults first, up to everything in it, and earns {TERMS.firstLossWeight} times senior's share
             of fees for that. Senior loses nothing until first-loss is empty.
           </p>
-          <p class="scene-state" aria-live="off">
-            {filled < 100 ? (
+          <p class="scene-state">
+            {RUN_BORROWER ? (
               <>
-                First-loss has absorbed <b class="num">{filled}%</b> of the default. Senior: untouched.
+                <b>In the recorded run, first-loss absorbed the whole default</b> (loan #4, 0.05 MEC). Senior lost nothing, and the borrower later
+                repaid it in full.
               </>
             ) : (
               <>
-                <b>First-loss absorbed the whole default.</b> Senior lost nothing.
+                <b>First-loss absorbs a default first.</b> Senior loses nothing until first-loss is empty.
               </>
             )}
           </p>

@@ -74,7 +74,27 @@ export const shortAddr = (a: string, head = 8, tail = 6) => (a.length > head + t
 
 export const pct = (bps: number) => `${(bps / 100).toLocaleString("en-US", { maximumFractionDigits: 1 })}%`;
 
+const BECH32 = "qpzry9x8gf2tvdw0s3jn54khce6mua7l";
+
+/** BIP-173 checksum: a typo in any character is caught before the chain is asked. */
+function bech32Valid(addr: string): boolean {
+  const sep = addr.lastIndexOf("1");
+  const hrp = addr.slice(0, sep);
+  const values = [...hrp].map((c) => c.charCodeAt(0) >> 5);
+  values.push(0, ...[...hrp].map((c) => c.charCodeAt(0) & 31));
+  for (const c of addr.slice(sep + 1)) values.push(BECH32.indexOf(c));
+  const G = [0x3b6a57b2, 0x26508e6d, 0x1ea119fa, 0x3d4233dd, 0x2a1462b3];
+  let chk = 1;
+  for (const v of values) {
+    const top = chk >>> 25;
+    chk = ((chk & 0x1ffffff) << 5) ^ v;
+    for (let i = 0; i < 5; i++) if ((top >>> i) & 1) chk ^= G[i];
+  }
+  return chk === 1;
+}
+
 export function isMeAddress(s: string): boolean {
+  const a = s.trim();
   // 20-byte accounts are 41 chars (me1 + 38); 32-byte contracts are 61 chars.
-  return /^me1[02-9ac-hj-np-z]{38}$/.test(s.trim()) || /^me1[02-9ac-hj-np-z]{58}$/.test(s.trim());
+  return (/^me1[02-9ac-hj-np-z]{38}$/.test(a) || /^me1[02-9ac-hj-np-z]{58}$/.test(a)) && bech32Valid(a);
 }

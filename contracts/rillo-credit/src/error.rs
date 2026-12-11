@@ -22,6 +22,12 @@ pub enum ContractError {
     #[error("ME ID is not active")]
     MeIdInactive {},
 
+    #[error("ME does not list this wallet as the sub-account of that address's ME ID")]
+    NotSubAccount {},
+
+    #[error("this wallet holds its own ME ID; only a wallet without one can be linked")]
+    WalletHasMeId {},
+
     #[error("ME ID verification level {have} is below the required level {need}")]
     KycTooLow { have: u8, need: u8 },
 

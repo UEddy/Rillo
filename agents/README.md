@@ -150,7 +150,7 @@ key accepts its own line with `rillo_accept_line` before it can borrow.
 | Tool | Does |
 |---|---|
 | `rillo_line_status` | Shows the cap, what's outstanding, what's available now, the expiry, and whether the owner's ME ID is still verified (or frozen). Before the line is live, lists the offers waiting for this agent and their accept-by time |
-| `rillo_accept_line` | Optional `did` (the offering owner's ME ID, needed only when several offers wait) and `preview`; accepts the offer with the agent's own key, simulated first |
+| `rillo_accept_line` | Required `did` (the offering owner's ME ID, so a stranger's offer is never picked; SECURITY.md C7) and optional `preview`; accepts the offer with the agent's own key, simulated first |
 | `rillo_borrow` | `amount` in display units (`"0.05"`), optional `preview` |
 | `rillo_repay` | `loan_id`, `amount`, optional `preview`; repays from the agent's own balance, and only loans this agent took |
 | `rillo_loans` | Lists this agent's loans on the line: borrowed, owed, due, status |
@@ -177,6 +177,19 @@ The read-only check, on your computer:
 ```bash
 node mcp/server.mjs --check --contract me1... --agent me1...
 ```
+
+### Look at a live line with no key (`--watch`)
+
+Anyone can plug the demo agent's live line into an MCP client with no key. `--watch` loads no key and
+registers only the two read tools (`rillo_line_status`, `rillo_loans`), so nothing can be signed. On
+your computer, in the repository root, after `cd agents && npm ci`:
+
+```bash
+claude mcp add rillo-watch -- node agents/mcp/server.mjs --watch me15703aqlkxhv93uacfez403hwzpn5y2883aaplt --contract me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu
+```
+
+Then ask Claude Code "What is my Rillo line's status?". The test `--watch: with no key, only the two read
+tools exist` checks that the write tools are absent and can't be called.
 
 ### Set it up in Claude Code (the documented setup)
 
@@ -224,13 +237,12 @@ and `RILLO_SESSION_CAP` set. Claude Code is the setup this project documents and
 
 ## What isn't verified yet
 
-- **No live run yet.** None of the agents has sent a live transaction: the demo copy of
-  the contract isn't deployed. `--check` against the live testnet LCD covers:
-  - the chain id and block time;
-  - transaction search by contract event, which works there;
-  - the ME ID route.
-
-  Everything else is covered by the simulated run against the mock LCD.
+- **Live runs so far are hand-started.** On the testnet demo copy, `demo/run.mjs` drove the
+  agents for steps 15, 16, 17, 19 and 22 (demo/runs/<contract>.md). After the run, the
+  underwriter was started on its own and cleared its cap (demo/runs/<contract>.agents.md).
+  Nothing runs them on a schedule: `.github/workflows/agents.yml` stays off until the repo
+  is public and `RILLO_AGENTS_ENABLED` is set. The MCP steps used a scripted MCP client,
+  not an AI client session.
 - **Exact chain error text.** The live CosmJS client's simulation errors are parsed for
   the contract's own words (`cleanChainError`). The format is taken from wasmd's message
   layout and tested on a sample; a live refusal may read slightly differently.

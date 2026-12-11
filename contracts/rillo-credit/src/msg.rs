@@ -97,6 +97,14 @@ pub enum ExecuteMsg {
     WithdrawVault {
         amount: Uint128,
     },
+    /// Sent by the EVM wallet ME binds to an ME ID (x/kyc sub-account): from then on this
+    /// wallet borrows, repays and reads on that ME ID's one credit record. `main` is the
+    /// ME ID's address. Checked on chain now and on every later use.
+    LinkWallet {
+        main: String,
+    },
+    /// The linked wallet removes its own link.
+    UnlinkWallet {},
 
     // ----- agents -----
     /// An agent borrows on its line. Debt is recorded against the owner's ME ID.
@@ -209,6 +217,10 @@ pub enum QueryMsg {
     Lender { address: String },
     #[returns(Uint128)]
     Vault { did: String },
+    /// The main account a wallet is linked to (null if none). The link counts only while
+    /// ME still lists the wallet as that ME ID's sub-account.
+    #[returns(Option<Addr>)]
+    LinkedWallet { address: String },
 }
 
 #[cw_serde]

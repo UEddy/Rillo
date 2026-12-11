@@ -274,7 +274,7 @@ const SIGNER: Record<string, number> = { ms_pause_propose: 0, ms_pause_vote: 1, 
 
 // demo/run.mjs skips step 14 unless a second wallet really holds the borrower's
 // ME ID (only ME can arrange that on testnet), so the mock leaves it out too.
-export const mockRun: RunEntry[] = STEPS.filter((s) => s.id !== "refused_second_wallet").map((step, i) => ({
+export const mockRun: RunEntry[] = STEPS.filter((s) => (s.phase ?? "run") === "run" && s.id !== "refused_second_wallet").map((step, i) => ({
   step,
   memo: `rillo demo: ${step.id}`,
   hash: "MOCK" + String(i + 1).padStart(2, "0"),

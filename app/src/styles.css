@@ -181,6 +181,9 @@ p {
   font-size: 0.92em;
   letter-spacing: 0;
 }
+code.mono {
+  overflow-wrap: anywhere;
+}
 .bad {
   color: var(--signal);
 }
@@ -1578,6 +1581,9 @@ details summary {
 .nav.tone .navlink[aria-current="page"] {
   color: #ecedef;
 }
+.nav.tone .status.live {
+  color: #a3a8b0;
+}
 .nav.tone .status.sample {
   color: #ecedef;
   background: rgba(236, 237, 239, 0.08);
@@ -1612,6 +1618,28 @@ details summary {
 }
 .before .billboard {
   color: #d5d7db;
+}
+.hero-live {
+  margin-top: 32px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 20px;
+}
+.hero-live .btn {
+  color: #ecedef;
+  border-color: rgba(236, 237, 239, 0.4);
+}
+.hero-live .link {
+  color: #a3a8b0;
+}
+@media (hover: hover) and (pointer: fine) {
+  .hero-live .btn:hover {
+    background: rgba(236, 237, 239, 0.08);
+  }
+  .hero-live .link:hover {
+    color: #ecedef;
+  }
 }
 .before-list {
   margin-top: 36px;
@@ -2059,7 +2087,9 @@ details summary {
   fill: var(--st-text);
 }
 .loss-steps .ls-stop rect {
-  fill: var(--st-text);
+  fill: var(--amarillo);
+  stroke: var(--y-edge);
+  stroke-width: 1;
 }
 .loss-steps .ls-stop text {
   font: 700 20px var(--font);
@@ -2202,6 +2232,12 @@ html:not(.lit) .nav.tone .brand .dot {
     font-size: 12px;
   }
 }
+/* the live chip's block details need room the header doesn't have below 700px */
+@media (max-width: 699px) {
+  .status-more {
+    display: none;
+  }
+}
 /* a narrow phone: the header shows the symbol alone (the wordmark stays in the footer), so the
    score check fits beside the sample chip and the menu */
 @media (max-width: 419px) {
@@ -2272,4 +2308,82 @@ html:not(.lit) .nav.tone .brand .dot {
 }
 .mepass + .page {
   padding-top: 0;
+}
+@media (max-width: 639px) {
+  /* the contract address is wider than a phone: wrap it rather than hide it behind a scroll */
+  .onchain .snippet {
+    font-size: 12px;
+  }
+  /* four figures in one row squeeze their notes onto four lines: two by two instead */
+  .figs.four {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* Pool: the real-terms calculator's three sliders */
+.econ-inputs {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px 24px;
+}
+.econ-inputs label {
+  display: block;
+}
+@media (max-width: 639px) {
+  .econ-inputs {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* Run screen: an index of the sections, and sections that fold (the lifecycle starts open). */
+.run-index {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 16px;
+}
+.run-index a {
+  font-size: 0.875rem;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: var(--tap);
+  padding: 0 14px;
+  border: 1px solid var(--rule-2);
+  border-radius: 999px;
+  text-decoration: none;
+  color: inherit;
+}
+.run-index a:hover,
+.run-index a:focus-visible {
+  border-color: var(--ink);
+}
+details.run-phase {
+  margin-top: 32px;
+  border-top: 1px solid var(--rule);
+  padding-top: 16px;
+}
+details.run-phase > summary {
+  cursor: pointer;
+  list-style: none;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: var(--tap);
+}
+details.run-phase > summary::-webkit-details-marker {
+  display: none;
+}
+details.run-phase > summary::after {
+  content: "+";
+  font-size: 1.25rem;
+  line-height: 1;
+}
+details.run-phase[open] > summary::after {
+  content: "\2212";
+}
+details.run-phase > summary:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 4px;
 }

@@ -27,6 +27,9 @@ export interface WalletState {
   signer: Signer | null;
   /** In mock mode the screens show a sample account and nothing can be signed. */
   sampleAddress: string | null;
+  /** Read-only: an address being looked at with no wallet. Actions are simulated as it, never signed. */
+  watching: string | null;
+  watch(address: string | null): void;
   connecting: WalletKind | null;
   error: string;
   connect(kind: WalletKind): void;
@@ -40,6 +43,7 @@ export function useWallet(sample: "borrower" | "lender" | "agent" = "borrower"):
   const [signer, setSigner] = useState<Signer | null>(remembered);
   const [connecting, setConnecting] = useState<WalletKind | null>(null);
   const [error, setError] = useState("");
+  const [watching, setWatching] = useState<string | null>(null);
   useEffect(() => {
     if (!signer?.onAccountChange) return;
     return signer.onAccountChange(() => {
@@ -51,6 +55,8 @@ export function useWallet(sample: "borrower" | "lender" | "agent" = "borrower"):
   return {
     signer,
     sampleAddress: mock ? MOCK[sample] : null,
+    watching: signer ? null : watching,
+    watch: setWatching,
     connecting,
     error,
     connect(kind) {
@@ -75,11 +81,45 @@ export function useWallet(sample: "borrower" | "lender" | "agent" = "borrower"):
   };
 }
 
-export function Connect({ w, needsMeId }: { w: WalletState; needsMeId: boolean }) {
-  const me = hasMeWallet();
-  const kp = hasKeplr();
+/**
+ * Which wallets the page can see. Extensions inject `window.meWallet` / `window.keplr`
+ * after the page starts, often after the first render (seen with Meta Earth Wallet
+ * 3.5.10), so look again on load and every 250 ms for 5 s, not only once.
+ */
+export function useWalletPresence(): { me: boolean; kp: boolean } {
+  const [seen, setSeen] = useState(() => ({ me: hasMeWallet(), kp: hasKeplr() }));
+  useEffect(() => {
+    const look = () => setSeen((s) => (s.me === hasMeWallet() && s.kp === hasKeplr() ? s : { me: hasMeWallet(), kp: hasKeplr() }));
+    const t = setInterval(look, 250);
+    const stop = setTimeout(() => clearInterval(t), 5000);
+    window.addEventListener("load", look);
+    look();
+    return () => {
+      clearInterval(t);
+      clearTimeout(stop);
+      window.removeEventListener("load", look);
+    };
+  }, []);
+  return seen;
+}
+
+export function Connect({ w, needsMeId, lookFirst }: { w: WalletState; needsMeId: boolean; lookFirst?: { address: string; who: string } }) {
+  const { me, kp } = useWalletPresence();
   return (
     <div>
+      {lookFirst && (
+        <div class="lookfirst" style={{ marginBottom: 32 }}>
+          <p>
+            <b>No wallet? Look first.</b> Open the account of {lookFirst.who}, read-only. The chain checks each action as if they sent it;
+            nothing is signed or sent.
+          </p>
+          <div class="btnrow" style={{ marginTop: 12 }}>
+            <button class="btn" onClick={() => w.watch(lookFirst.address)}>
+              Look without a wallet
+            </button>
+          </div>
+        </div>
+      )}
       <p>A wallet with test MEC{needsMeId ? " and an advanced testnet ME ID" : ""}.</p>
       <div class="action" style={{ marginTop: 0 }}>
       <div class="btnrow">
@@ -93,7 +133,7 @@ export function Connect({ w, needsMeId }: { w: WalletState; needsMeId: boolean }
       </div>
       <p id="mw-note" class="small muted" style={{ marginTop: 8 }}>
         {me ? (
-          <>Switch the wallet to Testnet first: it doesn't tell pages which network it's on.</>
+          <>Switch the wallet to Meta Earth Testnet first (click its avatar, then Switch Network). It doesn't tell pages which network it's on.</>
         ) : (
           <>
             Meta Earth Wallet isn't in this browser.{" "}
@@ -121,14 +161,19 @@ export function Connect({ w, needsMeId }: { w: WalletState; needsMeId: boolean }
 }
 
 export function WhoBar({ w, extra }: { w: WalletState; extra?: ComponentChildren }) {
-  const addr = w.signer?.address ?? w.sampleAddress;
+  const addr = w.signer?.address ?? w.sampleAddress ?? w.watching;
   if (!addr) return null;
   return (
     <p class="small who">
       <span>
-        {w.signer ? w.signer.name : "Sample account"} · <Addr value={addr} />
+        {w.signer ? w.signer.name : w.watching ? "Read-only, no wallet" : "Sample account"} · <Addr value={addr} />
       </span>
       {extra}
+      {w.watching && (
+        <button class="linkbtn small" onClick={() => w.watch(null)}>
+          Connect a wallet instead
+        </button>
+      )}
       {w.signer && (
         <button class="linkbtn small" onClick={w.disconnect}>
           Disconnect
@@ -182,10 +227,18 @@ function Refusal({ reason, raw }: { reason?: string; raw: string }) {
   const fix = explain(r);
   return (
     <Notice tone="bad" title="The contract would refuse this." live>
-      <p>
-        It says: <q>{r}</q>.
-      </p>
-      {fix && <p>{fix}</p>}
+      {fix ? (
+        <>
+          <p>{fix}</p>
+          <p class="small muted">
+            The contract's words: <q>{r.replace(/\.+$/, "")}</q>.
+          </p>
+        </>
+      ) : (
+        <p>
+          It says: <q>{r.replace(/\.+$/, "")}</q>.
+        </p>
+      )}
       {/faucet/.test(fix ?? "") && (
         <p>
           <a href={FAUCET} target="_blank" rel="noopener">
@@ -211,6 +264,8 @@ type Phase =
   | { k: "checking" }
   | { k: "ready"; sim: Simulation; built: Built }
   | { k: "refused"; reason?: string; raw: string }
+  /** The form's own check, before anything is asked of the chain. */
+  | { k: "invalid"; message: string }
   | { k: "signing"; sim: Simulation; built: Built }
   | { k: "waiting"; hash: string }
   | { k: "done"; hash: string; events: TxEvent[] }
@@ -228,17 +283,19 @@ export function Action(props: {
   confirm: string;
   risk?: string;
   onDone?: () => void;
+  /** Hide the check button once done (the action can't be repeated, e.g. the loan is settled). */
+  finalOnceDone?: boolean;
   /** Mock mode: a preview built from the sample data instead of a simulation. */
   mockPreview?: (built: Built) => ComponentChildren;
 }) {
   const [ph, setPh] = useState<Phase>({ k: "idle" });
   const { w } = props;
-  const sender = w.signer?.address;
+  const sender = w.signer?.address ?? w.watching ?? undefined;
 
   const check = async () => {
     const b = props.build();
     if ("invalid" in b) {
-      setPh({ k: "refused", raw: b.invalid, reason: b.invalid });
+      setPh({ k: "invalid", message: b.invalid });
       return;
     }
     if (!sender) {
@@ -256,7 +313,8 @@ export function Action(props: {
         else throw e;
       }
     } catch (e) {
-      if (e instanceof ChainError) setPh({ k: "refused", reason: e.reason, raw: e.message });
+      // a ChainError with no HTTP status never reached the node (offline, timeout): not a refusal
+      if (e instanceof ChainError && e.status !== undefined) setPh({ k: "refused", reason: e.reason, raw: e.message });
       else setPh({ k: "failed", message: (e as Error).message });
     }
   };
@@ -299,7 +357,7 @@ export function Action(props: {
   return (
     <div class="action">
       {props.risk && <p class="small muted" style={{ marginTop: 12 }}>{props.risk}</p>}
-      {(ph.k === "idle" || ph.k === "refused" || ph.k === "failed" || ph.k === "done") && (
+      {(ph.k === "idle" || ph.k === "refused" || ph.k === "invalid" || ph.k === "failed" || (ph.k === "done" && !props.finalOnceDone)) && (
         <div class="btnrow">
           <button class="btn primary" onClick={check} disabled={busy}>
             {props.check}
@@ -309,21 +367,33 @@ export function Action(props: {
       <div aria-live="polite" style={{ marginTop: 12 }}>
         {ph.k === "checking" && <p class="muted">Checking with the chain…</p>}
         {ph.k === "refused" && <Refusal reason={ph.reason} raw={ph.raw} />}
+        {ph.k === "invalid" && (
+          <p class="small warn" role="alert">
+            {ph.message}
+          </p>
+        )}
         {(ph.k === "ready" || ph.k === "signing") && (
           <Notice title={mock ? "What would happen (sample, not checked on chain)" : "What will happen, checked with the chain"}>
             {mock && props.mockPreview ? props.mockPreview(ph.built) : props.describe(ph.sim.events, ph.built)}
             {!mock && (
               <p class="small muted" style={{ marginTop: 6 }}>
-                Network fee about {mecNumber(ph.sim.feeUmec, 8)} MEC. Nothing moves until you confirm in your wallet.
+                Network fee about {mecNumber(ph.sim.feeUmec, 8)} MEC.{" "}
+                {w.signer ? "Nothing moves until you confirm in your wallet." : "Read-only: this was a simulation, and nothing was sent."}
               </p>
             )}
           </Notice>
         )}
         {ph.k === "ready" && (
           <div class="btnrow" style={{ alignItems: "center" }}>
-            <button class="btn primary" onClick={sign} disabled={mock || !w.signer} aria-describedby={mock ? "mock-sign" : undefined}>
-              {props.confirm}
-            </button>
+            {!mock && w.watching ? (
+              <button class="btn" onClick={() => w.watch(null)}>
+                Connect a wallet to do this yourself
+              </button>
+            ) : (
+              <button class="btn primary" onClick={sign} disabled={mock || !w.signer} aria-describedby={mock ? "mock-sign" : undefined}>
+                {props.confirm}
+              </button>
+            )}
             <button class="linkbtn" onClick={() => setPh({ k: "idle" })}>
               Change the amount
             </button>

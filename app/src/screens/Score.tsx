@@ -1,13 +1,14 @@
 import { useEffect, useRef } from "preact/hooks";
 import { api } from "../contract/api";
-import type { Config, CreditResponse, Loan } from "../contract/types";
+import type { AgentLine, Config, CreditResponse, Loan } from "../contract/types";
 import { ladderState, PROMOTION_WORDS } from "../contract/promotion";
 import { Ladder, Locks } from "../components/Ladder";
 import { Addr, Loading, Notice, ReadError, TxLink } from "../components/ui";
 import { Lookup, Tries } from "./Home";
 import { useAsync, useNow, href } from "../lib/hooks";
-import { mecNumber, tsToMs, when, relative } from "../lib/format";
+import { mecNumber, tsToMs, when, relative, isMeAddress } from "../lib/format";
 import { ChainError, type MeId } from "../lib/lcd";
+import { LCD, PAYLATER_SHOP, RILLO_CONTRACT } from "../config";
 
 interface ScoreData {
   me: MeId | null;
@@ -15,22 +16,37 @@ interface ScoreData {
   credit?: CreditResponse;
   loans: Loan[];
   last: Awaited<ReturnType<ReturnType<typeof api>["lastPromotion"]>>;
+  /** The record read by ME ID alone; it matches the one read through the address. */
+  byDid?: CreditResponse;
+  /** Set when the address has no ME ID but is an AI agent on someone's credit line. */
+  line?: AgentLine | null;
+  /** Set when the address is an ME ID's EVM sub-account linked to Rillo (0.4.0): its main account. */
+  linkedTo?: string;
 }
 
 async function load(address: string): Promise<ScoreData> {
   const a = api();
-  // credit_by_address resolves the ME ID on chain itself, so it runs in the first round
-  const [me, cfg, credit] = await Promise.all([
-    a.meId(address),
+  // credit_by_address resolves the ME ID on chain itself, so it runs in the first round. So does the
+  // contract's linked_wallet: ME's Did query doesn't resolve a linked sub-account (it answers HTTP 500
+  // "DID not found", which the browser logs), so a linked wallet's ME ID is asked for its main account.
+  const [linked, cfg, credit] = await Promise.all([
+    a.linkedWallet(address).catch(() => null),
     a.config(),
     a.creditByAddress(address).catch((e): CreditResponse | undefined => {
       if (!(e instanceof ChainError)) throw e;
       return undefined;
     }),
   ]);
-  if (!me) return { me, cfg, loans: [], last: null };
-  const [loans, last] = await Promise.all([a.loansByDid(me.did), a.lastPromotion(me.did).catch(() => null)]);
-  return { me, cfg, credit, loans, last };
+  const linkedTo = linked ?? undefined;
+  const id = await a.meId(linkedTo ?? address);
+  const me = linkedTo ? null : id;
+  if (!id) return { me, cfg, loans: [], last: null, line: await a.agentLine(address).catch(() => null) };
+  const [loans, last, byDid] = await Promise.all([
+    a.loansByDid(id.did),
+    a.lastPromotion(id.did).catch(() => null),
+    a.creditByDid(id.did).catch(() => undefined),
+  ]);
+  return { me: id, cfg, credit, loans, last, byDid, linkedTo };
 }
 
 const STATUS: Record<string, [string, string]> = {
@@ -49,6 +65,23 @@ export function Score({ address }: { address?: string }) {
           <h1>Check a score</h1>
           <p class="lead" style={{ marginTop: 12 }}>
             Every score is public.
+          </p>
+          <div style={{ marginTop: 32 }}>
+            <Lookup autoFocus />
+            <Tries run={run.state === "ok" ? run.data : []} />
+          </div>
+        </div>
+      </div>
+    );
+  }
+  if (!isMeAddress(address)) {
+    return (
+      <div class="page">
+        <div class="wrap" style={{ maxWidth: 640, marginInline: "max(var(--gut), (100% - var(--wrap)) / 2)" }}>
+          <h1>Not an ME address</h1>
+          <p class="lead" style={{ marginTop: 12 }}>
+            <code class="mono">{address.slice(0, 64)}</code> doesn't check out: an ME address starts with me1, is 41 characters
+            long and ends in a checksum, so one mistyped character shows here instead of on chain.
           </p>
           <div style={{ marginTop: 32 }}>
             <Lookup autoFocus />
@@ -102,6 +135,20 @@ function Body({ d, now, address }: { d: ScoreData; now: number; address: string 
     prev.current = { address, tier: d.credit?.record.tier, status: Object.fromEntries(d.loans.map((l) => [l.id, l.status])) };
   });
 
+  if (!d.me && d.line) {
+    const l = d.line;
+    return (
+      <Notice title="An AI agent, not a person.">
+        <p>
+          Agents have no ME ID and no score of their own. This one borrows on a credit line from ME ID {l.did}: cap {mecNumber(l.cap)} MEC,{" "}
+          {mecNumber(l.outstanding)} MEC owed now{l.revoked ? ", line closed" : ""}. Whatever it borrows, that person owes.
+        </p>
+        <p>
+          <a href={href({ name: "score", address: l.owner })}>See the owner's score</a>
+        </p>
+      </Notice>
+    );
+  }
   if (!d.me) {
     return (
       <Notice title="No ME ID on this address, so no score.">
@@ -118,7 +165,7 @@ function Body({ d, now, address }: { d: ScoreData; now: number; address: string 
       </Notice>
     );
   }
-  const { cfg, credit, loans, me, last } = d;
+  const { cfg, credit, loans, me, last, byDid, linkedTo } = d;
   const state = ladderState(cfg, credit, loans, now);
   const b = credit.score;
   const open = loans.filter((l) => l.status === "active");
@@ -128,6 +175,16 @@ function Body({ d, now, address }: { d: ScoreData; now: number; address: string 
   const canBorrow = me!.level >= cfg.min_kyc_level;
 
   return (
+    <div class="stack" style={{ "--gap": "32px" } as never}>
+      {linkedTo && (
+        <Notice title="A linked wallet: the same person's record.">
+          <p>
+            ME lists this EVM wallet as the sub-account of ME ID {me!.did}, and it has linked itself to Rillo. It borrows on that ME ID's one
+            record, the same one as <a href={href({ name: "score", address: linkedTo })}>the main account</a>: a default on either wallet
+            freezes both.
+          </p>
+        </Notice>
+      )}
     <div class="grid">
       <div class="c-5">
         <div class={`card ${tierUp ? "tierup" : ""}`}>
@@ -139,7 +196,7 @@ function Body({ d, now, address }: { d: ScoreData; now: number; address: string 
             <b>{mecNumber(credit.limit)}</b>
           </div>
           <div>
-            <span class="label">Can borrow</span>
+            <span class="label">Credit free</span>
             <b>{mecNumber(credit.available)}</b>
           </div>
           <div>
@@ -148,7 +205,8 @@ function Body({ d, now, address }: { d: ScoreData; now: number; address: string 
           </div>
         </div>
         <p class="small muted" style={{ marginTop: 8 }}>
-          In MEC. ME ID {me!.did}, {canBorrow ? "advanced" : `level ${me!.level}, needs level ${cfg.min_kyc_level} to borrow`}.
+          In MEC. ME ID {me!.did}, {canBorrow ? "advanced" : `level ${me!.level}, needs level ${cfg.min_kyc_level} to borrow`}. A loan uses its{" "}
+          {cfg.fee_bps / 100}% fee from the free credit too, and can't be more than the pool has free; Borrow shows the exact most.
         </p>
       </div>
 
@@ -164,6 +222,11 @@ function Body({ d, now, address }: { d: ScoreData; now: number; address: string 
             {state.tier >= state.top ? "Top tier" : credit.frozen ? "Next step" : `Next tier: ${mecNumber(cfg.limit_ladder[state.tier + 1])} MEC`}
           </h2>
           <Locks state={state} />
+          {credit.record.cap != null && state.tier < state.top && BigInt(credit.record.cap) < BigInt(cfg.limit_ladder[state.tier + 1]) && (
+            <p class="small" style={{ marginTop: 8 }}>
+              The underwriting agent has capped this ME ID at {mecNumber(credit.record.cap)} MEC, so a step up won't raise the limit until it lifts the cap.
+            </p>
+          )}
           {last && !credit.frozen && (
             <p class="small muted" style={{ marginTop: 8 }}>
               Last repayment {relative(last.timeMs, now)}: {PROMOTION_WORDS[last.promotion] ?? last.promotion} {last.hash && <TxLink hash={last.hash}>View</TxLink>}
@@ -181,7 +244,9 @@ function Body({ d, now, address }: { d: ScoreData; now: number; address: string 
               <span class="v">{b.base}</span>
             </li>
             <li>
-              <span class="k">{credit.record.repaid_on_time} on time</span>
+              <span class="k">
+                {credit.record.repaid_on_time} on time, at {cfg.min_utilization_bps / 100}% of the limit or more
+              </span>
               <span class="v">+{b.on_time_bonus}</span>
             </li>
             {b.commitment_bonus > 0 && (
@@ -213,6 +278,35 @@ function Body({ d, now, address }: { d: ScoreData; now: number; address: string 
           </ul>
         </section>
 
+        {byDid && (
+          <section aria-labelledby="h-key">
+            <h2 id="h-key" style={{ marginBottom: 16 }}>
+              Kept under the ME ID, not the address
+            </h2>
+            <ul class="rows">
+              <li>
+                <span class="k">Read by this address</span>
+                <span class="v">
+                  {credit.score.score} · tier {credit.record.tier}
+                </span>
+              </li>
+              <li>
+                <span class="k">Read by ME ID alone</span>
+                <span class="v">
+                  {byDid.score.score} · tier {byDid.record.tier}
+                </span>
+              </li>
+            </ul>
+            <p class="small muted" style={{ marginTop: 8 }}>
+              {byDid.record.did === credit.record.did && byDid.score.score === credit.score.score && byDid.limit === credit.limit
+                ? `The same record for ME ID ${byDid.record.did}, read live both ways (the credit_by_address and credit queries). `
+                : "The two reads differ right now; reload in a moment. "}
+              The address only finds the ME ID, through ME Hub's own Did query. The score, the limit and any freeze are stored under the ME
+              ID, so a new wallet gets none of them, and if ME moves this ME ID to another address, the record goes with it.
+            </p>
+          </section>
+        )}
+
         <section aria-labelledby="h-loans">
           <h2 id="h-loans" style={{ marginBottom: 16 }}>
             Loans
@@ -225,8 +319,9 @@ function Body({ d, now, address }: { d: ScoreData; now: number; address: string 
                 .slice()
                 .sort((x, y) => y.id - x.id)
                 .map((l) => {
-                  const [word, tone] = STATUS[l.status] ?? [l.status, ""];
                   const due = tsToMs(l.due_at);
+                  const late = l.status === "repaid" && l.closed_at != null && tsToMs(l.closed_at) > due;
+                  const [word, tone] = late ? ["Repaid late", "warn"] : (STATUS[l.status] ?? [l.status, ""]);
                   return (
                     <li key={l.id}>
                       <span class="k">
@@ -247,7 +342,86 @@ function Body({ d, now, address }: { d: ScoreData; now: number; address: string 
             </ul>
           )}
         </section>
+
+        {!api().mock && PAYLATER_SHOP && <PayLater address={address} />}
+        {!api().mock && <ForApps address={address} />}
       </div>
     </div>
+    </div>
+  );
+}
+
+/**
+ * Another app using this record, live: the sample shop's pay-later contract (contracts/rillo-paylater)
+ * asks Rillo about this address and says what it would front. Its quote is read from the chain now.
+ */
+function PayLater({ address }: { address: string }) {
+  const q = useAsync(() => api().paylaterQuote(address), [address]);
+  if (q.state !== "ok" || !q.data) return null;
+  const d = q.data;
+  return (
+    <section aria-labelledby="h-paylater">
+      <h2 id="h-paylater" style={{ marginBottom: 8 }}>
+        Pay later at a sample shop
+      </h2>
+      <p class="small muted" style={{ marginBottom: 12 }}>
+        A shop's own contract on ME testnet reads this Rillo record before it fronts money. It just asked:
+      </p>
+      {d.eligible ? (
+        <p>
+          It would pay a seller up to <strong>{mecNumber(d.max_amount)} MEC</strong> for this person now, to be paid back later.
+        </p>
+      ) : (
+        <p>It would say no{d.reason ? <>: {d.reason}</> : null}.</p>
+      )}
+      <p class="small muted">
+        <a class="link" href={`${href({ name: "run" })}#paylater`}>
+          How it decided, on chain
+        </a>
+        {" · "}
+        <Addr value={PAYLATER_SHOP} />
+      </p>
+    </section>
+  );
+}
+
+/**
+ * For other ME apps: the same record, read the way any app or contract would. The URL is
+ * the live LCD's smart-query route (no key, any origin), and the Rust lines use the
+ * contract's own message types (crate rillo-credit, feature "library").
+ */
+function ForApps({ address }: { address: string }) {
+  const q = btoa(JSON.stringify({ credit_by_address: { address } }));
+  const url = `${LCD}/cosmwasm/wasm/v1/contract/${RILLO_CONTRACT}/smart/${q}`;
+  return (
+    <section aria-labelledby="h-apps">
+      <details>
+        <summary>
+          <h2 id="h-apps" style={{ display: "inline", fontSize: "inherit" }}>
+            Use this record in your own app
+          </h2>
+        </summary>
+        <p class="small muted" style={{ marginTop: 12 }}>
+          Any ME app can read the same score, limit and freeze with no key and no backend. One GET, from a browser or a server:
+        </p>
+        <p class="small">
+          <a class="link mono" href={url} target="_blank" rel="noopener noreferrer" style={{ overflowWrap: "anywhere" }}>
+            {url}
+          </a>
+        </p>
+        <p class="small muted">From another CosmWasm contract on ME Hub, with Rillo's own message types:</p>
+        <div class="onchain" style={{ marginTop: 0 }}>
+          <pre class="snippet" tabIndex={0} aria-label="Rust: query a Rillo credit record from another contract">
+            <code>{`use rillo_credit::msg::{CreditResponse, QueryMsg};
+
+let c: CreditResponse = deps.querier.query_wasm_smart(
+    rillo,
+    &QueryMsg::CreditByAddress { address },
+)?;
+if c.frozen { /* an unpaid default under this ME ID */ }`}</code>
+          </pre>
+        </div>
+      </details>
+    </section>
   );
 }

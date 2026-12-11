@@ -1,0 +1,44 @@
+{
+  "contract": "me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu",
+  "chain": "mechain_400-1",
+  "finished": "2026-12-10T23:24:56.083Z",
+  "multisig": "me1j9l4pdzxc76luadt9wu7neywt4x22jadw75dczjd83ums35nejqsyweqzt",
+  "proposal": 4,
+  "from": {
+    "code": 110,
+    "version": "0.3.0"
+  },
+  "to": {
+    "code": 111,
+    "version": "0.3.1",
+    "sha256": "ae5897175678034b3ba30f01bc17848a8e1c27c6b01acc2d03befaea6069a22e"
+  },
+  "steps": [
+    {
+      "id": "upload",
+      "title": "Deployer uploads rillo-credit 0.3.1 (code 111)",
+      "hash": "337984637F5530DC7070569F3429531D2C8CB64669C3C2E0D06E7FFB0B6895F0",
+      "result": "code 111, sha256 ae589717…"
+    },
+    {
+      "id": "migrate_propose",
+      "title": "Signer 1 proposes the migrate in the multisig",
+      "hash": "6A516BA3045485C857A1F59C946282F83233603E46D3E434AB194EC162A20E39",
+      "result": "proposal 4"
+    },
+    {
+      "id": "migrate_vote",
+      "title": "Signer 2 votes yes: 2 of 3, passed",
+      "hash": "5E9F2C15E56F7C86C4E3AF70D0F7AF016F9DA5392E9604008D0D265AF6302078",
+      "result": "passed"
+    },
+    {
+      "id": "migrate_execute",
+      "title": "The multisig executes: Rillo runs the new code",
+      "hash": "5D03047815190A984DEB5D32258F439A71245BE0289CC2DD12C5C28DD59DD635",
+      "result": "migrated 0.3.0 -> 0.3.1"
+    }
+  ],
+  "executed": "5D03047815190A984DEB5D32258F439A71245BE0289CC2DD12C5C28DD59DD635",
+  "problems": []
+}

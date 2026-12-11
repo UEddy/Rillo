@@ -1,7 +1,7 @@
 //! Lifecycle tests against a mock ME Hub that answers the whitelisted
 //! Stargate queries the same way the real chain does (proto JSON).
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 use cosmwasm_std::testing::{mock_env, mock_info, MockApi, MockQuerier, MockStorage};
 use cosmwasm_std::{
@@ -11,7 +11,7 @@ use cosmwasm_std::{
 
 use crate::contract::{execute, instantiate, query};
 use crate::error::ContractError;
-use crate::meid::{DID_QUERY_PATH, FIXED_DEPOSIT_QUERY_PATH};
+use crate::meid::{DID_QUERY_PATH, FIXED_DEPOSIT_QUERY_PATH, FIXED_DEPOSIT_SCT_QUERY_PATH};
 use crate::msg::{
     AgentLinesResponse, ConfigUpdate, CreditResponse, ExecuteMsg, InstantiateMsg, LenderResponse,
     LoansResponse, PoolResponse, QueryMsg, TrancheKind,
@@ -40,6 +40,14 @@ pub(crate) struct MeHub {
     /// queried address -> the `info.address` the chain reports (after ME re-binds an
     /// ME ID, the old address still resolves, but names the new address)
     pub(crate) rebound: HashMap<String, String>,
+    /// Answer like med v2.0.20 (ME Hub testnet since 2026-12, me-hub d5d0e10c): contracts may
+    /// no longer call `/metaearth.wstaking.Query/FixedDeposit`; they call
+    /// `/metaearth.wstaking.Query/FixedDepositForSctPrompt`, which answers only for deposits made
+    /// with `MsgDoFixedDepositForSctPrompt` (ids in `sct_indexed`). Off: mainnet's 1e9eff8.
+    pub(crate) v2_0_20: bool,
+    pub(crate) sct_indexed: HashSet<u64>,
+    /// main address -> the EVM sub-account ME lists for its ME ID (DidInfo.sub_account)
+    pub(crate) subs: HashMap<String, String>,
 }
 
 pub(crate) fn read_varint(b: &[u8], i: &mut usize) -> u64 {
@@ -95,10 +103,11 @@ impl Querier for MeHub {
                     .get(&addr)
                     .cloned()
                     .unwrap_or_else(|| addr.clone());
+                let sub = self.subs.get(&addr).cloned().unwrap_or_default();
                 match self.dids.get(&addr) {
                     Some((did, status, lvl)) => SystemResult::Ok(ContractResult::Ok(
                         format!(
-                            r#"{{"info":{{"did":"{did}","address":"{shown}","pubkey":"","status":"{status}","regionId":"","kycLevel":"{lvl}","sub_account":""}}}}"#
+                            r#"{{"info":{{"did":"{did}","address":"{shown}","pubkey":"","status":"{status}","regionId":"","kycLevel":"{lvl}","sub_account":"{sub}"}}}}"#
                         )
                         .into_bytes()
                         .into(),
@@ -107,7 +116,23 @@ impl Querier for MeHub {
                     None => SystemResult::Ok(ContractResult::Err("did not found".into())),
                 }
             }
-            QueryRequest::Stargate { path, data } if path == FIXED_DEPOSIT_QUERY_PATH => {
+            QueryRequest::Stargate { path, data }
+                if path == FIXED_DEPOSIT_SCT_QUERY_PATH && self.v2_0_20 =>
+            {
+                let (_, id) = decode(data.as_slice());
+                match self.deposits.get(&id) {
+                    Some(j) if self.sct_indexed.contains(&id) => {
+                        SystemResult::Ok(ContractResult::Ok(j.clone().into_bytes().into()))
+                    }
+                    // x/wstaking/keeper/query_fixed_deposit.go FixedDepositForSctPrompt
+                    _ => SystemResult::Ok(ContractResult::Err(
+                        "can not found doFixedDeposit for sct prompt".into(),
+                    )),
+                }
+            }
+            QueryRequest::Stargate { path, data }
+                if path == FIXED_DEPOSIT_QUERY_PATH && !self.v2_0_20 =>
+            {
                 let (_, id) = decode(data.as_slice());
                 match self.deposits.get(&id) {
                     Some(j) => SystemResult::Ok(ContractResult::Ok(j.clone().into_bytes().into())),
@@ -1248,6 +1273,72 @@ fn underwriter_can_only_tighten() {
         t.borrow("alice", 2_000_000).unwrap_err(),
         ContractError::OverLimit { .. }
     ));
+}
+
+/// med v2.0.20 (testnet): only deposits made with MsgDoFixedDepositForSctPrompt can be read by a
+/// contract, through FixedDepositForSctPrompt. The old path is off the allow-list there.
+fn on_v2_0_20(t: &mut T) {
+    t.deps.querier.v2_0_20 = true;
+    let fd = |acct: &str| {
+        format!(
+            r#"{{"FixedDeposit":{{"id":"1","account":"{acct}","principal":{{"denom":"umec","amount":"5000000"}},"interest":{{"denom":"umec","amount":"410"}},"start_time":"2026-12-10T23:13:53.860614236Z","end_time":"2027-12-11T23:13:53.860614236Z","term":"1","rate":"0.300000000000000000"}}}}"#
+        )
+    };
+    t.deps.querier.deposits.insert(1, fd("bob"));
+    t.deps.querier.deposits.insert(4, fd("alice"));
+    t.deps.querier.deposits.insert(5, fd("alice"));
+    t.deps.querier.sct_indexed.extend([1, 4]);
+}
+
+#[test]
+fn commitment_reads_the_sct_prompt_query_on_v2_0_20() {
+    let mut t = T::new();
+    on_v2_0_20(&mut t);
+    let r = t
+        .exec(
+            "alice",
+            0,
+            ExecuteMsg::VerifyCommitment {
+                fixed_deposit_id: 4,
+            },
+        )
+        .unwrap();
+    assert_eq!(attr(&r, "tier"), "1");
+    assert_eq!(attr(&r, "score"), "530");
+}
+
+#[test]
+fn commitment_on_v2_0_20_still_checks_the_owner() {
+    let mut t = T::new();
+    on_v2_0_20(&mut t);
+    assert_eq!(
+        t.exec(
+            "alice",
+            0,
+            ExecuteMsg::VerifyCommitment {
+                fixed_deposit_id: 1
+            }
+        )
+        .unwrap_err(),
+        ContractError::DepositNotOwned {}
+    );
+}
+
+#[test]
+fn commitment_on_v2_0_20_refuses_a_deposit_made_without_the_sct_prompt_tx() {
+    let mut t = T::new();
+    on_v2_0_20(&mut t);
+    assert_eq!(
+        t.exec(
+            "alice",
+            0,
+            ExecuteMsg::VerifyCommitment {
+                fixed_deposit_id: 5
+            }
+        )
+        .unwrap_err(),
+        ContractError::DepositNotEligible {}
+    );
 }
 
 #[test]

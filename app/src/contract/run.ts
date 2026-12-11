@@ -2,7 +2,10 @@
 // each transaction's memo, so the app can rebuild the recorded run straight
 // from the chain. Keep these ids in sync with STEPS in demo/run.mjs.
 
-export type Actor = "lender" | "borrower" | "agent" | "keeper" | "underwriter" | "signer" | "second";
+export type Actor = "lender" | "borrower" | "agent" | "keeper" | "underwriter" | "signer" | "second" | "deployer" | "shop" | "outsider" | "sub";
+
+/** Which record a step belongs to; the Run screen shows each as its own section. */
+export type Phase = "deploy" | "run" | "app" | "migrate" | "commitment" | "agents" | "growth" | "paylater" | "link";
 
 export interface StepDef {
   id: string;
@@ -12,6 +15,8 @@ export interface StepDef {
   why: string;
   /** Expected to be refused by the contract (recorded as a failed tx on purpose). */
   refused?: boolean;
+  /** Default "run": demo/run.mjs's lifecycle. */
+  phase?: Phase;
 }
 
 export const STEPS: StepDef[] = [
@@ -29,7 +34,7 @@ export const STEPS: StepDef[] = [
   { id: "repay_on_time", actor: "borrower", title: "Repays on time and moves up a tier", why: "The loan was held long enough and used enough of the limit, so the tier went up." },
   { id: "borrow_late", actor: "borrower", title: "Borrows again (this one will be late)", why: "Shows what lateness costs." },
   { id: "open_agent_line", actor: "borrower", title: "Offers an AI agent a capped credit line", why: "The agent can borrow up to the cap, and the debt stays on the human's ME ID. The line waits for the agent to accept." },
-  { id: "accept_agent_line", actor: "agent", title: "The agent accepts the line through the Rillo MCP server", why: "A line goes live only when its agent accepts it with its own key, so nobody can claim someone else's agent." },
+  { id: "accept_agent_line", actor: "agent", title: "The agent accepts the line through the Rillo MCP server", why: "A line goes live only when its agent accepts it with its own key, so nobody can claim someone else's agent. In this run a scripted MCP client stands in for the AI agent; the calls go over the MCP protocol." },
   { id: "agent_borrow", actor: "agent", title: "The agent borrows through the Rillo MCP server", why: "The money goes to the agent; the obligation stays with the person who vouched for it." },
   { id: "underwriter_lower", actor: "underwriter", title: "The underwriting agent lowers the cap", why: "Three loans in one term trip a hard rule. The agent can only lower a cap, and it writes its reason on chain." },
   { id: "fund_vault", actor: "borrower", title: "Borrower tops up the repayment vault", why: "Prefunding lets a keeper repay on time automatically." },
@@ -41,6 +46,70 @@ export const STEPS: StepDef[] = [
   { id: "refused_second_wallet", actor: "second", title: "A second wallet with the same ME ID tries", why: "Refused too: a new wallet doesn't escape a default.", refused: true },
   { id: "recover", actor: "borrower", title: "Borrower repays the defaulted debt", why: "First-loss is refilled and the ME ID unfreezes. The default stays on the record." },
   { id: "revoke_agent_line", actor: "borrower", title: "Borrower closes the agent's line", why: "People stay in control of what their agents can do." },
+  // deploy/deploy.mjs: the deployer hands both admin powers to the multisig
+  { id: "deploy_propose_admin", phase: "deploy", actor: "deployer", title: "Deployer proposes the multisig as Rillo's admin", why: "The deployer starts as admin only until the multisig accepts." },
+  { id: "deploy_ms_propose", phase: "deploy", actor: "signer", title: "Signer 1 proposes, in the multisig, to accept", why: "Accepting is itself a multisig proposal." },
+  { id: "deploy_ms_vote", phase: "deploy", actor: "signer", title: "Signer 2 votes yes", why: "Two of three agree." },
+  { id: "deploy_ms_execute", phase: "deploy", actor: "signer", title: "The multisig accepts: it is Rillo's admin", why: "From here no single key can change the rules." },
+  // the web app, signed with ME's Meta Earth Wallet (demo/runs/wallet-e2e.md)
+  { id: "app_borrow", phase: "app", actor: "borrower", title: "Borrower borrows in the web app, signed in Meta Earth Wallet", why: "ME's own wallet signs the contract call." },
+  { id: "app_repay", phase: "app", actor: "borrower", title: "Borrower repays in the web app, signed in Meta Earth Wallet", why: "ME's own wallet signs the contract call." },
+  { id: "app_deposit", phase: "app", actor: "lender", title: "Lender deposits in the web app", why: "ME's own wallet signs the contract call." },
+  { id: "app_withdraw", phase: "app", actor: "lender", title: "Lender withdraws in the web app", why: "ME's own wallet signs the contract call." },
+  { id: "app_fund_vault", phase: "app", actor: "borrower", title: "Borrower tops up the repayment vault in the web app", why: "ME's own wallet signs the contract call." },
+  // deploy/migrate.mjs, twice with the same memos: 0.3.1 (med v2.0.20 changed a query), 0.4.0 (linked wallets)
+  { id: "migrate_propose", phase: "migrate", actor: "signer", title: "Signer 1 proposes the upgrade", why: "The new code is already uploaded; nothing changes until two of three signers agree." },
+  { id: "migrate_vote", phase: "migrate", actor: "signer", title: "Signer 2 votes yes", why: "Two of three agree." },
+  { id: "migrate_execute", phase: "migrate", actor: "signer", title: "The multisig runs the migrate", why: "Same address and state, new code; the deployer took no part." },
+  // demo/commitment.mjs, after the run: ME's second capability, a locked fixed deposit
+  { id: "fixed_deposit", phase: "commitment", actor: "borrower", title: "Borrower locks MEC in an ME fixed deposit", why: "ME Hub's own savings product: the money stays locked until the term ends." },
+  { id: "refused_foreign_deposit", phase: "commitment", actor: "borrower", title: "Borrower names someone else's fixed deposit", why: "Refused: ME's query looks a deposit up by id alone, so Rillo checks the owner itself.", refused: true },
+  { id: "verify_commitment", phase: "commitment", actor: "borrower", title: "Borrower proves their own fixed deposit", why: "Rillo reads the deposit from ME Hub and adds the commitment bonus, once per ME ID." },
+  // demo/growth.mjs, memos "rillo growth: <step>"
+  { id: "growth_fund_lender", phase: "growth", actor: "deployer", title: "The deployer funds the lender", why: "" },
+  { id: "growth_deposit_first_loss", phase: "growth", actor: "lender", title: "Lender adds to first-loss", why: "First-loss goes in first: a senior deposit that would leave it under its minimum share is refused." },
+  { id: "growth_deposit_senior", phase: "growth", actor: "lender", title: "Lender adds to senior", why: "" },
+  { id: "growth_grant_gas", phase: "growth", actor: "deployer", title: "Rillo's sponsor grants the borrower gas", why: "An x/feegrant allowance: contract calls only, a spend limit, an expiry. ME Hub charges the gas to the sponsor." },
+  { id: "growth_borrow", phase: "growth", actor: "borrower", title: "Borrows half the limit, paying no gas", why: "" },
+  { id: "growth_repay", phase: "growth", actor: "borrower", title: "Repays on time and moves up to tier 2", why: "Half the limit, older than the minimum age, past the cooldown: all five promotion rules hold." },
+  // demo/paylater.mjs, memos "rillo paylater: <step>": another app deciding with a Rillo record
+  { id: "paylater_upload", phase: "paylater", actor: "shop", title: "A sample shop uploads its pay-later contract", why: "Its own code (contracts/rillo-paylater), not Rillo's. It holds no Rillo power: it only reads." },
+  { id: "paylater_instantiate", phase: "paylater", actor: "shop", title: "The shop opens, pointed at Rillo", why: "It asks Rillo for its config first and refuses to start against anything else." },
+  { id: "paylater_fund", phase: "paylater", actor: "shop", title: "The shop funds its float", why: "The shop fronts the seller from its own money, not from Rillo's pool." },
+  { id: "paylater_refused_over_limit", phase: "paylater", actor: "borrower", title: "The buyer asks for more than the shop fronts", why: "At most half of the credit Rillo has free for the ME ID, and never over the shop's own cap.", refused: true },
+  { id: "paylater_refused_no_me_id", phase: "paylater", actor: "outsider", title: "An address with no ME ID asks", why: "No ME ID, no Rillo record, no pay later.", refused: true },
+  { id: "paylater_checkout", phase: "paylater", actor: "borrower", title: "The buyer checks out, pay later", why: "One Rillo query decided it. The seller is paid at once; the buyer owes the shop." },
+  { id: "paylater_refused_open_order", phase: "paylater", actor: "borrower", title: "The buyer asks for a second order", why: "One open order per ME ID, whichever of its addresses asks.", refused: true },
+  { id: "paylater_refused_overdue", phase: "paylater", actor: "borrower", title: "Past the term, the buyer asks again", why: "The unpaid order is overdue, so the ME ID waits until it is paid.", refused: true },
+  { id: "paylater_pay", phase: "paylater", actor: "borrower", title: "The buyer pays the order back", why: "The ME ID is free to buy again. The buyer's Rillo record never changed: the shop only reads it." },
+  // demo/link.mjs, memos "rillo link: <step>": an ME ID's EVM sub-account shares its record (0.4.0)
+  { id: "link_sub_account", phase: "link", actor: "borrower", title: "The borrower binds their EVM address as ME sub-account", why: "ME's own x/kyc message: one EVM wallet per ME ID, made from the same key." },
+  { id: "link_gas", phase: "link", actor: "deployer", title: "The deployer sends the EVM wallet gas money", why: "" },
+  { id: "link_borrow_unlinked", phase: "link", actor: "sub", title: "Before linking, the EVM wallet tries to borrow", why: "ME's Did query doesn't resolve a sub-account, so to Rillo it is a stranger.", refused: true },
+  { id: "link_link_stranger", phase: "link", actor: "outsider", title: "A wallet ME doesn't list tries to link", why: "Rillo asks ME which wallet is this ME ID's sub-account; only that one may link.", refused: true },
+  { id: "link_link", phase: "link", actor: "sub", title: "The EVM wallet links itself", why: "Signed as eth_secp256k1. Rillo checks ME's answer now and on every later use." },
+  { id: "link_borrow", phase: "link", actor: "sub", title: "The EVM wallet borrows on the same record", why: "The loan is on the ME ID, not the wallet: one person, one limit." },
+  { id: "link_checkout", phase: "link", actor: "sub", title: "The EVM wallet checks out at the pay-later shop", why: "The shop's code predates linking and is unchanged: it asks Rillo, and Rillo knows the wallet now." },
+  { id: "link_checkout_main", phase: "link", actor: "borrower", title: "The main wallet asks the shop for a second order", why: "Same ME ID, so the same one open order.", refused: true },
+  { id: "link_pay", phase: "link", actor: "sub", title: "The EVM wallet pays the order back", why: "" },
+  { id: "link_repay", phase: "link", actor: "sub", title: "The EVM wallet repays the loan", why: "On time, and on the ME ID's one record." },
+  // demo/agentline.mjs (0.4.1): the owner's own wallet can't be its agent, even unlinked
+  { id: "link_unlink", phase: "link", actor: "sub", title: "The EVM wallet unlinks itself", why: "ME still lists it as the ME ID's sub-account." },
+  { id: "link_self_agent", phase: "link", actor: "borrower", title: "The borrower offers their own unlinked EVM wallet an agent line", why: "Refused since 0.4.1: the sub-account ME lists is the same person, linked or not.", refused: true },
+  { id: "freeze_sub_borrow", phase: "link", actor: "sub", title: "The linked EVM wallet borrows and doesn't pay it back", why: "" },
+  { id: "freeze_refused_frozen", phase: "link", actor: "borrower", title: "After the keeper marks it defaulted, the main wallet tries to borrow", why: "The default is on the ME ID, so every wallet of that person is frozen.", refused: true },
+  { id: "freeze_refused_frozen_agent", phase: "link", actor: "agent", title: "The ME ID's AI agent tries to borrow on its line", why: "An agent borrows on its owner's record, so it is frozen too.", refused: true },
+  { id: "freeze_recover", phase: "link", actor: "sub", title: "The EVM wallet repays the defaulted loan", why: "The pool gets its money back and the freeze lifts; the default stays on the record." },
+  { id: "freeze_climb_borrow", phase: "link", actor: "borrower", title: "Climbing back: the main wallet borrows half its limit", why: "Only loans of at least half the limit count towards a promotion." },
+  { id: "freeze_climb_repay", phase: "link", actor: "borrower", title: "Climbing back: repaid on time", why: "One tier per qualifying on-time loan, with the cooldown between promotions." },
+  { id: "line_offer", phase: "agents", actor: "borrower", title: "The borrower offers the demo agent a line", why: "0.1 MEC, no expiry: it stays open, so anyone can read it with the keyless MCP server." },
+  { id: "line_accept", phase: "agents", actor: "agent", title: "The agent accepts with its own key", why: "A line goes live only when its agent accepts." },
+  // demo/ai-agent.mjs: a language model decides every MCP call itself (memos "rillo mcp: <tool>", the server's own)
+  { id: "ai_borrow", phase: "agents", actor: "agent", title: "An AI model, as the agent, borrows through the MCP server", why: "The model chose this call from the server's tool list; the server checked it like any other." },
+  { id: "ai_repay", phase: "agents", actor: "agent", title: "The AI model repays its loan", why: "Asked to pay back what it owed, it listed its loans and repaid each in full." },
+  // agents/, started by hand after the run, with memos "rillo underwriter: <action>" / "rillo keeper: <kind>"
+  { id: "agents_underwriter", phase: "agents", actor: "underwriter", title: "The underwriting agent reviews the record", why: "Its hard rules decide; its reason is written on chain." },
+  { id: "agents_keeper", phase: "agents", actor: "keeper", title: "The keeper acts on a due loan", why: "Not AI: it repays from the vault or marks a default, only when the chain says it may." },
 ];
 
 export const stepById = new Map(STEPS.map((s) => [s.id, s]));
@@ -53,6 +122,32 @@ export const ACTOR_LABEL: Record<Actor, string> = {
   underwriter: "Underwriter",
   signer: "Admin signer",
   second: "Second wallet",
+  deployer: "Deployer",
+  shop: "Shop",
+  outsider: "No ME ID",
+  sub: "EVM wallet",
+};
+
+export const PHASES: { phase: Phase; title: string; lead: string; record: string }[] = [
+  { phase: "deploy", title: "Deploy and hand-over", lead: "Both admin powers move from the deployer to the 2-of-3 multisig.", record: "DEPLOY.md" },
+  { phase: "run", title: "The lifecycle", lead: "One borrower, start to finish, on a shortened copy: 10-minute loans instead of 14 days.", record: "demo/runs" },
+  { phase: "app", title: "In the web app, with Meta Earth Wallet", lead: "The same borrower, signing in ME's own wallet extension.", record: "demo/runs/wallet-e2e.md" },
+  { phase: "migrate", title: "Upgrades, two of three signers each time", lead: "0.3.1 followed ME Hub testnet to med v2.0.20. 0.4.0 added linked wallets; 0.4.1 closed a gap in them. Same address, same state.", record: "SECURITY.md" },
+  { phase: "commitment", title: "ME fixed deposit: the commitment bonus", lead: "A locked ME Hub fixed deposit, read by the contract through ME's own query.", record: "demo/runs" },
+  { phase: "growth", title: "A bigger pool, tier 2, and gas paid by Rillo", lead: "More money in both layers, then a second promotion, with the borrower's gas paid through an ME Hub fee grant.", record: "demo/runs" },
+  { phase: "paylater", title: "Another app on the same record: pay later", lead: "A sample shop's own contract asks Rillo about the buyer before it fronts the money. One query; Rillo's record decides.", record: "demo/runs" },
+  { phase: "link", title: "One person, two wallets, one record", lead: "An ME ID's EVM sub-account links itself and borrows on the same record. When it defaulted, the main wallet and the AI agent were refused too until it repaid; then the record climbed back.", record: "demo/runs" },
+  { phase: "agents", title: "The agents, on their own runs", lead: "Started by hand with their own keys, outside the scripted run: each acts only when its rules say so. An AI model ran the agent's line through the MCP server, and one of its repayments came late (demo/runs, .ai.md). The demo agent's line stays open.", record: "demo/runs" },
+];
+
+const DEPLOY_MEMOS: Record<string, string> = {
+  "rillo deploy: propose multisig as admin": "deploy_propose_admin",
+  "rillo deploy: multisig proposes accepting admin": "deploy_ms_propose",
+  "rillo deploy: second signer votes yes": "deploy_ms_vote",
+  "rillo deploy: multisig executes accept_admin": "deploy_ms_execute",
+  "rillo deploy: multisig proposes migrate": "migrate_propose",
+  "rillo deploy: second signer votes yes on migrate": "migrate_vote",
+  "rillo deploy: multisig executes migrate": "migrate_execute",
 };
 
 export interface RunEntry {
@@ -74,5 +169,26 @@ export interface RunEntry {
 
 export const memoStepId = (memo: string): string | null => {
   const m = memo.match(/^rillo demo: ([a-z_]+)$/);
-  return m ? m[1] : null;
+  if (m) return m[1];
+  const app = memo.match(/^rillo app: (borrow|repay|deposit|withdraw|fund vault)$/);
+  if (app) return `app_${app[1].replace(" ", "_")}`;
+  const growth = memo.match(/^rillo growth: ([a-z_]+)$/);
+  if (growth) return `growth_${growth[1]}`;
+  const paylater = memo.match(/^rillo paylater: ([a-z_]+)$/);
+  if (paylater) return `paylater_${paylater[1]}`;
+  if (/^rillo-paylater \d/.test(memo)) return "paylater_upload";
+  if (memo === "rillo link: ME sub-account") return "link_sub_account";
+  const line = memo.match(/^rillo line: (offer|accept)$/);
+  if (line) return `line_${line[1]}`;
+  const link = memo.match(/^rillo link: ([a-z_]+)$/);
+  if (link) return `link_${link[1]}`;
+  const freeze = memo.match(/^rillo freeze: ([a-z_]+?)(?:_\d+)?$/);
+  if (freeze) return `freeze_${freeze[1]}`;
+  if (memo === "rillo mcp: agent_borrow") return "ai_borrow";
+  if (memo === "rillo mcp: repay") return "ai_repay";
+  if (/^rillo underwriter: /.test(memo)) return "agents_underwriter";
+  if (/^rillo keeper: /.test(memo)) return "agents_keeper";
+  return DEPLOY_MEMOS[memo] ?? null;
 };
+
+export const phaseOf = (e: { step: StepDef | null }): Phase => e.step?.phase ?? "run";

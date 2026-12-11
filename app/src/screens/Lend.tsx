@@ -5,7 +5,7 @@ import { useWallet, Connect, WhoBar, Action, type Built, type WalletState } from
 import { useAsync, href } from "../lib/hooks";
 import { mecNumber, parseMec, pct, tsToMs, when } from "../lib/format";
 import { wasmAttr } from "../lib/lcd";
-import { DENOM } from "../config";
+import { DENOM, RUN_LENDER } from "../config";
 import { Loading, ReadError, Notice } from "../components/ui";
 
 const VIRTUAL_SHARES = 1_000_000n; // pool.rs: the same offsets the contract uses
@@ -13,9 +13,10 @@ const VIRTUAL_ASSETS = 1n;
 
 export default function Lend() {
   const w = useWallet("lender");
-  const address = w.signer?.address ?? w.sampleAddress;
+  const address = w.signer?.address ?? w.sampleAddress ?? w.watching;
+  const lookFirst = RUN_LENDER ? { address: RUN_LENDER, who: "the lender from the recorded run" } : undefined;
   // the heading is drawn by app.tsx so it paints before this chunk loads
-  return <section>{address ? <Position w={w} address={address} /> : <Connect w={w} needsMeId={false} />}</section>;
+  return <section>{address ? <Position w={w} address={address} /> : <Connect w={w} needsMeId={false} lookFirst={lookFirst} />}</section>;
 }
 
 function Position({ w, address }: { w: WalletState; address: string }) {
@@ -27,8 +28,9 @@ function Position({ w, address }: { w: WalletState; address: string }) {
   const [layer, setLayer] = useState<TrancheKind>("senior");
   const [mode, setMode] = useState<"deposit" | "withdraw">("deposit");
   const [v, setV] = useState("");
-  if (s.state === "loading") return <Loading what="your position" />;
+  // after an action, reload keeps the form (and the action's result) on screen
   if (s.state === "error") return <ReadError error={s.error} retry={s.reload} what="your position" />;
+  if (!s.data) return <Loading what="your position" />;
   const { lender, pool, cfg, flows, balance } = s.data;
   const value = (l: TrancheKind) => BigInt(l === "senior" ? lender.senior_value : lender.first_loss_value);
   const shares = (l: TrancheKind) => BigInt(l === "senior" ? lender.senior_shares : lender.first_loss_shares);

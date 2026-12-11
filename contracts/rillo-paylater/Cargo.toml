@@ -1,0 +1,30 @@
+[package]
+name = "rillo-paylater"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.81"
+description = "A sample shop's pay-later checkout that decides with a Rillo credit record (ME Network)"
+license = "Apache-2.0"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[features]
+library = []
+
+[dependencies]
+# The same CosmWasm 1.x line as Rillo (ME Hub runs wasmvm v1.4.1).
+cosmwasm-std = "1.5"
+cosmwasm-schema = "1.5"
+cw-storage-plus = "1.2"
+cw2 = "1.1"
+cw-utils = "1.0"
+# Rillo's own message types, without its entry points: this is how another contract reads a record.
+rillo-credit = { path = "../rillo-credit", features = ["library"] }
+serde = { version = "1.0", default-features = false, features = ["derive"] }
+schemars = "0.8"
+thiserror = "1.0"
+
+[dev-dependencies]
+anyhow = "1"
+cw-multi-test = "0.20.1"
