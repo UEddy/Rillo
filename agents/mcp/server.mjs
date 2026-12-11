@@ -16,7 +16,7 @@
 // Safety, in the order a write meets it:
 // 1. It signs only with the agent's own key (RILLO_AGENT_MNEMONIC). At startup it
 //    refuses a key that is the line's owner, or that holds the owner's ME ID.
-// 2. A borrow over the line's available amount, or over this session's own spend
+// 2. A borrow over the line's available amount, or over this connection's own spend
 //    cap (RILLO_SESSION_CAP, optional), is refused here, before it reaches the chain.
 // 3. Every write is simulated first; a write the contract would refuse is never sent.
 // 4. Every result says what happened in plain words, with the tx link.
@@ -80,7 +80,7 @@ export function createRilloServer({ lcd, contract, sender, agent, sessionCap = n
       `Owner ME ID ${l.did}: ${r.ownerId ? `${r.ownerId.active ? "active" : "NOT active"}, level ${r.ownerId.level}${r.credit.frozen ? ", FROZEN by an unpaid default" : ""}` : "no longer resolves"}.`,
       `Cap ${show(l.cap, d)}, outstanding ${show(l.outstanding, d)}, line room ${show(p.lineRoom, d)}.`,
       `Owner's own available credit allows up to ${show(p.ownerRoom, d)} (the ${r.cfg.fee_bps / 100}% fee counts against the owner's limit).`,
-      ...(p.sessionRoom !== null ? [`This session's spend cap leaves ${show(p.sessionRoom, d)} (borrowed so far this session: ${show(spent, d)}).`] : []),
+      ...(p.sessionRoom !== null ? [`This connection's spend cap leaves ${show(p.sessionRoom, d)} (borrowed so far on this connection: ${show(spent, d)}).`] : []),
       `Available to borrow now: ${show(r.st.available, d)}.`,
       l.revoked ? "The line is revoked." : r.st.expiresIn === null ? "The line has no expiry." : r.st.expiresIn > 0 ? `The line expires ${iso(secs(l.expires_at))} (in ${inWords(r.st.expiresIn)}).` : "The line has expired.",
       ...(r.st.blockers.length ? [`Borrowing is blocked: ${r.st.blockers.join("; ")}.`] : []),
@@ -220,8 +220,8 @@ export function createRilloServer({ lcd, contract, sender, agent, sessionCap = n
         [
           `Borrowed ${show(base, d)}. It has been sent to ${agent}.`,
           `Loan #${id}: the owner's ME ID owes ${show(base + fee, d)} (principal ${show(base, d)} + fee ${show(fee, d)}), due ${iso(due)} (in ${inWords(due - after.now)}).`,
-          `The line now has ${show(after.line.outstanding, d)} outstanding of its ${show(after.line.cap, d)} cap; available now ${show(after.st.available, d)}.`,
-          ...(after.st.parts.sessionRoom !== null ? [`This session has borrowed ${show(spent, d)}; its spend cap leaves ${show(after.st.parts.sessionRoom, d)}.`] : []),
+          `The line now has ${show(after.line.outstanding, d)} outstanding of its ${show(after.line.cap, d)} cap; available now ${show(after.st.available, d)}${after.st.blockers.length ? ` (${after.st.blockers[0]})` : ""}.`,
+          ...(after.st.parts.sessionRoom !== null ? [`This connection has borrowed ${show(spent, d)}; its spend cap leaves ${show(after.st.parts.sessionRoom, d)}.`] : []),
           `Transaction: ${txLink(res.hash)}`,
         ].join("\n"),
         { ok: true, loan_id: Number(id), amount: base.toString(), fee: fee.toString(), owed: (base + fee).toString(), due_at: iso(due), hash: res.hash },
@@ -370,7 +370,7 @@ async function main() {
   const id = await lcd.meId(agent);
   if (line && id && id.did === line.did) throw new Error("this key holds the owner's ME ID; the MCP server signs only with the agent's own key");
   const sender = await liveSender(key.wallet, agent);
-  log.info(`rillo mcp: agent ${agent} on ${contract}${line ? `, line of ${show(line.cap, cfg.denom)}` : ", no line yet"}${sessionCap !== null ? `, session spend cap ${show(sessionCap, cfg.denom)}` : ""}`);
+  log.info(`rillo mcp: agent ${agent} on ${contract}${line ? `, line of ${show(line.cap, cfg.denom)}` : ", no line yet"}${sessionCap !== null ? `, per-connection spend cap ${show(sessionCap, cfg.denom)}` : ""}`);
   const { server } = createRilloServer({ lcd, contract, sender, agent, sessionCap, log });
   await server.connect(new StdioServerTransport());
 }

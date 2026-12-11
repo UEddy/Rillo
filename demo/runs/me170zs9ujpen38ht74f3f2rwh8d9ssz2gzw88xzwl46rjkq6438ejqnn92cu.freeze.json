@@ -63,7 +63,7 @@
     },
     {
       "id": "refused_frozen",
-      "title": "The main wallet, which never missed a payment here, tries to borrow",
+      "title": "The main wallet, which took none of this loan, tries to borrow",
       "hash": "593ABC440B328421619965E6837ADFE46DFE4B303045C48B35A7AB4A023EABAE",
       "height": 5791667,
       "refused": true,
