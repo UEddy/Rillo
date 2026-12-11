@@ -237,6 +237,10 @@ and `RILLO_SESSION_CAP` set. Claude Code is the setup this project documents and
 - **The real product's** schedule is `.github/workflows/agents.yml`: one keeper pass and
   one underwriter pass an hour. It is off until the repository variable
   `RILLO_AGENTS_ENABLED` is `true`. Costs and limits are in RESEARCH.md §2.
+  Each key secret (`RILLO_KEEPER_MNEMONIC`, `RILLO_UNDERWRITER_MNEMONIC`) holds the seed
+  words alone, separated by spaces: no quote marks, no JSON, not the address. If one
+  doesn't parse, the run stops before signing anything and says which of those it looks
+  like, without printing any of it (`shapeHint` in lib/keys.mjs).
 
 ## What isn't verified yet
 
