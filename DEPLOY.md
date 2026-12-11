@@ -49,19 +49,20 @@ both pass `cosmwasm-check 1.4.1` with the chain's capabilities):
 
 | File | sha256 | Bytes | Source |
 |---|---|---|---|
-| `rillo_credit.wasm` 0.4.1 | `c864966983a0f2f6ba00697de7ff7df17be451af8732e4cb27942928e96f93d2` | 518,077 (169,014 gzip -9) | this repo, 0.4.1: an owner's own ME sub-account can't be its agent, linked or not (judge 7), testnet code 114 (built 2026-12-11) |
+| `rillo_credit.wasm` 0.4.2 | `6c9f27b3f881a0802fed88fabec0180b0fd285e23c59a444f43241cb4f305fda` | 520,211 (170,129 gzip -9) | this repo, 0.4.2: no new loan on an ME ID while one of its loans is past due and grace, marked or not (judge 9), testnet code 120 (built 2026-12-11) |
+| `rillo_credit.wasm` 0.4.1 | `c864966983a0f2f6ba00697de7ff7df17be451af8732e4cb27942928e96f93d2` | 518,077 (169,014 gzip -9) | commit `420b854`, 0.4.1: an owner's own ME sub-account can't be its agent, linked or not (judge 7), testnet code 114 (built 2026-12-11) |
 | `rillo_credit.wasm` 0.4.0 | `8123f5bb4572492ba1d1402c6fe5f7b9ee7c2acd7652f2c941e118b2eada44ea` | 517,757 (169,037 gzip -9) | commit `04db476`, 0.4.0: linked wallets (an ME ID's x/kyc EVM sub-account shares its record), testnet code 113 (built 2026-12-11) |
 | `rillo_credit.wasm` 0.3.1 | `ae5897175678034b3ba30f01bc17848a8e1c27c6b01acc2d03befaea6069a22e` | 504,862 (164,721 gzip -9) | commit `f7c3f1e`, 0.3.1: reads ME fixed deposits through med v2.0.20's `FixedDepositForSctPrompt`, code 111 (built 2026-12-10) |
 | `rillo_credit.wasm` 0.3.0 | `4b6ea16d2e347a028fe56c3676f402f3d2cb15e78bf1f74bde87327d247e6401` | 504,342 (164,747 gzip -9) | superseded: its commitment check can't read a fixed deposit on testnet since med v2.0.20 (§6); was testnet code 110 |
 | `rillo_paylater.wasm` 0.1.0 | `61d8a796e9580b8a8e9b831af3bd2c5a05b4b2b86407f7528357433878e4751e` | 266,073 (96,868 gzip -9) | commit `f7c3f1e`, `contracts/rillo-paylater`: the sample shop that reads Rillo, testnet code 112, the live shop (built 2026-12-11) |
-| `rillo_paylater.wasm` 0.1.0, rebuilt | `4ceae1e72d408e6d5c9c1428dd52ec2ff7c1885905e65768fdc914b8fa76bb77` | 266,291 (96,861 gzip -9) | this repo: the same shop source, built against this Rillo's crate (one more query variant since 0.3.1), so the bytes differ. Not uploaded: the live shop stays on code 112 and reads Rillo 0.4.0 unchanged |
+| `rillo_paylater.wasm` 0.1.0, rebuilt | `72dccf4e67477fd4e97adb787d5ba6f6eb7e4dc05a803eeb870b124596ca9d24` | 266,291 (96,922 gzip -9) | this repo: the same shop source, built against this Rillo's crate (one more query variant since 0.3.1, and Rillo's own line numbers), so the bytes differ. Not uploaded: the live shop stays on code 112 and reads Rillo 0.4.2 unchanged |
 | `cw3_fixed_multisig.wasm` v1.1.2 | `abd1ee3b8fd33e4b733841ce3f084f42d99284f32c60d92dbb5018924b512ec2` | 287,172 (101,988 gzip -9) | cw-plus tag `v1.1.2`, unmodified source, lockfile `scripts/cw-plus/v1.1.2.Cargo.lock` (built 2026-12-10) |
 
 A comment edit that adds or removes lines in a contract's source changes its wasm (the build keeps
 panic locations for overflow checks), even though the code is the same. So a deployed code is
 rebuilt from the commit that recorded it: code 111 and code 112 from `f7c3f1e` (`git worktree add
 /tmp/f7c3f1e f7c3f1e`, then the optimizer there gives `ae589717…` and `61d8a796…`, checked
-2026-12-11), code 113 from `04db476`, code 114 from this commit.
+2026-12-11), code 113 from `04db476`, code 114 from `420b854`, code 120 from this commit.
 
 The CI job's `rillo-credit-wasm` artifact should give the same hashes; if it doesn't, use
 the CI one and record it here. 0.2.0 (`6071dbdd...`) and 0.1 (`5e62ad2a...`) are

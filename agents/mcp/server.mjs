@@ -302,7 +302,14 @@ export function createRilloServer({ lcd, contract, sender, agent, sessionCap = n
       const rows = loans.map((l) => {
         const owed = BigInt(l.principal) + BigInt(l.fee) - BigInt(l.repaid);
         const due = secs(l.due_at);
-        const when = l.status !== "active" ? l.status : due >= r.now ? `due ${iso(due)} (in ${inWords(due - r.now)})` : `overdue since ${iso(due)}`;
+        // a closed loan says how it closed: an agent reading its own history must see the late ones
+        const closedLate = l.closed_at && secs(l.closed_at) > due;
+        const when =
+          l.status === "repaid" ? (closedLate ? "repaid late" : "repaid on time")
+          : l.status === "recovered" ? "defaulted, then repaid"
+          : l.status === "defaulted" ? "defaulted, unpaid: the owner's ME ID is frozen until it is repaid"
+          : l.status !== "active" ? l.status
+          : due >= r.now ? `due ${iso(due)} (in ${inWords(due - r.now)})` : `overdue since ${iso(due)}`;
         return { id: l.id, principal: l.principal, owed: owed.toString(), status: l.status, due_at: iso(due), words: `#${l.id}: ${show(l.principal, d)} borrowed, ${show(owed, d)} owed, ${when}` };
       });
       return text(rows.map((x) => x.words).join("\n"), { ok: true, loans: rows.map(({ words, ...x }) => x) });

@@ -536,6 +536,11 @@ fn open_loan(
     if rec.unresolved_defaults > 0 {
         return Err(ContractError::Frozen {});
     }
+    // a default exists only once someone marks it; until then a loan past due + grace still
+    // stops the ME ID from borrowing more (0.4.2, SECURITY.md "Version 0.4.2")
+    if let Some(id) = past_grace_loan(deps.storage, cfg, ctx.did, rec.active_loans, now)? {
+        return Err(ContractError::PastGrace { id });
+    }
     if rec.active_loans >= cfg.max_active_loans {
         return Err(ContractError::TooManyLoans {
             max: cfg.max_active_loans,
@@ -869,6 +874,41 @@ fn exec_repay(
 /// Another active loan of the same ME ID that is past due + grace (MarkDefault could
 /// be called on it now), if any. At most `max_active_loans` loans are active per ME
 /// ID; the scan walks that ME ID's loans, newest first.
+/// The newest active loan of `did` that is past due + grace, if any. Walks the ME ID's loans
+/// newest first and stops once it has seen all `active` of them. No loan can be opened while an
+/// older one is past grace, so only loans opened inside one term + grace of the oldest active one
+/// are walked.
+fn past_grace_loan(
+    store: &dyn Storage,
+    cfg: &Config,
+    did: &str,
+    active: u32,
+    now: Timestamp,
+) -> StdResult<Option<u64>> {
+    if active == 0 {
+        return Ok(None);
+    }
+    let mut seen = 0u32;
+    for k in LOANS_BY_DID
+        .prefix(did)
+        .keys(store, None, None, Order::Descending)
+    {
+        let id = k?;
+        let loan = LOANS.load(store, id)?;
+        if loan.status != LoanStatus::Active {
+            continue;
+        }
+        if now > loan.due_at.plus_seconds(cfg.grace_secs) {
+            return Ok(Some(id));
+        }
+        seen += 1;
+        if seen >= active {
+            break;
+        }
+    }
+    Ok(None)
+}
+
 fn defaultable_sibling(
     store: &dyn Storage,
     cfg: &Config,
