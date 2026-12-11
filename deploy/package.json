@@ -5,6 +5,7 @@
   "scripts": {
     "test": "node --test roles.test.mjs multisig.test.mjs audit3.test.mjs ethsign.test.mjs",
     "check": "node deploy.mjs instantiate.demo.json --check",
+    "judge": "node verify-runs.mjs",
     "deploy:demo": "node deploy.mjs instantiate.demo.json",
     "demo:dry-run": "node ../demo/run.mjs --dry-run"
   },

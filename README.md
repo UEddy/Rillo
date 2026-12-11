@@ -4,7 +4,7 @@ Rillo is a credit layer for verified humans and their AI agents on ME Network (M
 Earth). It is a CosmWasm contract on ME Hub. Credit belongs to a person's ME ID, not to
 a wallet address. Repaying on time unlocks larger limits, and a person can extend part
 of their credit to an AI agent. The project is an entry for the HARBOR hackathon, On-chain
-Finance and Trading track.
+Finance and Trading track. Judges: start with [JUDGES.md](JUDGES.md).
 
 ## How it works
 
@@ -222,10 +222,15 @@ The demo copy (shortened terms, DEMO.md) runs on `mechain_400-1`:
   reads the record both by address and by ME ID alone, to show it lives under the ME ID. The Pool screen has a
   calculator for the real terms. The Run screen lists all
   70 transactions in nine sections, and a mistyped address is caught by its bech32 checksum before the chain is asked.
-- **Check it yourself, no keys:** `node deploy/deploy.mjs --verify me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu deploy/admin.demo.json`.
+- **Check everything, no keys:** `cd deploy && npm ci && npm run judge` re-reads every transaction in the run records and
+  every explorer link in the docs, the code hashes in DEPLOY.md and both admins (CI runs it daily, `onchain.yml`).
+- **Check the admins only:** `node deploy/deploy.mjs --verify me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu deploy/admin.demo.json`.
   It reads both admin powers back and checks the code hashes against the pinned builds.
 
 ## Status
 
-Not audited. The real settings are for testnet; any mainnet deployment would use tiny
+Not audited by a third party. The real settings are for testnet; any mainnet deployment would use tiny
 limits and a small pool.
+
+**Judges:** [JUDGES.md](JUDGES.md) is a ten-minute tour by criterion, and `cd deploy && npm ci && npm run judge`
+re-checks every recorded transaction, code hash and admin against the chain, with no key.

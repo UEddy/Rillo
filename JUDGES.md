@@ -1,0 +1,117 @@
+# Rillo in ten minutes
+
+A tour for HARBOR judges, one stop per judging criterion. Every claim points at a screen, a file or a
+command you can run. Nothing here needs a wallet, an ME ID or a key.
+
+**One line.** Credit that belongs to a verified person's ME ID, not to a wallet: repay on time and the
+limit grows, default and every wallet of that ME ID is frozen. The person can pass part of the
+credit to an AI agent, and any ME app can read the record.
+
+## Minute 0 to 2: see it working
+
+1. Open the experience link (in the submission form) or run the app locally: `cd app && npm ci && npm run dev`.
+   It reads ME Hub testnet straight from your browser; there is no backend.
+2. **Run** (`?v=run`) lists 70 transactions in nine sections, rebuilt live from the chain by their memos,
+   refused ones included: deploy and hand-over, the 25-step lifecycle with a late payment and a default,
+   six wallet-signed loans in ME's own Meta Earth Wallet, two multisig upgrades, an ME fixed deposit, a
+   fee-granted loan, a pay-later shop, a linked EVM wallet, and the agents.
+3. **Score** for the demo borrower (`?v=score&a=me1fpcsz0ldu7wy3wqf2jk5u6hzsatrqrqrmkaus6`) shows its
+   record read two ways (by address and by ME ID alone), the five promotion rules, and what a separate
+   shop contract would sell it on credit right now. Try its EVM wallet,
+   `me1ca92l7k03cmqnw4u00ksq2hl2zgc828pgywwph`: ME's own Did query says "DID not found" for it, yet it has
+   the same record, because it linked itself as the ME ID's sub-account.
+4. **Borrow** and **Lend** have "Look without a wallet": each action is simulated on chain as the demo
+   address, and nothing is signed.
+
+## Minute 2 to 4: check it yourself (Technical, 30)
+
+```bash
+cd deploy && npm ci && npm run judge
+```
+
+This needs no key. It checks, against testnet: both admin powers are the 2-of-3 multisig; every code id
+in DEPLOY.md's checksum table has that table's sha256 on chain (codes 109 to 113); the shop runs code 112
+with no admin; and every one of the 77 recorded transactions exists at its recorded height with its
+recorded outcome. A step recorded as refused must have failed on chain. CI (`.github/workflows/onchain.yml`)
+runs the same check daily, and `contract.yml` rebuilds the wasm and fails unless it equals the hash
+deployed as code 113.
+
+| What | Where |
+|---|---|
+| Contract (CosmWasm, cosmwasm-std 1.5 for the chain's wasmvm 1.4.1) | `contracts/rillo-credit/src/` |
+| 165 Rust tests: a mock ME Hub answering the exact Stargate queries, a simulated bank, every invariant after every message, random action sequences (proptest), the real cw3 multisig in cw-multi-test | `cargo test --locked` |
+| The built wasm run in the chain's own VM (cosmwasm-vm 1.4.1) | `tools/vm-smoke`, in CI |
+| Every security finding with the test that failed first, and every accepted limit | [SECURITY.md](SECURITY.md) |
+| Migrations through the multisig, same address and state: 0.3.0 to 0.3.1 (ME changed a query), 0.3.1 to 0.4.0 | `demo/runs/*.migrate*.md` |
+
+Two hostile reviews were done by separate AI agents. There has been no third-party audit (SECURITY.md).
+
+## Minute 4 to 6: why it needs ME (ME application, 25)
+
+Rillo can only exist on ME, because the thing it lends against is the ME ID.
+
+- **The contract asks ME itself.** It makes ME's Stargate query `/metaearth.did.Query/Did` on every
+  borrow, not a backend: the ME ID must be active, at KYC level 2, and bound to this very address (an
+  address ME has re-bound away from doesn't count; SECURITY.md A7). Credit is keyed by the ME ID, so a
+  new wallet starts nowhere.
+- **ME fixed deposits as commitment.** It reads `/metaearth.wstaking.Query/FixedDepositForSctPrompt`
+  (falling back to `FixedDeposit` for mainnet's version), checks that the deposit is the sender's own
+  (ME's query ignores the address), and that it stays locked one more loan term.
+  This found a real chain change: testnet's med v2.0.20 swapped the query, and 0.3.1 handles both.
+- **ME sub-accounts (0.4.0).** An ME ID's EVM wallet (x/kyc `MsgCreateSubAccount`) can link itself.
+  Rillo asks ME on every use whether the main account still lists it. On chain, it was signed as
+  eth_secp256k1 (`demo/runs/*.link.md`).
+- **ME's fee grants.** Rillo's sponsor paid a borrower's gas through x/feegrant, limited to contract calls
+  (`demo/runs/*.growth.md`). ME Hub also pays 40% of a single contract call's fee to the contract's creator
+  (me-hub `app/ante/fee_deduct.go`).
+- **ME's own wallet and app.** Six loans were signed in Meta Earth Wallet (`demo/runs/wallet-e2e.md`), and
+  the ME Pass mini-app build is in `app/MINIAPP.md`.
+- **Why not the Region query.** A contract can make exactly three ME queries (me-hub
+  `app/keepers/wasm_me_query.go`). Region describes ME's staking regions and says nothing about whether
+  a person repays. Pricing credit by region would make terms depend on where someone lives, so Rillo
+  prices only on the record.
+
+Every ME behaviour cites the me-hub file it was read from (CLAUDE.md, "Verified facts").
+
+## Minute 6 to 8: does anyone need it (Product value, 20)
+
+- **The gap.** DeFi lending is overcollateralised because wallets are disposable. ME IDs are not, so
+  small, uncollateralised, growing limits become possible: 5 / 20 / 50 / 150 USDT on the real terms.
+- **The numbers work, and the README shows them** ("Who it is for"): about 23% a year to lenders at
+  full use, with the first-loss / senior split and how many defaults the pool can carry. The Pool
+  screen's calculator recomputes them, and the app tests them against the README.
+- **Other apps can build on the record.** `contracts/rillo-paylater` is a separate shop contract that
+  asks Rillo before it fronts money. It is live as code 112 and was deployed before 0.4.0, yet it
+  served the linked wallet unchanged.
+- **Anti-abuse is built in.** Five promotion rules stop someone climbing tiers with quick dust loans
+  and then defaulting at the top. A default freezes every wallet of the ME ID.
+
+## Minute 8 to 9: what is new (Innovation, 15)
+
+- Credit keyed by identity, not by address, and enforced inside the contract by the chain's own
+  identity query rather than an off-chain oracle or attestor.
+- **Agent credit with consent on both sides.** A person offers an AI agent a capped, revocable line,
+  and it goes live only when the agent's key accepts it. The debt stays on the person's ME ID. The MCP
+  server (`agents/mcp`) gives the agent its line as tools and refuses over-limit borrows before they
+  reach the chain. Try it with no key: `agents/README.md`, "Look at a live line with no key".
+- **One person, many wallets, one record.** ME sub-accounts are honoured without trusting stored state.
+- An underwriting agent whose rules decide and whose model only words the reason; a validator rejects
+  any number that wasn't in its input.
+
+## Minute 9 to 10: how it feels (UX, 10)
+
+- The landing page tells the story (before, the ME ID arrives, after) and states the real terms; the
+  demo's shortened terms appear only on the Run page.
+- Real URLs for every screen, plain-language refusals ("this address has no ME ID"), live updates
+  every 30 s, and a bech32 check before a mistyped address reaches the chain.
+- No axe violations (WCAG 2.2 AA and best practice) on any screen, light and dark, at 360 and 1280 px,
+  and no sideways scroll on a phone (`app/scripts/a11y.mjs`).
+
+## What isn't done
+
+- **Mainnet.** No public mainnet endpoint is published (CLAUDE.md open question 4). The real terms
+  are set for mainnet's `uusdt`.
+- **ME Pass.** The mini-app is built and tested; it is waiting for ME's review and a phone test.
+- **Scheduled agents.** The underwriter and keeper ran by hand (`demo/runs/*.agents.md`). The scheduled
+  workflow starts when the repository is public.
+- **The demo has one borrower.** Testnet ME IDs are issued by ME's faucet page one at a time, by hand.

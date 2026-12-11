@@ -23,6 +23,8 @@
 //
 //   node mcp/server.mjs                       serve over stdio (needs RILLO_CONTRACT and RILLO_AGENT_MNEMONIC)
 //   node mcp/server.mjs --check --agent me1.. read-only: print that agent's line status from the live LCD, no key
+//   node mcp/server.mjs --watch me1..         serve over stdio with no key: only rillo_line_status and rillo_loans,
+//                                             for that agent (anyone can look; nothing can be signed)
 
 import { McpServer } from "@modelcontextprotocol/server";
 import { StdioServerTransport } from "@modelcontextprotocol/server/stdio";
@@ -42,7 +44,7 @@ const inWords = (s) => (s < 120 ? `${s} seconds` : s < 7200 ? `${Math.round(s / 
  * Build the server and its tool handlers. Exported so tests (and demo/run.mjs) can
  * drive it with the mock LCD and mock chain, or over a real stdio pipe.
  */
-export function createRilloServer({ lcd, contract, sender, agent, sessionCap = null, log }) {
+export function createRilloServer({ lcd, contract, sender, agent, sessionCap = null, log, readOnly = false }) {
   const rillo = new Rillo(lcd, contract);
   let spent = 0n; // principal borrowed through this server since it started
 
@@ -111,6 +113,8 @@ export function createRilloServer({ lcd, contract, sender, agent, sessionCap = n
   const server = new McpServer({ name: "rillo", version: "0.1.0" });
   const tools = {};
   const register = (name, config, handler) => {
+    // --watch: no key, so only the tools that read are offered at all
+    if (readOnly && !config.annotations?.readOnlyHint) return;
     tools[name] = handler;
     server.registerTool(name, config, handler);
   };
@@ -339,6 +343,15 @@ async function main() {
     }
     const { tools } = createRilloServer({ lcd, contract, sender: null, agent, sessionCap, log });
     log.info((await tools.rillo_line_status({})).content[0].text);
+    return;
+  }
+
+  if (args.includes("--watch")) {
+    const agent = val("--watch");
+    if (!/^me1[0-9a-z]{38,58}$/.test(agent ?? "")) throw new Error("--watch needs the agent's address: --watch me1...");
+    log.info(`rillo mcp, read-only: agent ${agent} on ${contract}; no key loaded, no write tools`);
+    const { server } = createRilloServer({ lcd, contract, sender: null, agent, sessionCap, log, readOnly: true });
+    await server.connect(new StdioServerTransport());
     return;
   }
 

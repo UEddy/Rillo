@@ -58,6 +58,14 @@ jobs:
           cosmwasm-check --available-capabilities iterator,staking,stargate,cosmwasm_1_1,cosmwasm_1_2,cosmwasm_1_3,cosmwasm_1_4 artifacts/rillo_credit.wasm artifacts/cw3_fixed_multisig.wasm artifacts/rillo_paylater.wasm
           ls -l artifacts
           sha256sum artifacts/*.wasm
+      # The build must be the one on chain: deploy/multisig.mjs pins the sha256 of Rillo's code 113
+      # and of the multisig's code 109, and deploy/verify-runs.mjs checks the chain against the same pins.
+      - name: The build matches the pinned (deployed) hashes
+        run: |
+          rillo=$(grep -oP 'RILLO_SHA256 = "\K[0-9a-f]{64}' deploy/multisig.mjs)
+          ms=$(grep -oP 'MULTISIG_SHA256 = "\K[0-9a-f]{64}' deploy/multisig.mjs)
+          echo "$rillo  artifacts/rillo_credit.wasm" | sha256sum -c
+          echo "$ms  artifacts/cw3_fixed_multisig.wasm" | sha256sum -c
       # Run the wasm files in cosmwasm-vm 1.4.1 (the chain's VM): cosmwasm-check is static and
       # passed a multisig build that aborted on chain (DEPLOY.md §1).
       - name: Run the wasm files in the chain's VM
