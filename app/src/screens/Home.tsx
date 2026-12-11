@@ -281,7 +281,8 @@ export function Home() {
                   </p>
                   <p class="lead">
                     Each loan costs {TERMS.feePct}% and runs {TERMS.termDays} days, with {TERMS.graceDays} days' grace: about {APR_PCT}% a year if
-                    you keep rolling it. A late payment drops a tier; a default sends you back to tier 0.
+                    you keep rolling it. A late payment drops a tier; a default sends you back to tier 0. The two highest limits also need a
+                    score of 400 or more, so a record with defaults and late payments stays at the second limit until its score recovers.
                   </p>
                 </div>
                 <div class="split-visual">

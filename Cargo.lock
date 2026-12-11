@@ -729,7 +729,7 @@ dependencies = [
 
 [[package]]
 name = "rillo-credit"
-version = "0.4.2"
+version = "0.4.3"
 dependencies = [
  "anyhow",
  "cosmwasm-schema",
@@ -743,6 +743,7 @@ dependencies = [
  "proptest",
  "schemars",
  "serde",
+ "serde_json",
  "thiserror",
 ]
 

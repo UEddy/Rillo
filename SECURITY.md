@@ -3,8 +3,8 @@
 Scope: `contracts/rillo-credit` (CosmWasm, cosmwasm-std 1.5, for ME Hub: wasmd v0.43,
 wasmvm 1.4.1), from main at `9b93f85` to version 0.2.0 on branch `harden-contract`
 (reviewed 2026-12-01), then 0.3.0 on branch `agent-accept-multisig`: the agent's accept
-step and the 2-of-3 multisig admin (reviewed 2026-12-03, §Version 0.3.0), and on through 0.4.2
-(§Version 0.3.1 to §Version 0.4.2).
+step and the 2-of-3 multisig admin (reviewed 2026-12-03, §Version 0.3.0), and on through 0.4.3
+(§Version 0.3.1 to §Version 0.4.3).
 **The contract is unaudited by any third party.** Nothing here is a substitute for a
 professional audit before mainnet money.
 
@@ -317,8 +317,43 @@ active one.
   `the_block_covers_a_linked_wallet_and_an_agent`. The agents' mock chain (`agents/test/mock-chain.mjs`)
   applies the same rule.
 - **On chain.** The demo copy moved from code 114 to code 120 through its multisig
-  (`demo/runs/<contract>.migrate-0.4.2.md`). The refusal itself wasn't sent live: it needs a loan left
-  past grace, and the demo's only ME ID would take another late mark (Not verified).
+  (`demo/runs/<contract>.migrate-0.4.2.md`). The refusal was sent live after 0.4.3 by a second ME ID
+  (`demo/runs/<contract>.overdue.md`, §Version 0.4.3).
+
+## Version 0.4.3: the score caps the tier; a loan past grace shows to readers and blocks promotion
+
+**Findings (independent review, judge round 11, 2026-12-11).**
+1. The score moved nothing: the demo ME ID sat at the 300 floor (2 defaults, 3 late) and kept tier 2's
+   limit, and the pay-later shop would still front it money.
+2. 0.4.2's block was invisible to readers: the credit query still showed free credit for an ME ID that
+   couldn't borrow, so the shop (which reads `available`) kept quoting it.
+3. A promotion could still be earned while another loan of the ME ID was past grace: a dust loan left
+   overdue, and a second loan of half the limit repaid on time, raised the tier.
+
+**Fixes.**
+1. `score.rs` `TIER_MIN_SCORE = [0, 300, 400]` (Eddy's rule): the limit is read from the record's tier
+   held down to the highest tier the score allows (`effective_tier`). Tier 2 and up need 400. Tier 1 needs
+   300, which is also the scale's floor, so every record keeps tier 1; the cut that bites is tier 2's. The
+   tier itself still moves only on repayment history, and an underwriter cap still applies below it.
+2. The credit query reports `available = 0` while any active loan of the ME ID is past due + grace
+   (`past_grace_loan`, the same walk as 0.4.2's). The response keeps its keys: `cw_serde` types deny
+   unknown fields, so a new key would break every deployed reader built against the old type (the shop,
+   code 112). A test pins the keys.
+3. `apply_payment` reports `promotion = overdue` instead of promoting while another loan is past grace.
+   The repaid loan is still Active in storage at that point and isn't past grace, so the walk covers one
+   loan more than the record counts; a test fails if it doesn't.
+
+- **Tests** (`tests_score_tier.rs`; each failed with its rule turned off): `the_floors_are_the_ones_eddy_chose`,
+  `a_score_below_400_holds_a_tier_two_record_at_tier_one_s_limit`, `the_record_at_the_score_floor_keeps_only_tier_one`,
+  `the_credit_query_shows_nothing_available_while_a_loan_is_past_grace`, `no_promotion_while_another_loan_is_past_grace`,
+  `the_credit_response_keeps_the_shape_deployed_apps_parse`; and in the shop's tests, against the real Rillo,
+  `a_loan_past_grace_stops_the_shop_before_anyone_marks_it`. The agents' mock chain applies all three; the
+  MCP server names a loan past grace as the reason an agent's line shows nothing available.
+- **On chain.** The demo copy moved from code 120 to code 129 through its multisig
+  (`demo/runs/<contract>.migrate-0.4.3.md`). The run's first borrower (tier 2, score 300) now has tier 1's
+  limit. A second person with a new testnet ME ID let a loan run past grace, unmarked: the credit query
+  showed nothing available, Rillo refused a borrow (`PastGrace`), the unchanged shop refused a checkout, and
+  an on-time repayment reported `promotion = overdue` (`demo/runs/<contract>.overdue.md`).
 
 ## The sample pay-later shop (contracts/rillo-paylater 0.1.0)
 
@@ -447,7 +482,8 @@ the buyer owes the shop. It holds no Rillo power and sends Rillo nothing; it mak
 19. **A default is booked only when someone marks it.** CosmWasm has no timers, so a loan past due and
     grace stays `active` until a `MarkDefault` (anyone may send it; the keeper agent does from `agents.yml`, on
     since 2026-12-11, hourly when GitHub's scheduler keeps time, which it often doesn't). Until then the loss isn't on the pool's books and the record isn't frozen. What
-    still holds without a keeper: since 0.4.2 the ME ID can't borrow again (`PastGrace`), `AutoRepay`
+    still holds without a keeper: since 0.4.2 the ME ID can't borrow again (`PastGrace`), since 0.4.3 the
+    credit query shows it no free credit and its tier can't rise, `AutoRepay`
     refuses, and a lender's exit prices overdue principal as written down (A3), so leavers don't push the
     unbooked loss onto stayers. A pool with no keeper at all reports its first-loss layer as healthier
     than it is until someone marks the loan.
@@ -461,15 +497,15 @@ the buyer owes the shop. It holds no Rillo power and sends Rillo nothing; it mak
   - the deploy and the multisig handover;
   - the 26-step lifecycle (25 sent);
   - six wallet-signed loans;
-  - the 0.3.1, 0.4.0, 0.4.1 and 0.4.2 migrations;
+  - the 0.3.1, 0.4.0, 0.4.1, 0.4.2 and 0.4.3 migrations;
+  - a loan left past grace, unmarked, by a second ME ID: the credit query's zero, `PastGrace`, the shop's
+    refusal and `promotion: overdue` (0.4.3);
   - the commitment bonus with a refused foreign deposit;
   - gas paid through an x/feegrant allowance;
   - the pay-later shop reading Rillo, including its refusals;
   - a linked eth_secp256k1 sub-account borrowing, and refused as its owner's agent (0.4.1);
   - an agent line offered, accepted and borrowed on by an AI model through the MCP server;
   - a default on the linked wallet freezing the main wallet and the agent, then recovered.
-
-  Not sent live: 0.4.2's `PastGrace` refusal (unit-tested, and mirrored in the agents' mock chain).
 
   The mock missed one chain change, med v2.0.20's new fixed-deposit query, until the live run
   (0.3.1 above).

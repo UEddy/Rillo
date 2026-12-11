@@ -1,6 +1,6 @@
 [package]
 name = "rillo-credit"
-version = "0.4.2"
+version = "0.4.3"
 edition = "2021"
 rust-version = "1.81"
 description = "Rillo: a credit layer for verified humans and their AI agents on ME Network"
@@ -29,3 +29,4 @@ cw-multi-test = "0.20.1"
 cw3 = "=1.1.2"
 cw3-fixed-multisig = { version = "=1.1.2", features = ["library"] }
 proptest = { version = "1", default-features = false, features = ["std"] }
+serde_json = "1"

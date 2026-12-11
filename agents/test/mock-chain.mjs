@@ -66,8 +66,20 @@ export class MockChain {
 
   limit(rec) {
     if (rec.unresolved_defaults > 0) return 0n;
-    const lad = B(this.cfg.limit_ladder[Math.min(rec.tier, this.cfg.limit_ladder.length - 1)]);
+    // 0.4.3: the score holds the tier down (score.rs TIER_MIN_SCORE: tier 1 300, tier 2 and up 400)
+    const floors = [0, 300, 400];
+    const score = this.score(rec).score;
+    let tier = rec.tier;
+    while (tier > 0 && score < floors[Math.min(tier, floors.length - 1)]) tier--;
+    const lad = B(this.cfg.limit_ladder[Math.min(tier, this.cfg.limit_ladder.length - 1)]);
     return rec.cap === null ? lad : rec.cap < lad ? rec.cap : lad;
+  }
+
+  /** The newest active loan of `did` past due + grace (0.4.2/0.4.3), if any. */
+  pastGrace(did) {
+    for (const l of [...this.loans.values()].sort((x, y) => y.id - x.id))
+      if (l.did === did && l.status === "active" && this.time > Number(BigInt(l.due_at) / 1_000_000_000n) + Number(this.cfg.grace_secs)) return l;
+    return null;
   }
 
   available(rec) {
@@ -135,9 +147,8 @@ export class MockChain {
       if (amount === 0n) throw new ContractError("amount must be greater than zero");
       const rec = this.record(did);
       if (rec.unresolved_defaults > 0) throw new ContractError("credit is frozen for this ME ID until defaulted debt is repaid");
-      for (const l of [...this.loans.values()].sort((x, y) => y.id - x.id)) // 0.4.2: an unmarked loan past grace blocks too
-        if (l.did === did && l.status === "active" && now > Number(BigInt(l.due_at) / 1_000_000_000n) + Number(cfg.grace_secs))
-          throw new ContractError(`loan ${l.id} of this ME ID is past due and grace: repay it before borrowing again`);
+      const late = this.pastGrace(did); // 0.4.2: an unmarked loan past grace blocks too
+      if (late) throw new ContractError(`loan ${late.id} of this ME ID is past due and grace: repay it before borrowing again`);
       if (rec.active_loans >= cfg.max_active_loans) throw new ContractError(`too many active loans for this ME ID (max ${cfg.max_active_loans})`);
       const fee = (amount * B(cfg.fee_bps) + 9_999n) / 10_000n; // rounds up (contract.rs loan_fee)
       const limit = this.limit(rec);
@@ -219,6 +230,7 @@ export class MockChain {
             else if (now < Number(BigInt(loan.opened_at) / 1_000_000_000n) + Number(cfg.min_promotion_age_secs)) promotion = "too_young";
             else if (rec.last_promoted_at && now < Number(BigInt(rec.last_promoted_at) / 1_000_000_000n) + Number(cfg.promotion_cooldown_secs)) promotion = "cooldown";
             else promotion = "promoted";
+            if (promotion === "promoted" && this.pastGrace(loan.did)) promotion = "overdue"; // 0.4.3
             if (promotion === "promoted") {
               rec.tier += 1;
               rec.last_promoted_at = ns(now);
@@ -428,7 +440,7 @@ export class MockChain {
           record: rec,
           score: this.score(rec),
           limit: this.limit(rec),
-          available: this.available(rec),
+          available: this.pastGrace(did) ? 0n : this.available(rec), // 0.4.3
           next_tier_limit: next,
           next_promotion_after: rec.last_promoted_at ? ns(Number(BigInt(rec.last_promoted_at) / 1_000_000_000n) + Number(this.cfg.promotion_cooldown_secs)) : null,
           frozen: rec.unresolved_defaults > 0,
