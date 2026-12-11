@@ -31,5 +31,7 @@ mod tests_multisig;
 mod tests_overdue;
 #[cfg(test)]
 mod tests_props;
+#[cfg(test)]
+mod tests_score_tier;
 
 pub use crate::error::ContractError;

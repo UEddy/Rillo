@@ -23,6 +23,23 @@ export interface LadderState {
   next: string;
 }
 
+/** The lowest score each tier lends at (score.rs TIER_MIN_SCORE, contract 0.4.3): tier 1 300, tier 2 and up 400. */
+export const TIER_MIN_SCORE = [0, 300, 400];
+
+/** The tier the limit is read from: the record's tier, held down to what the score allows. */
+export function effectiveTier(tier: number, score: number): number {
+  let t = tier;
+  while (t > 0 && score < TIER_MIN_SCORE[Math.min(t, TIER_MIN_SCORE.length - 1)]) t--;
+  return t;
+}
+
+/** The newest active loan past due + grace (MarkDefault could be sent now), if any. */
+export function pastGraceLoan(cfg: Config, loans: Loan[], nowMs: number): Loan | undefined {
+  return loans
+    .filter((l) => l.status === "active" && nowMs > tsToMs(l.due_at) + cfg.grace_secs * 1000)
+    .sort((a, b) => b.id - a.id)[0];
+}
+
 export function ladderState(cfg: Config, credit: CreditResponse, activeLoans: Loan[], nowMs: number): LadderState {
   const tier = credit.record.tier;
   const top = cfg.limit_ladder.length - 1;
@@ -37,6 +54,16 @@ export function ladderState(cfg: Config, credit: CreditResponse, activeLoans: Lo
       frozen,
       locks: [],
       next: "Frozen until the defaulted loan is repaid. Repaying unfreezes it at tier 0.",
+    };
+  }
+  const late = pastGraceLoan(cfg, activeLoans, nowMs);
+  if (late) {
+    return {
+      tier,
+      top,
+      frozen,
+      locks: [],
+      next: `Loan #${late.id} is past due and grace. Until it's repaid, no wallet or agent of this ME ID can borrow and the tier can't rise.`,
     };
   }
   if (tier >= top) {
@@ -104,6 +131,7 @@ export const PROMOTION_WORDS: Record<string, string> = {
   cooldown: "Repaid on time, but the last promotion was too recent.",
   low_utilization: "Repaid on time, but the loan was under half the limit: too small to count for the score or a promotion.",
   frozen: "Repaid on time, but a defaulted loan is still unpaid: no promotion until it is.",
+  overdue: "Repaid on time, but another loan of this ME ID is past due and grace: no promotion until it's repaid.",
   top_tier: "Repaid on time. Already at the top tier.",
   none: "No change to the tier: the payment was late, partial, or settled a defaulted loan.",
 };

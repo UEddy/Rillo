@@ -12,10 +12,10 @@ credit to an AI agent, and any ME app can read the record.
 1. Open the experience link, https://ueddy.github.io/Rillo/ (GitHub Pages, deployed from `main`), or run the app
    locally: `cd app && npm ci && npm run dev`.
    It reads ME Hub testnet straight from your browser; there is no backend.
-2. **Run** (`?v=run`) lists 105 transactions in nine sections, rebuilt live from the chain by their memos,
+2. **Run** (`?v=run`) lists every transaction (118 in ten sections on 2026-12-11; the agents' section grows as they run), rebuilt live from the chain by their memos,
    refused ones included (the lifecycle is open; tap any other section to open it): deploy and hand-over, the 25-step lifecycle with a late payment and a default,
-   three loans signed in ME's own Meta Earth Wallet (six transactions), four multisig upgrades, an ME fixed deposit, a
-   fee-granted loan, a pay-later shop, a linked EVM wallet, and the agents. The demo agent's 0.1 MEC line
+   three loans signed in ME's own Meta Earth Wallet (six transactions), five multisig upgrades, an ME fixed deposit, a
+   fee-granted loan, a pay-later shop, a linked EVM wallet, a second ME ID whose loan runs past grace, and the agents. The demo agent's 0.1 MEC line
    is still open.
 3. **Score** for the demo borrower (`?v=score&a=me1fpcsz0ldu7wy3wqf2jk5u6hzsatrqrqrmkaus6`) shows its
    record read two ways (by address and by ME ID alone), the five promotion rules, and what a separate
@@ -32,7 +32,7 @@ cd deploy && npm ci && npm run judge
 ```
 
 This needs no key. It checks, against testnet: both admin powers are the 2-of-3 multisig; every code id
-in DEPLOY.md's checksum table has that table's sha256 on chain (codes 109 to 114, and 120); the shop runs code 112
+in DEPLOY.md's checksum table has that table's sha256 on chain (codes 109 to 114, 120 and 129); the shop runs code 112
 with no admin; and every recorded transaction exists with its recorded outcome (the ones in the `demo/runs/*.json`
 records also at their recorded height; the Markdown records hold links only). A step recorded as refused must have failed on chain.
 Each recorded step must also send the message its name says (a "borrow" step sends `borrow`), and every
@@ -42,22 +42,26 @@ the promotion, tier and score as the contract's own event attributes, "late" or 
 (and `record_after`'s tier) as its last repay reported. A "refused: …" reason must be the chain's own words
 (`raw_log`), and "gas paid by the sponsor" needs an x/feegrant granter on the tx. Each Markdown record must link
 exactly the steps of its JSON twin; each "Signed by" role (keeper, main, sub, agent, …) must be the address that
-signed, with the key type it names; any line, prose and transcripts included, that calls a loan the record repaid
-late or on time must agree with that repay's `on_time`; "before/after: tier, score, defaults" lines must match; and
-a stated allowance balance must equal the grant less the sponsored fees. What it can't judge is free prose that
-states no figure, loan, role, layer, reason or timing word. Across all transactions: every contract call goes to this Rillo, the shop or the
+signed, with the key type it names; each address in a record's header (agent, keeper, gas sponsor, borrower, shop, …)
+must be the record's own for that role, and an ME ID written beside one must be ME's answer for that address; a step
+title or any other line, prose and transcripts included, that calls a loan the record repaid late or on time must agree
+with that repay's `on_time`; "before/after: tier, (limit,) score, defaults" lines must match, the limit as the ladder
+gives it for that tier and score; and a stated allowance balance must equal the grant less the sponsored fees.
+What it doesn't check is prose outside those shapes: a balance a transcript says is owed, a count such as "3 of the
+last 5", a config value quoted in a sentence, the wording of a reason. For those the JSON records and the chain are
+the source; the Run screen shows the chain's own values. Across all transactions: every contract call goes to this Rillo, the shop or the
 admin multisig; every step that records its key type (secp256k1 or eth_secp256k1) was signed with that kind of key; and the EVM
 wallet's steps were signed by the very address ME lists as the borrower's `sub_account`. CI (`.github/workflows/onchain.yml`)
 runs the same check daily, and `contract.yml` rebuilds the wasm and fails unless it equals the hash
-deployed as code 120.
+deployed as code 129.
 
 | What | Where |
 |---|---|
 | Contract (CosmWasm, cosmwasm-std 1.5 for the chain's wasmvm 1.4.1) | `contracts/rillo-credit/src/` |
-| 170 Rust tests: a mock ME Hub answering the exact Stargate queries, a simulated bank, every invariant after every message, random action sequences (proptest), the real cw3 multisig in cw-multi-test | `cargo test --locked` |
+| 177 Rust tests: a mock ME Hub answering the exact Stargate queries, a simulated bank, every invariant after every message, random action sequences (proptest), the real cw3 multisig in cw-multi-test | `cargo test --locked` |
 | The built wasm run in the chain's own VM (cosmwasm-vm 1.4.1) | `tools/vm-smoke`, in CI |
 | Every security finding with the test that failed first, and every accepted limit | [SECURITY.md](SECURITY.md) |
-| Migrations through the multisig, same address and state: 0.3.0 to 0.3.1 (ME changed a query), 0.3.1 to 0.4.0 (linked wallets), 0.4.0 to 0.4.1 (closed a gap an independent review found), 0.4.1 to 0.4.2 (no borrowing past grace, marked or not) | `demo/runs/*.migrate*.md` |
+| Migrations through the multisig, same address and state: 0.3.0 to 0.3.1 (ME changed a query), 0.3.1 to 0.4.0 (linked wallets), 0.4.0 to 0.4.1 (closed a gap an independent review found), 0.4.1 to 0.4.2 (no borrowing past grace, marked or not), 0.4.2 to 0.4.3 (the score caps the tier; past grace shows to readers and blocks promotion) | `demo/runs/*.migrate*.md` |
 
 Two hostile reviews were done by separate AI agents. There has been no third-party audit (SECURITY.md).
 

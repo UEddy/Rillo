@@ -49,7 +49,8 @@ both pass `cosmwasm-check 1.4.1` with the chain's capabilities):
 
 | File | sha256 | Bytes | Source |
 |---|---|---|---|
-| `rillo_credit.wasm` 0.4.2 | `6c9f27b3f881a0802fed88fabec0180b0fd285e23c59a444f43241cb4f305fda` | 520,211 (170,129 gzip -9) | this repo, 0.4.2: no new loan on an ME ID while one of its loans is past due and grace, marked or not (judge 9), testnet code 120 (built 2026-12-11) |
+| `rillo_credit.wasm` 0.4.3 | `d7d8561a0f30cef7d461c61cf648d6e739e0c666e7e5264b5e81d5d1776d52f5` | 521,349 (170,325 gzip -9) | commit `fdaae1b`, 0.4.3: the score caps the tier (tier 2 and up need 400), the credit query shows nothing available while a loan is past grace, no promotion then (judge 11), testnet code 129 (built 2026-12-11) |
+| `rillo_credit.wasm` 0.4.2 | `6c9f27b3f881a0802fed88fabec0180b0fd285e23c59a444f43241cb4f305fda` | 520,211 (170,129 gzip -9) | commit `d2c0bb6`, 0.4.2: no new loan on an ME ID while one of its loans is past due and grace, marked or not (judge 9), testnet code 120 (built 2026-12-11) |
 | `rillo_credit.wasm` 0.4.1 | `c864966983a0f2f6ba00697de7ff7df17be451af8732e4cb27942928e96f93d2` | 518,077 (169,014 gzip -9) | commit `420b854`, 0.4.1: an owner's own ME sub-account can't be its agent, linked or not (judge 7), testnet code 114 (built 2026-12-11) |
 | `rillo_credit.wasm` 0.4.0 | `8123f5bb4572492ba1d1402c6fe5f7b9ee7c2acd7652f2c941e118b2eada44ea` | 517,757 (169,037 gzip -9) | commit `04db476`, 0.4.0: linked wallets (an ME ID's x/kyc EVM sub-account shares its record), testnet code 113 (built 2026-12-11) |
 | `rillo_credit.wasm` 0.3.1 | `ae5897175678034b3ba30f01bc17848a8e1c27c6b01acc2d03befaea6069a22e` | 504,862 (164,721 gzip -9) | commit `f7c3f1e`, 0.3.1: reads ME fixed deposits through med v2.0.20's `FixedDepositForSctPrompt`, code 111 (built 2026-12-10) |

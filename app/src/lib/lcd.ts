@@ -173,25 +173,34 @@ export interface TxResponse {
 }
 
 /** The latest transactions `sender` signed, newest first (bank sends and fee grants are not contract calls). */
-export async function senderTxs(sender: string, limit = 50): Promise<TxResponse[]> {
-  const q = encodeURIComponent(`message.sender='${sender}'`);
-  const r = await req<{ tx_responses: TxResponse[] }>(
-    `/cosmos/tx/v1beta1/txs?events=${q}&order_by=ORDER_BY_DESC&pagination.limit=${limit}`,
-    undefined,
-    20_000,
-  );
-  return r.tx_responses ?? [];
+export async function senderTxs(sender: string, limit = 1000): Promise<TxResponse[]> {
+  return pagedTxs(`message.sender='${sender}'`, limit);
+}
+
+/**
+ * Every transaction matching all of `events`, oldest first, up to `max`. The LCD returns at most 100 a page
+ * (Cosmos SDK 0.47 GetTxsEvent: `page` and `limit`, with `total`), so a single request silently drops
+ * the newest once a query passes 100; this reads every page.
+ */
+export async function pagedTxs(events: string | string[], max = 1000): Promise<TxResponse[]> {
+  const PAGE = 100;
+  const q = [events].flat().map((e) => `events=${encodeURIComponent(e)}`).join("&");
+  const one = (page: number) =>
+    req<{ tx_responses?: TxResponse[]; total?: string }>(
+      `/cosmos/tx/v1beta1/txs?${q}&order_by=ORDER_BY_ASC&page=${page}&limit=${PAGE}`,
+      undefined,
+      20_000,
+    );
+  const first = await one(1);
+  const total = Math.min(Number(first.total ?? 0), max);
+  const pages = Math.ceil(total / PAGE);
+  const rest = await Promise.all(Array.from({ length: Math.max(0, pages - 1) }, (_, i) => one(i + 2)));
+  return [first, ...rest].flatMap((r) => r.tx_responses ?? []).slice(0, max);
 }
 
 /** Transactions that executed `contract`, oldest first. */
-export async function contractTxs(contract: string, limit = 100): Promise<TxResponse[]> {
-  const q = encodeURIComponent(`execute._contract_address='${contract}'`);
-  const r = await req<{ tx_responses: TxResponse[] }>(
-    `/cosmos/tx/v1beta1/txs?events=${q}&order_by=ORDER_BY_ASC&pagination.limit=${limit}`,
-    undefined,
-    20_000,
-  );
-  return r.tx_responses ?? [];
+export async function contractTxs(contract: string, limit = 1000): Promise<TxResponse[]> {
+  return pagedTxs(`execute._contract_address='${contract}'`, limit);
 }
 
 /**
@@ -216,14 +225,8 @@ export async function contractCreator(contract: string): Promise<string> {
  * split (me-hub app/ante/fee_deduct.go) emits `fee_to_receivers.contract_creator` in the ante
  * handler for every single-message wasm execute, and ante events survive a failed message.
  */
-export async function creatorTxs(creator: string, limit = 200): Promise<TxResponse[]> {
-  const q = encodeURIComponent(`fee_to_receivers.contract_creator='${creator}'`);
-  const r = await req<{ tx_responses: TxResponse[] }>(
-    `/cosmos/tx/v1beta1/txs?events=${q}&order_by=ORDER_BY_ASC&pagination.limit=${limit}`,
-    undefined,
-    20_000,
-  );
-  return r.tx_responses ?? [];
+export async function creatorTxs(creator: string, limit = 1000): Promise<TxResponse[]> {
+  return pagedTxs(`fee_to_receivers.contract_creator='${creator}'`, limit);
 }
 
 /**
@@ -248,21 +251,14 @@ export async function repaymentsFor(contract: string, did: string, limit = 10): 
 }
 
 /** Successful transactions on `contract` whose wasm event has this `action`, oldest first. */
-export async function actionTxs(contract: string, action: string, limit = 50): Promise<TxResponse[]> {
-  const ev = [`wasm._contract_address='${contract}'`, `wasm.action='${action}'`]
-    .map((e) => `events=${encodeURIComponent(e)}`)
-    .join("&");
-  const r = await req<{ tx_responses: TxResponse[] }>(`/cosmos/tx/v1beta1/txs?${ev}&order_by=ORDER_BY_ASC&pagination.limit=${limit}`, undefined, 20_000);
-  return (r.tx_responses ?? []).filter((t) => t.code === 0);
+export async function actionTxs(contract: string, action: string, limit = 1000): Promise<TxResponse[]> {
+  const txs = await pagedTxs([`wasm._contract_address='${contract}'`, `wasm.action='${action}'`], limit);
+  return txs.filter((t) => t.code === 0);
 }
 
 /** Every deposit and withdrawal by one lender on `contract`. */
 export async function lenderTxs(contract: string, lender: string): Promise<TxResponse[]> {
-  const ev = [`wasm._contract_address='${contract}'`, `wasm.lender='${lender}'`]
-    .map((e) => `events=${encodeURIComponent(e)}`)
-    .join("&");
-  const r = await req<{ tx_responses: TxResponse[] }>(`/cosmos/tx/v1beta1/txs?${ev}&pagination.limit=100`, undefined, 20_000);
-  return r.tx_responses ?? [];
+  return pagedTxs([`wasm._contract_address='${contract}'`, `wasm.lender='${lender}'`]);
 }
 
 export async function txByHash(hash: string): Promise<TxResponse | null> {
