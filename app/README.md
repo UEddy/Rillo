@@ -95,7 +95,7 @@ Measured 2026-11-29 on the mock build, after the round 4 landing page (the story
 
 | Check | Budget | Result | Script |
 |---|---|---|---|
-| Initial JS (gzip) | ≤ 60 KB | 48.7 KB on 2026-12-11 (38.6 KB on 2026-11-29), including Borrow and Lend | `npm run build` |
+| Initial JS (gzip) | ≤ 60 KB | 50.3 KB on 2026-12-11 (38.6 KB on 2026-11-29), including Borrow and Lend and the pay-later card | `npm run build` |
 | Transaction encoding (gzip) | lazy | 16.9 KB, loaded when idle or on Check | |
 | CSS (gzip) | ≤ 12 KB | 8.1 KB | `npm run build` |
 | Fonts | ≤ 90 KB | 24.8 KB (Manrope, one Latin variable WOFF2, preloaded) | |

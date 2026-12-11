@@ -1,3 +1,4 @@
+import { useEffect } from "preact/hooks";
 import { api } from "../contract/api";
 import { ACTOR_LABEL, PHASES, phaseOf, type RunEntry } from "../contract/run";
 import { Loading, ReadError, TxLink, Notice, Addr } from "../components/ui";
@@ -32,7 +33,8 @@ export function Run() {
         <p class="lead" style={{ marginTop: 12 }}>
           Every transaction this copy of Rillo has recorded, read from the chain: the deploy, one borrower start to finish on
           10-minute loans instead of 14 days, the same borrower in the web app, an upgrade, an ME fixed deposit, a bigger pool
-          with gas paid by Rillo, and the agents on their own runs.
+          with gas paid by Rillo, a sample shop's pay-later contract deciding with the same record, and the agents on their own
+          runs.
           {a.mock && " Each step links to its transaction once the run is sent to testnet."}
         </p>
         {!a.mock && (
@@ -51,6 +53,11 @@ export function Run() {
 }
 
 function Timeline({ entries }: { entries: RunEntry[] }) {
+  // a link to one section (?v=run#paylater) lands after the run has loaded, so scroll to it then
+  useEffect(() => {
+    const id = window.location.hash.slice(1);
+    if (id) document.getElementById(id)?.scrollIntoView();
+  }, [entries.length]);
   if (entries.length === 0) {
     return (
       <>
@@ -86,7 +93,7 @@ function Timeline({ entries }: { entries: RunEntry[] }) {
       {groups.map((g) => {
         const t0 = g.list[0].timeMs;
         return (
-          <section class="run-phase" aria-label={g.title} style={{ marginTop: 40 }}>
+          <section class="run-phase" id={g.phase} aria-label={g.title} style={{ marginTop: 40 }}>
             {groups.length > 1 && (
               <>
                 <h2 class="h3">{g.title}</h2>

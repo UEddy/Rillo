@@ -225,6 +225,46 @@ query. The unit tests passed throughout because the mock ME Hub answered the old
 - **Lesson kept.** Every ME-specific call is now tested against the node's actual version,
   and CLAUDE.md's verified facts name the me-hub commit each fact comes from.
 
+## The sample pay-later shop (contracts/rillo-paylater 0.1.0)
+
+Not part of Rillo. It is a sample integration that shows another app deciding with a Rillo record:
+a shop's buy-now-pay-later checkout. The shop pays the seller from its own float at checkout, and
+the buyer owes the shop. It holds no Rillo power and sends Rillo nothing; it makes two queries.
+
+- **What it trusts.** Rillo's `config` (at instantiate) and `credit_by_address` (at every checkout
+  and quote). The second resolves the buyer's ME ID on chain with Rillo's own checks, including
+  A7 (an old address's stale Did entry doesn't count), so the shop keys everything by the ME ID
+  Rillo returns, never by the address.
+- **What it enforces, each with a test that fails when the rule is removed** (all 7 were broken
+  once on purpose):
+  - an address with no ME ID, a frozen record (an unpaid Rillo default) or a tier below
+    `min_tier` gets no order. A frozen record is refused even by a shop that takes tier 0;
+  - an order is at most `limit_share_bps` of the credit Rillo has free (`available`, so money
+    owed to Rillo lowers it) and at most `max_order`;
+  - one open order per ME ID, whichever of its addresses asks; past the term it is reported
+    as overdue;
+  - `Pay` takes exactly the amount owed (anyone may pay, as on Rillo); `Withdraw` is the owner's
+    and only up to the float; `Checkout` takes no funds;
+  - instantiate refuses an address that doesn't answer Rillo's config query, a denom other
+    than the one Rillo lends (the limits are amounts of it) and a `min_tier` outside Rillo's ladder.
+- **Tests.** 14, in cw-multi-test next to the real Rillo contract and a mock ME Hub. Every
+  Rillo record in them is built only through Rillo's messages: borrow, repay, default.
+  After every shop call they check that the float plus what buyers owe equals what the owner
+  put in less what it took out. `the_shop_only_reads_rillo` checks that a checkout and a
+  payment leave the Rillo record and Rillo's balance as they were. `tools/vm-smoke` runs the
+  built wasm in cosmwasm-vm 1.4.1 on the Rillo wasm's own answers.
+- **On chain.** Code 112, no wasm admin (it can't be migrated). `demo/paylater.mjs` ran it
+  against the demo copy (record `demo/runs/<contract>.paylater.md`). It read the buyer's Rillo
+  record before and after, and the record didn't change.
+- **Limits, accepted for a sample.**
+  - The owner is one key (the deployer key here); a real shop would hold it in a multisig.
+  - A buyer who never pays only loses pay later at this shop. Nothing reports it to Rillo, by
+    design: Rillo takes no records from other contracts, so no contract can mark a person down.
+  - When Rillo's query fails, wasmd hides Rillo's reason from the calling contract (the shop sees
+    "Querier contract error: codespace: wasm, code: 9"), so the shop can only say that Rillo had no
+    record. For an address with no ME ID that is the reason; the app words it so.
+  - The two hostile reviews above predate it; it has not had one of its own.
+
 ## Known limits (accepted, with reasoning)
 
 1. **Admin trust.** The admin can:
