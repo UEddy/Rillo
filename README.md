@@ -6,6 +6,8 @@ a wallet address. Repaying on time unlocks larger limits, and a person can exten
 of their credit to an AI agent. The project is an entry for the HARBOR hackathon, On-chain
 Finance and Trading track. Judges: start with [JUDGES.md](JUDGES.md).
 
+**Try it, no wallet or signup:** https://ueddy.github.io/Rillo/ (reads the live testnet contract in your browser).
+
 ## How it works
 
 **Who can borrow.** Only an address with an active ME ID at KYC level 2 (advanced
