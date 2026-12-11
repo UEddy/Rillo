@@ -729,7 +729,7 @@ dependencies = [
 
 [[package]]
 name = "rillo-credit"
-version = "0.3.0"
+version = "0.4.1"
 dependencies = [
  "anyhow",
  "cosmwasm-schema",
@@ -741,6 +741,23 @@ dependencies = [
  "cw3",
  "cw3-fixed-multisig",
  "proptest",
+ "schemars",
+ "serde",
+ "thiserror",
+]
+
+[[package]]
+name = "rillo-paylater"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "cosmwasm-schema",
+ "cosmwasm-std",
+ "cw-multi-test",
+ "cw-storage-plus",
+ "cw-utils",
+ "cw2",
+ "rillo-credit",
  "schemars",
  "serde",
  "thiserror",

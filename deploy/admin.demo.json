@@ -1,7 +1,11 @@
 {
-  "signers": ["", "", ""],
+  "signers": [
+    "me1kl92nv4yknvsqws4r6vhcqdpuy60vqrxp8h3rp",
+    "me15vs6f28ce5p86dk5mznps6ausq7hp7ntwshqx6",
+    "me1s6kd297fuwhtkxc3029t0ku757knyyxg6n2cn9"
+  ],
   "threshold": 2,
   "max_voting_period_secs": 3600,
-  "keeper": "",
-  "agent": ""
+  "keeper": "me1vme9jyxeafgqksryhs0z7kqrm4l6ev3plnrcse",
+  "agent": "me15703aqlkxhv93uacfez403hwzpn5y2883aaplt"
 }

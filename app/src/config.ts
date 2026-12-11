@@ -12,9 +12,21 @@
 // - faucet: me-docs node.md and testnet-node-setup-guide.md
 
 /** The demo copy's address. Paste it here after deploying (the one setting). */
-const DEPLOYED_CONTRACT = "";
+const DEPLOYED_CONTRACT = "me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu";
 // VITE_RILLO_CONTRACT overrides it for local testing only.
 export const RILLO_CONTRACT: string = (import.meta.env.VITE_RILLO_CONTRACT as string | undefined) || DEPLOYED_CONTRACT;
+/**
+ * The recorded run's borrower on the demo copy (demo/runs/<contract>.md), so "Try" shows at once
+ * instead of after the run's transactions load. Empty for any other contract.
+ */
+export const RUN_BORROWER = RILLO_CONTRACT === DEPLOYED_CONTRACT ? "me1fpcsz0ldu7wy3wqf2jk5u6hzsatrqrqrmkaus6" : "";
+/**
+ * A sample shop's pay-later contract that decides with this contract's records (contracts/rillo-paylater,
+ * demo/runs/<contract>.paylater.md): the Score screen asks it, live, what it would front. Empty for any other contract.
+ */
+export const PAYLATER_SHOP = RILLO_CONTRACT === DEPLOYED_CONTRACT ? "me1q8afd22a4xc8cquen7zlzpuy8tqw0h63d0r38j45w5q5yl5wd09s3gtnmp" : "";
+/** The recorded run's lender (steps 9 and 10), for Lend's read-only "Look without a wallet". */
+export const RUN_LENDER = RILLO_CONTRACT === DEPLOYED_CONTRACT ? "me1pvkzqy7h2c35ttpj077qlsfszym2mx70tq9ey5" : "";
 
 export const CHAIN_ID = "mechain_400-1";
 export const LCD = "https://beta-hub-1317.explorer-testnet.me";

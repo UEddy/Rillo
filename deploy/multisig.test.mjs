@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { writeFileSync, mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { checkAdminConfig, multisigInstantiate, rilloCall, attrOf, verifyAdmins, readMultisigWasm, isContractAddress, handOver, MULTISIG_SHA256, RILLO_SHA256 } from "./multisig.mjs";
+import { checkAdminConfig, multisigInstantiate, rilloCall, attrOf, verifyAdmins, readMultisigWasm, isContractAddress, handOver, migrateThroughMultisig, MULTISIG_SHA256, RILLO_SHA256 } from "./multisig.mjs";
 import { readFileSync } from "node:fs";
 
 const RILLO_SHA = "5c".repeat(32);
@@ -24,14 +24,18 @@ test("a 2-of-3 with separate keys passes", () => {
   assert.equal(checkAdminConfig(ADMIN, ROLES), undefined);
 });
 
-test("the shipped admin files are templates that refuse until filled", async () => {
+test("the demo's admin file names the demo signers; the real-settings file is a template", async () => {
   const { readFileSync } = await import("node:fs");
-  for (const f of ["admin.demo.json", "admin.testnet.json"]) {
-    const a = JSON.parse(readFileSync(new URL(f, import.meta.url), "utf8"));
-    assert.equal(a.threshold, 2, f);
-    assert.throws(() => checkAdminConfig(a, {}), /not an ME address/, f);
-    assert.doesNotThrow(() => checkAdminConfig({ ...a, signers: S }, ROLES), f);
-  }
+  const read = (f) => JSON.parse(readFileSync(new URL(f, import.meta.url), "utf8"));
+  const inst = read("instantiate.demo.json");
+  const demo = read("admin.demo.json");
+  assert.equal(demo.threshold, 2);
+  // the demo copy's keys are separate testnet keys: every role check passes
+  assert.doesNotThrow(() => checkAdminConfig(demo, { underwriter: inst.underwriter, treasury: inst.treasury, keeper: demo.keeper, agent: demo.agent }));
+  const real = read("admin.testnet.json");
+  assert.equal(real.threshold, 2);
+  assert.throws(() => checkAdminConfig(real, {}), /not an ME address/);
+  assert.doesNotThrow(() => checkAdminConfig({ ...real, signers: S }, ROLES));
 });
 
 test("wrong signer count, malformed or repeated signers are refused", () => {
@@ -171,6 +175,32 @@ test("handOver stops if the proposal id is missing or a step fails", async () =>
   };
   await assert.rejects(handOver({ rillo: RILLO, multisig: MS, exec: failVote, updateAdmin: async () => (updated = true) }), /chain refused/);
   assert.equal(updated, false, "the wasm admin never moves after a failed step");
+});
+
+test("migrateThroughMultisig proposes a migrate to the new code, then vote and execute", async () => {
+  const log = [];
+  const exec = async (who, contract, msg) => {
+    log.push([who, contract, Object.keys(msg)[0]]);
+    if (msg.propose) {
+      const m = msg.propose.msgs[0].wasm.migrate;
+      assert.equal(m.contract_addr, RILLO);
+      assert.equal(m.new_code_id, 111);
+      assert.deepEqual(JSON.parse(Buffer.from(m.msg, "base64").toString()), {});
+      return { events: [{ type: "wasm", attributes: [{ key: "proposal_id", value: "7" }] }] };
+    }
+    if (msg.vote) assert.deepEqual(msg.vote, { proposal_id: 7, vote: "yes" });
+    if (msg.execute) assert.deepEqual(msg.execute, { proposal_id: 7 });
+    return { events: [], hash: "X" };
+  };
+  const { id } = await migrateThroughMultisig({ rillo: RILLO, multisig: MS, newCodeId: 111, exec });
+  assert.equal(id, 7);
+  assert.deepEqual(log, [
+    ["a", MS, "propose"],
+    ["b", MS, "vote"],
+    ["a", MS, "execute"],
+  ]);
+  await assert.rejects(migrateThroughMultisig({ rillo: RILLO, multisig: MS, newCodeId: 0, exec }), /bad code id/);
+  await assert.rejects(migrateThroughMultisig({ rillo: RILLO, multisig: MS, newCodeId: 5, exec: async () => ({ events: [] }) }), /no proposal_id/);
 });
 
 test("verifyAdmins refuses without the configured signers", async () => {

@@ -46,7 +46,15 @@ try {
   const p = await ctx.newPage();
   const errors = [];
   p.on("pageerror", (e) => errors.push(e.message));
-  p.on("console", (m) => m.type() === "error" && errors.push(m.text()));
+  // a contract query the chain refuses comes back as HTTP 500, which Chromium also logs as a console
+  // error; those are listed apart and must be the one expected refusal (no ME ID on this address)
+  const refused = [];
+  p.on("response", (r) => {
+    if (r.status() < 500) return;
+    const m = /\/smart\/([^?]+)/.exec(r.url());
+    refused.push(m ? Object.keys(JSON.parse(Buffer.from(decodeURIComponent(m[1]), "base64").toString()))[0] : r.url().includes("/metaearth/did/did?") ? "did" : r.url());
+  });
+  p.on("console", (m) => m.type() === "error" && !/^Failed to load resource: the server responded with a status of 500/.test(m.text()) && errors.push(m.text()));
   await p.goto(url());
   await p.waitForSelector(".mepass-id", { timeout: 10000 });
   check((await p.textContent("h1")) === "Your Rillo record", "home renders from a file URL");
@@ -85,6 +93,7 @@ try {
   await p.waitForSelector("h1");
   check((await p.textContent("h1")) === "Read-only inside ME Pass", "?v=borrow shows the read-only notice");
   check(errors.length === 0, `no page errors${errors.length ? ": " + errors.slice(0, 3).join(" | ") : ""}`);
+  check(refused.every((q) => q === "credit_by_address" || q === "did" || q === "agent_line"), `the only chain refusals are "no ME ID on this address" (the Did lookup and credit_by_address) and "not an agent" (agent_line)${refused.length ? ` (${refused.join(", ")})` : ""}`);
   await ctx.close();
 
   // a host that sends a bad address

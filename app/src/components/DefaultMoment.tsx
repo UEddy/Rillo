@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "preact/hooks";
+import type { ComponentChildren } from "preact";
 import type { Config, PoolResponse } from "../contract/types";
 import { mecNumber, pct } from "../lib/format";
 import { href } from "../lib/hooks";
@@ -20,7 +21,19 @@ export function absorb(firstLoss: bigint, senior: bigint, loss: bigint) {
  * one passive listener, one state write per frame at most. Reduced motion shows
  * the finished picture: a default first-loss covers.
  */
-export function DefaultMoment({ pool, cfg, error, slider = false }: { pool: PoolResponse | null; cfg: Config | null; error: string; slider?: boolean }) {
+export function DefaultMoment({
+  pool,
+  cfg,
+  error,
+  slider = false,
+  aside,
+}: {
+  pool: PoolResponse | null;
+  cfg: Config | null;
+  error: string;
+  slider?: boolean;
+  aside?: ComponentChildren;
+}) {
   const ref = useRef<HTMLElement>(null);
   const [p, setP] = useState(0.5);
   useEffect(() => {
@@ -90,6 +103,7 @@ export function DefaultMoment({ pool, cfg, error, slider = false }: { pool: Pool
                 : `In return it earns ${cfg.junior_weight_bps / 10_000} times senior's share of fees. New loans stop below ${pct(cfg.min_junior_ratio_bps)} first-loss.`
               : " "}
           </p>
+          {aside}
           {!slider && (
             <p style={{ marginTop: 16 }}>
               <a class="link go" href={href({ name: "pool" })}>

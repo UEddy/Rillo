@@ -8,6 +8,7 @@ import { PoolScene } from "../components/PoolScene";
 import { ScorePath } from "../components/ScorePath";
 import { AgentLine } from "../components/AgentLine";
 import { TERMS, APR_PCT } from "../contract/terms";
+import { RUN_BORROWER } from "../config";
 import type { RunEntry } from "../contract/run";
 
 export function Lookup({ initial = "", autoFocus = false, id = "lookup" }: { initial?: string; autoFocus?: boolean; id?: string }) {
@@ -17,7 +18,7 @@ export function Lookup({ initial = "", autoFocus = false, id = "lookup" }: { ini
     e.preventDefault();
     const a = v.trim();
     if (!isMeAddress(a)) {
-      setErr("That isn't an ME address. It starts with me1 and is 41 characters long.");
+      setErr("That isn't an ME address. It starts with me1, is 41 characters long and ends in a checksum: check for a mistyped character.");
       return;
     }
     setErr("");
@@ -57,7 +58,7 @@ export function Lookup({ initial = "", autoFocus = false, id = "lookup" }: { ini
 /** Addresses to try: the samples, or the recorded run's borrower on the live chain. */
 export function Tries({ run }: { run?: RunEntry[] }) {
   const a = api();
-  const borrower = run?.find((e) => e.step?.id === "borrow_on_time")?.signer;
+  const borrower = run?.find((e) => e.step?.id === "borrow_on_time")?.signer ?? (RUN_BORROWER || undefined);
   const items = a.mock
     ? [
         ["The run's borrower", MOCK.borrower],
@@ -103,6 +104,16 @@ function Before({ tall }: { tall: boolean }) {
               <li>A wallet you can throw away after a default.</li>
               <li>Loans that need more collateral than you borrow.</li>
             </ul>
+            {RUN_BORROWER && (
+              <p class="hero-live fade" style={{ "--i": 1 } as never}>
+                <a class="btn" href={href({ name: "score", address: RUN_BORROWER })}>
+                  See a live credit record <span class="arrow" aria-hidden="true">→</span>
+                </a>
+                <a class="link" href={href({ name: "run" })}>
+                  The testnet run, step by step
+                </a>
+              </p>
+            )}
           </div>
           <div class="hero-object">
             <Blocks
@@ -167,12 +178,12 @@ function Shift({ run, tall }: { run?: RunEntry[]; tall: boolean }) {
               Then your ME&nbsp;ID arrives.
             </h2>
             <p class="fact">
-              One person, one record you can't throw away. <b>{TERMS.feePct}% per loan</b>, limits from {usdt(TERMS.limits[0])} to{" "}
+              One person, one record you can't throw away. Designed for mainnet: <b>{TERMS.feePct}% per loan</b>, limits from {usdt(TERMS.limits[0])} to{" "}
               {usdt(TERMS.limits[TERMS.limits.length - 1])}, one tier at a time.
             </p>
             <Lookup />
             <Tries run={run} />
-            <p class="demo-note">Live demo runs on ME testnet with test MEC and shortened timers.</p>
+            <p class="demo-note">Those are the terms for mainnet, where Rillo isn't deployed yet. The live demo on ME testnet lends test MEC instead: 0.2 to 2 MEC, with 10-minute loans.</p>
           </div>
           <div class="split-visual">
             <Blocks
@@ -221,9 +232,15 @@ function AgentProof() {
           <code>{`"rillo": {
   "command": "node",
   "args": ["agents/mcp/server.mjs"],
-  "env": { "RILLO_CONTRACT": "${contract}",
-           "RILLO_AGENT_MNEMONIC": "${env}" } }`}</code>
+  "env": {
+    "RILLO_CONTRACT":
+      "${contract}",
+    "RILLO_AGENT_MNEMONIC":
+      "${env}"
+  }
+}`}</code>
         </pre>
+        <p class="small muted">Use an agent-only testnet key here, never a wallet you hold money in: the agent's key can only draw on the line its owner offered.</p>
       </div>
     </>
   );

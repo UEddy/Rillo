@@ -58,13 +58,34 @@ Target: first prize. Every judging criterion should land at 9+ out of 10.
   (its locked deps need 1.83; current stable fails to link it). The optimizer stays on
   1.81. The wasm ships as the `rillo-credit-wasm` artifact.
 - Contracts can make exactly three Stargate queries (app/keepers/wasm_me_query.go):
-  `/metaearth.did.Query/Did`, `/metaearth.wstaking.Query/Region`,
-  `/metaearth.wstaking.Query/FixedDeposit`. Requests are protobuf; responses are proto
+  `/metaearth.did.Query/Did`, `/metaearth.wstaking.Query/Region`, and a fixed-deposit query.
+  The fixed-deposit query depends on the version:
+  - mainnet `1e9eff8` has `/metaearth.wstaking.Query/FixedDeposit`;
+  - med v2.0.20 (testnet, `d5d0e10c`) replaced it with
+    `/metaearth.wstaking.Query/FixedDepositForSctPrompt`, which answers only for deposits made
+    with `MsgDoFixedDepositForSctPrompt` (`term` is field 3 there; it is 4 in `MsgDoFixedDeposit`).
+
+  Contract 0.3.1 asks the new path first, then the old one (SECURITY.md 0.3.1).
+  Meta Earth Wallet 3.5.10 sends only `MsgDoFixedDeposit`, so its deposits can't be read on v2.0.20
+  (SECURITY.md Known limit 13). The CLI for the new kind is `med tx wstaking deposit-fixed-for-sct-prompt`.
+  Testnet upgrades: v2.0.19 at height 5,590,100 (2026-11-30), v2.0.20 at 5,730,420 (2026-12-08). v2.0.20
+  also adds `x/wupgrade` (time-based upgrades, pending plan at `/metaearth/wupgrade/pending`). Nothing else
+  Rillo uses changed between v2.0.18 and v2.0.20 (did, kyc, ante, fees, wasm and the SDK are untouched;
+  the ethermint fork moved to `e99aa438e131`). Requests are protobuf; responses are proto
   JSON with original field names (`kycLevel`, `status`, `sub_account`), enums as names,
   and 64-bit integers as strings.
 - The Did query resolves an address to its ME ID. ME can move an ME ID to a new address,
   and sub-accounts do not resolve through this query. So credit is keyed by ME ID, never
   by address.
+- **Sub-accounts** (`x/kyc/keeper/msg_server_sub_account.go`, same in `1e9eff8` and v2.0.20):
+  `MsgCreateSubAccount{creator=1, sub_account=2, sub_account_pubkey=3}`; the creator needs an active
+  ME ID and a secp256k1 account key; the sub-account is the eth_secp256k1 address of the same key
+  (keccak256 of the uncompressed pubkey), pubkey as Any-JSON `/ethermint.crypto.v1.ethsecp256k1.PubKey`;
+  one per ME ID. DidInfo field 7 `sub_account` names it; the Did query on it says "DID not found".
+  Eth-signed Cosmos txs work on testnet (64-byte r||s over keccak256(signBytes), SIGN_MODE_DIRECT);
+  CosmJS can't decode that account type, so `deploy/ethsign.mjs` reads it from the LCD.
+  Contract 0.4.0 lets that wallet `link_wallet` and share the record (SECURITY.md "Version 0.4.0"); 0.4.1 refuses an
+  owner's own sub-account as its agent, linked or not (`same_person`, SECURITY.md "Version 0.4.1").
 - KYC level 2 or higher is advanced verification. `regionId` on DidInfo is unused.
 - The FixedDeposit query looks up by id only and ignores the address, so the contract
   must check `account == sender`. A fixed deposit can't be withdrawn before `end_time`.
@@ -76,7 +97,10 @@ Target: first prize. Every judging criterion should land at 9+ out of 10.
 
 ## Testnet (verified live, see DEPLOY.md)
 
-- `mechain_400-1`, med v2.0.18. RPC `https://beta-hub-26657.explorer-testnet.me`.
+- `mechain_400-1`, med v2.0.20 (me-hub tag `v2.0.20`, commit `d5d0e10c`, read from node_info
+  2026-12-10; it was v2.0.18 at the first checks). RPC `https://beta-hub-26657.explorer-testnet.me`.
+- Fixed deposits on testnet: region `me_earth` offers a 1-day term at 30% (minimum 0.01 MEC).
+  The LCD reads one at `/metaearth/wstaking/fixed_deposit_for_sct_prompt/<id>`.
 - Code upload and instantiate permissions: Everybody. Min gas price `0.02umec`.
 - No USDT on testnet: only `umec` (8 decimals) and one IBC denom. Testnet config lends umec.
 - LCD `GET /metaearth/did/did?address=` mirrors the Did query the contract uses.
@@ -89,8 +113,14 @@ Target: first prize. Every judging criterion should land at 9+ out of 10.
   - credit limits are 0.2 / 0.5 / 1 / 2 MEC,
   - the term is 600 s, the grace period 300 s and the auto-repay window 120 s.
 
-  `demo/run.mjs` runs the lifecycle and prints the run records (DEMO.md). Eddy holds the
-  keys and runs every deploy himself.
+  `demo/run.mjs` runs the lifecycle and prints the run records (DEMO.md).
+- **The demo copy runs on throwaway testnet keys** (Eddy, 2026-12-10): ten fresh secp256k1
+  keys (deployer, 3 signers, underwriter, keeper, agent, lender, borrower, treasury), made and
+  used in the working session, which also records the demo video. Their public addresses are in
+  `deploy/instantiate.demo.json` and `deploy/admin.demo.json`; the seed phrases are never
+  committed and are kept outside the repo (Eddy holds a copy). Testnet only: never reuse them
+  on mainnet. Eddy still claims faucet MEC and the borrower's testnet ME ID by hand (email code
+  and captcha).
 - **The submission states the real settings:** a 14-day term and a 7-day grace period
   (`deploy/instantiate.testnet.json`). The demo copy is described as a shortened copy,
   never as the product's terms.
@@ -101,13 +131,15 @@ Target: first prize. Every judging criterion should land at 9+ out of 10.
   checklist.
 - **Admin is a 2-of-3 multisig, on testnet too** (contract 0.3.0). CosmWasm's own
   cw3-fixed-multisig from cw-plus tag v1.1.2 (std 1.4; v2.0.0 needs std 2.x), built unmodified by
-  `scripts/build-multisig.sh` (one lockfile patch: bnum 0.8.0 → 0.8.1), checked in CI, no wasm
+  `scripts/build-multisig.sh` (lockfile only: cosmwasm-std 1.4.0 → 1.5.11, since 1.4.0's
+  release_buffer bug aborts on chain; testnet code 108 is that broken build, never use it), run in
+  cosmwasm-vm 1.4.1 by `tools/vm-smoke` in CI, no wasm
   admin. Both powers move to it: Rillo's admin (deployer proposes, the multisig accepts in a
   proposal) and the wasm admin (MsgUpdateAdmin). `deploy.mjs` ends by reading both back and fails
   unless both are the multisig, the multisig runs the pinned cw3 code, and its 3 voters each weigh 1
   (third audit C1/C2); `deploy.mjs --verify <rillo> <admin.json>` re-checks with no keys. In the demo
   every admin action is propose, vote, execute, plus one refused single-signer execute. On
-  testnet Eddy holds all three signer keys (stated in SECURITY.md); mainnet would split them.
+  testnet one party holds all three signer keys (stated in SECURITY.md); mainnet would split them.
 - **Agent lines need the agent's acceptance** (contract 0.3.0, closes SECURITY.md F-14).
   `OpenAgentLine` is an offer; only the agent address can `AcceptAgentLine` within
   `line_offer_secs` (7 days real, 600 s demo). The agent can reject, the owner can cancel. The MCP
@@ -341,6 +373,9 @@ Sources:
      - Rillo's sponsor key sends each user an `AllowedMsgAllowance` (MsgExecuteContract
        only, with a spend cap and an expiry).
      - ME Pass sets `fee.granter` = sponsor. That second half is unverified.
+   - Verified live on the demo copy (2026-12-11, `demo/growth.mjs`, `demo/runs/<contract>.growth.md`):
+     the sponsor's `AllowedMsgAllowance` (MsgExecuteContract only, 0.01 MEC, 7 days) paid the gas of a
+     borrow and a repay signed by the borrower with `fee.granter` set; the borrower paid only the 1% fee.
    - ME's DAO-only alternative is free-gas accounts (`MsgFreeGasAccount`,
      `x/dao/keeper/msg_server.go:57-63`), and ME's "gas subsidies for quality emerging
      apps" apply "in the early stage after launch" (Operating Guide §1.3). Neither works
@@ -514,7 +549,16 @@ separate admin key that can pause (pause blocks new loans only) and migrate.
   verifyAdmins), `lib.mjs` (shared chain settings, hidden key prompt, fee floor),
   `instantiate.{demo,testnet}.json` and `admin.{demo,testnet}.json` (signers, threshold 2, voting
   period). `scripts/build-multisig.sh` builds the multisig wasm.
-- `demo/run.mjs`: the testnet lifecycle runner; run records go to `demo/runs/`.
+- `demo/run.mjs`: the testnet lifecycle runner; run records go to `demo/runs/`. `demo/link.mjs`: the
+  linked-wallet run (0.4.0, code 113), signed as eth_secp256k1 through `deploy/ethsign.mjs`.
+  `demo/agentline.mjs`: 0.4.1 on chain (code 114) and the demo agent's live 0.1 MEC line, left open for `--watch`.
+  `demo/ai-agent.mjs`: a model (Gemini free tier, key as a proxy network secret, `NODE_USE_ENV_PROXY=1`) drives the agent
+  through the MCP server; `demo/runs/<contract>.ai.md` puts three sessions of 2026-12-11 together, one with a late repay.
+  `demo/freeze.mjs`: the linked EVM wallet defaults, the keeper marks it, the main wallet and the agent are refused,
+  repaying thaws it, and two qualifying loans climb back; resumable from its saved `.freeze.json`.
+  `deploy/migrate.mjs` names its record after the version (`.migrate-0.4.0.md`, `.migrate-0.4.1.md`; 0.3.1's is `.migrate.md`).
+  `deploy/verify-runs.mjs` (`npm run judge`) re-checks every record and code hash with no key; the Run screen folds
+  every section but the lifecycle.
 - `app/`: the public web app (Vite, Preact, TypeScript; BRAND.md for the brand, Eddy's four design
   principles and the four motifs, DESIGN.md for the research, README.md for checks). Every
   illustration is built from `src/components/motifs.tsx` (step, person, ring, light). The landing
@@ -539,10 +583,17 @@ separate admin key that can pause (pause blocks new loans only) and migrate.
   GitHub Actions, MCP SDK v2 (`@modelcontextprotocol/server` 2.4.0). `demo/run.mjs` runs the
   agents for steps 15, 16, 17, 19 and 22. `.github/workflows/agents.yml` is off until the repo
   variable `RILLO_AGENTS_ENABLED` is true.
+- `contracts/rillo-paylater`: a sample shop's pay-later contract that decides with a Rillo record (one
+  `credit_by_address` query; depends on `rillo-credit` with feature `library`). 14 cw-multi-test tests next to the
+  real Rillo contract. Testnet code 112, shop `me1q8afd22a4xc8cquen7zlzpuy8tqw0h63d0r38j45w5q5yl5wd09s3gtnmp` (no wasm
+  admin); `demo/paylater.mjs` runs it (record `demo/runs/<contract>.paylater.md`); the Score screen shows its live
+  quote. `rillo-credit/src/lib.rs` allows the unused entry-point import in library builds. Deployed code rebuilds only
+  from the commit that recorded it (panic locations are in the wasm): codes 111/112 from `f7c3f1e`, code 113 (0.4.0,
+  `8123f5bb…`) from `04db476`, code 114 (0.4.1, `c8649669…`) from the 0.4.1 commit (DEPLOY.md checksum table).
 - `contracts/rillo-credit`: the contract. `meid.rs` (ME queries), `pool.rs`
   (senior/first-loss accounting), `score.rs` (score and limits), `contract.rs`. Tests:
   `tests.rs` (harness: mock ME Hub, simulated bank, invariants), `tests_attacks.rs`,
   `tests_audit.rs`, `tests_audit2.rs`, `tests_lifecycle.rs`, `tests_props.rs` (proptest),
-  `tests_accept.rs` (agent acceptance), `tests_multisig.rs` (cw-multi-test 0.20.1 with the real
+  `tests_accept.rs` (agent acceptance), `tests_link.rs` (linked wallets, 0.4.0/0.4.1), `tests_multisig.rs` (cw-multi-test 0.20.1 with the real
   cw3-fixed-multisig).
   SECURITY.md has every finding, its test and its fix.
