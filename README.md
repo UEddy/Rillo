@@ -195,7 +195,10 @@ The demo copy (shortened terms, DEMO.md) runs on `mechain_400-1`:
   bonus.
 - **The agents on their own:** [`demo/runs/me170zs9uj….agents.md`](demo/runs/me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu.agents.md).
   After the run, the underwriter was started by hand and cleared the cap it had set, writing its reason on
-  chain. Nothing runs the agents on a schedule yet: `agents.yml` waits for the repo variable `RILLO_AGENTS_ENABLED` and the agents' keys as repo secrets (Eddy's step).
+  chain. Since 2026-12-11 `agents.yml` runs them from GitHub Actions. Its first run ([48847943538](https://github.com/UEddy/Rillo/actions/runs/48847943538)) found no loan for
+  the keeper and had the underwriter clear the 0.5 MEC cap the AI run's late history had set (tx `FC441B1C…`). The model's reason
+  for it put 0.5 MEC in the wrong place; the Run page shows the correction beside it, and the reason checker now refuses a
+  figure in the wrong role (agents/README.md).
 - **A bigger pool, tier 2, gas paid by Rillo:** [`demo/runs/me170zs9uj….growth.md`](demo/runs/me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu.growth.md).
   A lender adds 0.85 MEC (first-loss first). Rillo's sponsor key (the deployer key, in this demo) grants the borrower gas through x/feegrant
   (contract calls only, 0.01 MEC cap, 7 days). The borrower borrows half the 0.5 MEC limit and repays on time

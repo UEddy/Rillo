@@ -144,9 +144,10 @@ verbatim text; they match GitHub's long-standing documented behaviour.
   `demo/run.mjs` runs the keeper and underwriter itself, at the right moments, during the
   recorded run.
 - **The real product (14-day term, 7 days' grace) fits a schedule easily.**
-  `.github/workflows/agents.yml` runs one keeper pass and one underwriter pass hourly,
-  with a concurrency group. It is **off until Eddy sets the repository variable
-  `RILLO_AGENTS_ENABLED=true`**, and is free once the repository is public. On a private
+  `.github/workflows/agents.yml` asks for one keeper pass and one underwriter pass hourly,
+  with a concurrency group. GitHub starts scheduled runs when it can: it started this one 19
+  times from Dec 2 to Dec 11, not about 200. It runs only while the repository variable
+  `RILLO_AGENTS_ENABLED=true` (on since 2026-12-11), and is free on a public repository. On a private
   repository hourly runs draw on the $12 allowance, so leave it off until then.
 
 ## 3. MCP: the spec, the SDK and the Claude clients
