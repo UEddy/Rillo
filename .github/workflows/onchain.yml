@@ -1,0 +1,28 @@
+name: onchain
+
+# Re-checks against ME Hub testnet everything the repo records: the live copy's admins and code
+# hashes, the sample shop, every run-record transaction and every explorer link in the docs.
+# Read-only: no keys, no secrets. `cd deploy && npm ci && npm run judge` runs the same check locally.
+
+on:
+  push:
+  workflow_dispatch:
+  schedule:
+    - cron: "17 3 * * *"
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - run: npm ci
+        working-directory: deploy
+      - run: node verify-runs.mjs --md "$GITHUB_STEP_SUMMARY"
+        working-directory: deploy

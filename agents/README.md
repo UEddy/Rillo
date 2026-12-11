@@ -178,6 +178,19 @@ The read-only check, on your computer:
 node mcp/server.mjs --check --contract me1... --agent me1...
 ```
 
+### Look at a live line with no key (`--watch`)
+
+Anyone can plug the demo agent's live line into an MCP client with no key. `--watch` loads no key and
+registers only the two read tools (`rillo_line_status`, `rillo_loans`), so nothing can be signed. On
+your computer, in the repository root, after `cd agents && npm ci`:
+
+```bash
+claude mcp add rillo-watch -- node agents/mcp/server.mjs --watch me15703aqlkxhv93uacfez403hwzpn5y2883aaplt --contract me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu
+```
+
+Then ask Claude Code "What is my Rillo line's status?". The test `--watch: with no key, only the two read
+tools exist` checks that the write tools are absent and can't be called.
+
 ### Set it up in Claude Code (the documented setup)
 
 On your computer, in the repository root, add this to `.mcp.json` (project scope):
