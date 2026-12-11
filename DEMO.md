@@ -28,14 +28,14 @@ second.
 
 The demo copy `me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu` ran the whole plan on 2026-12-10, from 21:51 to 22:17 UTC. Every hash and
 explorer link is in [`demo/runs/me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu.md`](demo/runs/me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu.md). The web app's Run screen rebuilds the
-same list straight from the chain, from the transaction memos, refused steps included. It shows 48 transactions in seven
+same list straight from the chain, from the transaction memos, refused steps included. It shows 57 transactions in eight
 sections: the deploy hand-over (4), the lifecycle (25), the wallet-signed web-app transactions (6), the upgrade (3), the
-fixed deposit (3), the growth run (6, `demo/runs/<contract>.growth.md`) and the agents on their own runs
-(1, `demo/runs/<contract>.agents.md`). The same borrower then
+fixed deposit (3), the growth run (6, `demo/runs/<contract>.growth.md`), the sample shop's pay-later run
+(9, `demo/runs/<contract>.paylater.md`) and the agents on their own runs (1, `demo/runs/<contract>.agents.md`). The same borrower then
 borrowed and repaid in the web app with ME's Meta Earth Wallet:
 [`demo/runs/wallet-e2e.md`](demo/runs/wallet-e2e.md).
 
-Three short records follow the run on the same contract. The Run screen shows all three, after the
+Four short records follow the run on the same contract. The Run screen shows all four, after the
 lifecycle steps.
 
 - **The upgrade** ([`….migrate.md`](demo/runs/me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu.migrate.md)):
@@ -55,6 +55,17 @@ lifecycle steps.
   - the borrower borrows 0.25 MEC and repays 0.2525 MEC on time, both with `fee.granter` = sponsor. Their
     balance moved by the 1% fee only; the gas (two fee-floor txs, 0.0002 MEC) came out of the allowance;
   - the repayment reports `promotion=promoted`: tier 2, a 1 MEC limit, score 425.
+
+- **Another app on the same record** ([`….paylater.md`](demo/runs/me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu.paylater.md),
+  `node demo/paylater.mjs <contract> <seller address>`):
+  - a sample shop uploads its own pay-later contract (`contracts/rillo-paylater`, code 112) and opens it against
+    this Rillo copy: tier 1 and up, at most half the free Rillo credit and 0.1 MEC, 180 s to pay (short, to
+    show an overdue order). It funds a 0.15 MEC float;
+  - refused: 0.11 MEC (over the cap), and 0.01 MEC from an address with no ME ID;
+  - the tier-2 buyer checks out 0.03 MEC; the shop pays the seller at once;
+  - refused: a second order while the first is open, and again once it is overdue;
+  - the buyer pays it back, late; the ME ID can buy again;
+  - the buyer's Rillo record is read before and after, and is unchanged: the shop only reads it.
 
 ## What the run shows
 

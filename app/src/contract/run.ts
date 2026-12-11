@@ -2,10 +2,10 @@
 // each transaction's memo, so the app can rebuild the recorded run straight
 // from the chain. Keep these ids in sync with STEPS in demo/run.mjs.
 
-export type Actor = "lender" | "borrower" | "agent" | "keeper" | "underwriter" | "signer" | "second" | "deployer";
+export type Actor = "lender" | "borrower" | "agent" | "keeper" | "underwriter" | "signer" | "second" | "deployer" | "shop" | "outsider";
 
 /** Which record a step belongs to; the Run screen shows each as its own section. */
-export type Phase = "deploy" | "run" | "app" | "migrate" | "commitment" | "agents" | "growth";
+export type Phase = "deploy" | "run" | "app" | "migrate" | "commitment" | "agents" | "growth" | "paylater";
 
 export interface StepDef {
   id: string;
@@ -72,6 +72,16 @@ export const STEPS: StepDef[] = [
   { id: "growth_grant_gas", phase: "growth", actor: "deployer", title: "Rillo's sponsor grants the borrower gas", why: "An x/feegrant allowance: contract calls only, a spend limit, an expiry. ME Hub charges the gas to the sponsor." },
   { id: "growth_borrow", phase: "growth", actor: "borrower", title: "Borrows half the limit, paying no gas", why: "" },
   { id: "growth_repay", phase: "growth", actor: "borrower", title: "Repays on time and moves up to tier 2", why: "Half the limit, older than the minimum age, past the cooldown: all five promotion rules hold." },
+  // demo/paylater.mjs, memos "rillo paylater: <step>": another app deciding with a Rillo record
+  { id: "paylater_upload", phase: "paylater", actor: "shop", title: "A sample shop uploads its pay-later contract", why: "Its own code (contracts/rillo-paylater), not Rillo's. It holds no Rillo power: it only reads." },
+  { id: "paylater_instantiate", phase: "paylater", actor: "shop", title: "The shop opens, pointed at Rillo", why: "It asks Rillo for its config first and refuses to start against anything else." },
+  { id: "paylater_fund", phase: "paylater", actor: "shop", title: "The shop funds its float", why: "The shop fronts the seller from its own money, not from Rillo's pool." },
+  { id: "paylater_refused_over_limit", phase: "paylater", actor: "borrower", title: "The buyer asks for more than the shop fronts", why: "At most half of the credit Rillo has free for the ME ID, and never over the shop's own cap.", refused: true },
+  { id: "paylater_refused_no_me_id", phase: "paylater", actor: "outsider", title: "An address with no ME ID asks", why: "No ME ID, no Rillo record, no pay later.", refused: true },
+  { id: "paylater_checkout", phase: "paylater", actor: "borrower", title: "The buyer checks out, pay later", why: "One Rillo query decided it. The seller is paid at once; the buyer owes the shop." },
+  { id: "paylater_refused_open_order", phase: "paylater", actor: "borrower", title: "The buyer asks for a second order", why: "One open order per ME ID, whichever of its addresses asks.", refused: true },
+  { id: "paylater_refused_overdue", phase: "paylater", actor: "borrower", title: "Past the term, the buyer asks again", why: "The unpaid order is overdue, so the ME ID waits until it is paid.", refused: true },
+  { id: "paylater_pay", phase: "paylater", actor: "borrower", title: "The buyer pays the order back", why: "The ME ID is free to buy again. The buyer's Rillo record never changed: the shop only reads it." },
   // agents/, started by hand after the run, with memos "rillo underwriter: <action>" / "rillo keeper: <kind>"
   { id: "agents_underwriter", phase: "agents", actor: "underwriter", title: "The underwriting agent reviews the record", why: "Its hard rules decide; its reason is written on chain." },
   { id: "agents_keeper", phase: "agents", actor: "keeper", title: "The keeper acts on a due loan", why: "Not AI: it repays from the vault or marks a default, only when the chain says it may." },
@@ -88,6 +98,8 @@ export const ACTOR_LABEL: Record<Actor, string> = {
   signer: "Admin signer",
   second: "Second wallet",
   deployer: "Deployer",
+  shop: "Shop",
+  outsider: "No ME ID",
 };
 
 export const PHASES: { phase: Phase; title: string; lead: string; record: string }[] = [
@@ -97,6 +109,7 @@ export const PHASES: { phase: Phase; title: string; lead: string; record: string
   { phase: "migrate", title: "Upgrade to 0.3.1", lead: "ME Hub testnet moved to med v2.0.20; two of three signers moved Rillo with it.", record: "SECURITY.md" },
   { phase: "commitment", title: "ME fixed deposit: the commitment bonus", lead: "A locked ME Hub fixed deposit, read by the contract through ME's own query.", record: "demo/runs" },
   { phase: "growth", title: "A bigger pool, tier 2, and gas paid by Rillo", lead: "More money in both layers, then a second promotion, with the borrower's gas paid through an ME Hub fee grant.", record: "demo/runs" },
+  { phase: "paylater", title: "Another app on the same record: pay later", lead: "A sample shop's own contract asks Rillo about the buyer before it fronts the money. One query; Rillo's record decides.", record: "demo/runs" },
   { phase: "agents", title: "The agents, on their own runs", lead: "Started by hand with their own keys, outside the scripted run: each acts only when its rules say so.", record: "demo/runs" },
 ];
 
@@ -134,6 +147,9 @@ export const memoStepId = (memo: string): string | null => {
   if (app) return `app_${app[1].replace(" ", "_")}`;
   const growth = memo.match(/^rillo growth: ([a-z_]+)$/);
   if (growth) return `growth_${growth[1]}`;
+  const paylater = memo.match(/^rillo paylater: ([a-z_]+)$/);
+  if (paylater) return `paylater_${paylater[1]}`;
+  if (/^rillo-paylater \d/.test(memo)) return "paylater_upload";
   if (/^rillo underwriter: /.test(memo)) return "agents_underwriter";
   if (/^rillo keeper: /.test(memo)) return "agents_keeper";
   return DEPLOY_MEMOS[memo] ?? null;

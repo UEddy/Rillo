@@ -8,7 +8,7 @@ import { Lookup, Tries } from "./Home";
 import { useAsync, useNow, href } from "../lib/hooks";
 import { mecNumber, tsToMs, when, relative, isMeAddress } from "../lib/format";
 import { ChainError, type MeId } from "../lib/lcd";
-import { LCD, RILLO_CONTRACT } from "../config";
+import { LCD, PAYLATER_SHOP, RILLO_CONTRACT } from "../config";
 
 interface ScoreData {
   me: MeId | null;
@@ -326,9 +326,44 @@ function Body({ d, now, address }: { d: ScoreData; now: number; address: string 
           )}
         </section>
 
+        {!api().mock && PAYLATER_SHOP && <PayLater address={address} />}
         {!api().mock && <ForApps address={address} />}
       </div>
     </div>
+  );
+}
+
+/**
+ * Another app using this record, live: the sample shop's pay-later contract (contracts/rillo-paylater)
+ * asks Rillo about this address and says what it would front. Its quote is read from the chain now.
+ */
+function PayLater({ address }: { address: string }) {
+  const q = useAsync(() => api().paylaterQuote(address), [address]);
+  if (q.state !== "ok" || !q.data) return null;
+  const d = q.data;
+  return (
+    <section aria-labelledby="h-paylater">
+      <h2 id="h-paylater" style={{ marginBottom: 8 }}>
+        Pay later at a sample shop
+      </h2>
+      <p class="small muted" style={{ marginBottom: 12 }}>
+        A shop's own contract on ME testnet reads this Rillo record before it fronts money. It just asked:
+      </p>
+      {d.eligible ? (
+        <p>
+          It would pay a seller up to <strong>{mecNumber(d.max_amount)} MEC</strong> for this person now, to be paid back later.
+        </p>
+      ) : (
+        <p>It would say no{d.reason ? <>: {d.reason}</> : null}.</p>
+      )}
+      <p class="small muted">
+        <a class="link" href={`${href({ name: "run" })}#paylater`}>
+          How it decided, on chain
+        </a>
+        {" · "}
+        <Addr value={PAYLATER_SHOP} />
+      </p>
+    </section>
   );
 }
 

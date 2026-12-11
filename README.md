@@ -82,8 +82,8 @@ they hold. That makes small, uncollateralised loans possible:
 - **Other ME apps** can read the record. `credit_by_address` returns the score, the limit and the freeze
   with no key: one GET on the LCD, or `query_wasm_smart` from another contract with Rillo's own
   message types (crate `rillo-credit`, feature `library`). The Score screen shows both for the address
-  you look up, under "Use this record in your own app". For example, a shop could offer pay-later only to
-  an ME ID that isn't frozen.
+  you look up, under "Use this record in your own app". A sample shop does exactly that, live on testnet:
+  its own pay-later contract asks Rillo about the buyer before it fronts the money (below, "Live on ME Hub testnet").
 
 **Who lends.** This is the design intent; the demo pool is funded by one test key.
 - **First-loss** suits a party that wants these borrowers to succeed and accepts the first
@@ -136,6 +136,9 @@ can be shown on testnet in about 25 minutes. The product's terms are the real se
     `tests_props.rs`: random action sequences (proptest).
 - [SECURITY.md](SECURITY.md): every finding, its proof test, its fix, and the known limits.
   The contract is unaudited by any third party.
+- `contracts/rillo-paylater/`: a sample shop's pay-later contract that decides with a Rillo record
+  (one `credit_by_address` query, Rillo's own message types). Its 14 tests run it next to the real Rillo
+  contract in cw-multi-test. SECURITY.md has its rules and limits.
 - `deploy/`: upload and instantiate on testnet (`deploy.mjs <config.json>`), and the two
   configs. See [DEPLOY.md](DEPLOY.md).
 - `demo/run.mjs`: runs the full lifecycle against the demo copy and prints every tx with
@@ -169,6 +172,7 @@ The demo copy (shortened terms, DEMO.md) runs on `mechain_400-1`:
 | What | Address / code | |
 |---|---|---|
 | Rillo contract 0.3.1 | `me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu` (code 111; 0.3.0 was code 110) | [explorer](https://www.explorer-testnet.me/en-US/accountDetails/me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu?netType=hub) |
+| Sample shop: pay-later contract that reads Rillo (`contracts/rillo-paylater`) | `me1q8afd22a4xc8cquen7zlzpuy8tqw0h63d0r38j45w5q5yl5wd09s3gtnmp` (code 112, no wasm admin) | [explorer](https://www.explorer-testnet.me/en-US/accountDetails/me1q8afd22a4xc8cquen7zlzpuy8tqw0h63d0r38j45w5q5yl5wd09s3gtnmp?netType=hub) |
 | Admin: 2-of-3 multisig, cw3-fixed-multisig v1.1.2 | `me1j9l4pdzxc76luadt9wu7neywt4x22jadw75dczjd83ums35nejqsyweqzt` (code 109) | [explorer](https://www.explorer-testnet.me/en-US/accountDetails/me1j9l4pdzxc76luadt9wu7neywt4x22jadw75dczjd83ums35nejqsyweqzt?netType=hub) |
 
 - **Run records:** [`demo/runs/me170zs9uj….md`](demo/runs/me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu.md). That's the full lifecycle, 25 of 26
@@ -188,6 +192,14 @@ The demo copy (shortened terms, DEMO.md) runs on `mechain_400-1`:
   (contract calls only, 0.01 MEC cap, 7 days). The borrower borrows half the 0.5 MEC limit and repays on time
   with `fee.granter` set, so the loan cost them the 1% fee and nothing else. That repayment promoted them to
   tier 2 (1 MEC limit, score 425).
+- **Another app on the same record:** [`demo/runs/me170zs9uj….paylater.md`](demo/runs/me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu.paylater.md).
+  A sample shop's pay-later contract (its own code, code 112) fronts a seller from its float and lets the buyer pay
+  later. Before each order it makes one `credit_by_address` query: no ME ID, an unpaid Rillo default or a tier under 1
+  means no, and an order is at most half the credit Rillo has free. On chain: the tier-2 buyer was offered up to
+  0.1 MEC (the shop's cap), was refused 0.11 MEC, checked out 0.03 MEC (the seller was paid at once), was refused a
+  second order while the first was open and again once it was overdue, then paid it back. An address with no ME ID
+  was refused. The buyer's Rillo record was the same before and after: the shop only reads it. The Score screen asks
+  the shop, live, what it would front the address you look up.
 - **Upgrade through the multisig:** [`demo/runs/me170zs9uj….migrate.md`](demo/runs/me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu.migrate.md).
   med v2.0.20 changed which fixed-deposit query a contract may call. 0.3.1 handles both versions
   (SECURITY.md), and two of the three signers moved the live copy to it.
@@ -195,7 +207,7 @@ The demo copy (shortened terms, DEMO.md) runs on `mechain_400-1`:
   or lender read-only, and each action is simulated on chain as that address, with nothing signed. The Score screen
   reads the record both by address and by ME ID alone, to show it lives under the ME ID. The Pool screen has a
   calculator for the real terms. The Run screen lists all
-  48 transactions in seven sections, and a mistyped address is caught by its bech32 checksum before the chain is asked.
+  57 transactions in eight sections, and a mistyped address is caught by its bech32 checksum before the chain is asked.
 - **Check it yourself, no keys:** `node deploy/deploy.mjs --verify me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu deploy/admin.demo.json`.
   It reads both admin powers back and checks the code hashes against the pinned builds.
 
