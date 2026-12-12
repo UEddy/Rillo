@@ -774,6 +774,15 @@ details summary {
   stroke: var(--ink);
   stroke-dasharray: 4 4;
 }
+/* earned, but the score holds the limit below it (0.4.3) */
+.t-held .tread {
+  fill: transparent;
+  stroke: var(--slate);
+  stroke-dasharray: 2 3;
+}
+.t-held .lim {
+  fill: var(--slate);
+}
 .t-frozen .tread {
   fill: color-mix(in srgb, var(--signal) 14%, var(--paper));
   stroke: var(--signal);
