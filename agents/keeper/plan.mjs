@@ -4,14 +4,15 @@
 //
 // AutoRepay (contract.rs exec_auto_repay): an active loan once
 //   now + autorepay_window_secs >= due_at   (the contract refuses while now + window < due)
-// and the owner's ME ID has money in its repayment vault. It pays min(vault, owed).
+// and until due_at + grace_secs (0.4.5 refuses it after), with money in the owner's ME ID's
+// repayment vault. It pays min(vault, owed).
 // MarkDefault (contract.rs exec_mark_default): an active loan once
 //   now > due_at + grace_secs.
+// It spends the vault first: if that covers the loan it closes late ("instead_of default",
+// lenders lose nothing), otherwise the rest is the default.
 //
-// Order of preference for a loan past its grace period: if the vault holds money,
-// AutoRepay first (the borrower's own money settles it, late, and lenders lose
-// nothing); MarkDefault only when the vault is empty. Vault money is shared by all
-// of an ME ID's loans, so it is allocated in due-date order within one pass.
+// Vault money is shared by all of an ME ID's loans, so it is allocated in due-date order
+// within one pass.
 
 import { secs } from "../lib/units.mjs";
 
@@ -35,7 +36,14 @@ export function plan(loans, vaults, cfg, now) {
     const vault = left.get(l.did) ?? 0n;
     const inWindow = now + window >= due;
     const pastGrace = now > due + grace;
-    if (inWindow && vault > 0n) {
+    if (pastGrace) {
+      const pays = vault < owed ? vault : owed;
+      left.set(l.did, vault - pays);
+      const why = pays === owed ? `past due + grace by ${now - due - grace} s; the vault covers it, so it closes late`
+        : pays > 0n ? `past due + grace by ${now - due - grace} s; the vault pays part, the rest is a default`
+        : `past due + grace by ${now - due - grace} s, vault empty`;
+      actions.push({ kind: "mark_default", loanId: l.id, did: l.did, repaid: String(l.repaid), owed, pays, why });
+    } else if (inWindow && vault > 0n) {
       const pays = vault < owed ? vault : owed;
       left.set(l.did, vault - pays);
       actions.push({
@@ -45,10 +53,8 @@ export function plan(loans, vaults, cfg, now) {
         repaid: String(l.repaid),
         pays,
         owed,
-        why: now <= due ? `due in ${due - now} s, vault holds enough for ${pays === owed ? "all of it" : "part of it"}` : `past due by ${now - due} s, vault can still settle ${pays === owed ? "it" : "part of it"}`,
+        why: now <= due ? `due in ${due - now} s, vault holds enough for ${pays === owed ? "all of it" : "part of it"}` : `past due by ${now - due} s, inside grace; vault can still settle ${pays === owed ? "it" : "part of it"}`,
       });
-    } else if (pastGrace) {
-      actions.push({ kind: "mark_default", loanId: l.id, did: l.did, repaid: String(l.repaid), owed, why: `past due + grace by ${now - due - grace} s, vault empty` });
     }
   }
   return actions;

@@ -17,7 +17,7 @@ use crate::pool::{
     apply_fee, apply_income, apply_loss, apply_recovery, assets_for_shares, junior_covers,
     junior_ratio_ok, shares_for_deposit, VIRTUAL_ASSETS, VIRTUAL_SHARES,
 };
-use crate::score::{available_credit, compute, credit_limit};
+use crate::score::{available_credit, compute, credit_limit, effective_tier};
 use crate::state::{
     AgentLine, Config, CreditRecord, LineOffer, Loan, LoanStatus, Pool, Tranche, ACTIVE_BY_DUE,
     CONFIG, JUNIOR, LINES, LINES_BY_DID, LOANS, LOANS_BY_DID, LOAN_SEQ, OFFERS, OFFERS_BY_AGENT,
@@ -286,8 +286,8 @@ pub fn execute(
         ExecuteMsg::AcceptAgentLine { did } => exec_accept_line(deps, env, info, did),
         ExecuteMsg::RejectAgentLine { did } => exec_reject_line(deps, info, did),
         ExecuteMsg::CancelAgentLine { agent } => exec_cancel_line(deps, info, agent),
-        ExecuteMsg::FundVault {} => exec_fund_vault(deps, info),
-        ExecuteMsg::WithdrawVault { amount } => exec_withdraw_vault(deps, info, amount),
+        ExecuteMsg::FundVault {} => exec_fund_vault(deps, env, info),
+        ExecuteMsg::WithdrawVault { amount } => exec_withdraw_vault(deps, env, info, amount),
         ExecuteMsg::LinkWallet { main } => exec_link_wallet(deps, info, main),
         ExecuteMsg::UnlinkWallet {} => exec_unlink_wallet(deps, info),
         ExecuteMsg::AgentBorrow { amount } => exec_agent_borrow(deps, env, info, amount),
@@ -705,6 +705,8 @@ struct PaymentOutcome {
     on_time: bool,
     /// What happened to the tier on an on-time close ("none" otherwise).
     promotion: &'static str,
+    /// 0.4.4: the borrower closed the loan after due + grace, so it counts as a default.
+    default_booked: bool,
 }
 
 /// The loan used at least `min_utilization_bps` of the limit it was opened under.
@@ -734,16 +736,24 @@ fn promotion_check(cfg: &Config, rec: &CreditRecord, loan: &Loan, now: Timestamp
             return "cooldown";
         }
     }
+    // 0.4.4: the new tier must be one the score can use (score.rs TIER_MIN_SCORE), or a record
+    // held down by its score would keep climbing and its limit later jump several tiers at once
+    if effective_tier(rec.tier + 1, compute(rec).score) <= rec.tier {
+        return "score";
+    }
     "promoted"
 }
 
 /// Apply `amount` to a loan. Principal is paid first, then the fee.
+/// `by_borrower`: a Repay. The vault's payments (AutoRepay, MarkDefault) pass false: money put in
+/// the vault before the end of grace counts as late, and none can be put in after (0.4.4).
 fn apply_payment(
     store: &mut dyn Storage,
     cfg: &Config,
     now: Timestamp,
     loan: &mut Loan,
     amount: Uint128,
+    by_borrower: bool,
 ) -> Result<PaymentOutcome, ContractError> {
     if !matches!(loan.status, LoanStatus::Active | LoanStatus::Defaulted) {
         return Err(ContractError::LoanNotActive {});
@@ -790,6 +800,7 @@ fn apply_payment(
     let on_time = now <= loan.due_at;
     // wasmd rejects empty attribute values, so "none" when nothing applies
     let mut promotion = "none";
+    let mut default_booked = false;
     if closed {
         loan.closed_at = Some(now);
         if was_defaulted {
@@ -819,6 +830,13 @@ fn apply_payment(
                     rec.tier += 1;
                     rec.last_promoted_at = Some(now);
                 }
+            } else if by_borrower && now > loan.due_at.plus_seconds(cfg.grace_secs) {
+                // 0.4.4 (Eddy): repaid after due + grace is a default, the same record as if the
+                // keeper had marked it first and it was repaid after, whoever acts first. Nothing
+                // is owed, so nothing is frozen.
+                rec.defaults += 1;
+                rec.tier = 0;
+                default_booked = true;
             } else {
                 rec.repaid_late += 1;
                 rec.tier = rec.tier.saturating_sub(1);
@@ -833,6 +851,7 @@ fn apply_payment(
         closed,
         on_time,
         promotion,
+        default_booked,
     })
 }
 
@@ -843,6 +862,12 @@ fn payment_attrs(
     store: &dyn Storage,
 ) -> StdResult<Response> {
     let rec = RECORDS.load(store, &loan.did)?;
+    // only when it happens, so every other repayment keeps the attributes it always had
+    let resp = if out.default_booked {
+        resp.add_attribute("default_booked", "true")
+    } else {
+        resp
+    };
     Ok(resp
         .add_attribute("loan_id", loan.id.to_string())
         .add_attribute("did", &loan.did)
@@ -867,7 +892,7 @@ fn exec_repay(
     let mut loan = LOANS
         .may_load(deps.storage, loan_id)?
         .ok_or(ContractError::LoanNotFound { id: loan_id })?;
-    let out = apply_payment(deps.storage, &cfg, env.block.time, &mut loan, amount)?;
+    let out = apply_payment(deps.storage, &cfg, env.block.time, &mut loan, amount, true)?;
     let mut resp = Response::new()
         .add_attribute("action", "rillo/repay")
         .add_attribute("payer", &info.sender);
@@ -953,6 +978,11 @@ fn exec_auto_repay(
             if now.plus_seconds(cfg.autorepay_window_secs) < loan.due_at {
                 return Err(ContractError::OutsideRepayWindow {});
             }
+            // 0.4.5: past its own grace a loan is MarkDefault's (which spends the vault first) or
+            // the borrower's own repayment's (a default, 0.4.4); AutoRepay no longer closes it
+            if now > loan.due_at.plus_seconds(cfg.grace_secs) {
+                return Err(ContractError::PastGrace { id: loan.id });
+            }
         }
         LoanStatus::Defaulted => {}
         _ => return Err(ContractError::LoanNotActive {}),
@@ -974,7 +1004,7 @@ fn exec_auto_repay(
     let mut pool = POOL.load(deps.storage)?;
     pool.vaults -= pay;
     POOL.save(deps.storage, &pool)?;
-    let out = apply_payment(deps.storage, &cfg, now, &mut loan, pay)?;
+    let out = apply_payment(deps.storage, &cfg, now, &mut loan, pay, false)?;
     let resp = Response::new().add_attribute("action", "rillo/auto_repay");
     Ok(payment_attrs(resp, &loan, &out, deps.storage)?)
 }
@@ -1010,7 +1040,7 @@ fn exec_mark_default(
         let mut pool = POOL.load(deps.storage)?;
         pool.vaults -= pay;
         POOL.save(deps.storage, &pool)?;
-        let out = apply_payment(deps.storage, &cfg, now, &mut loan, pay)?;
+        let out = apply_payment(deps.storage, &cfg, now, &mut loan, pay, false)?;
         vault_paid = out.applied;
         if out.closed {
             let resp = Response::new()
@@ -1066,6 +1096,10 @@ fn exec_verify_commitment(
     let mut rec = load_record(deps.storage, &id.did, now)?;
     if rec.commitment_verified {
         return Err(ContractError::BoostUsed {});
+    }
+    // 0.4.4: the bonus is a promotion, so it waits while a loan is past due + grace, like Borrow
+    if let Some(loan) = past_grace_loan(deps.storage, &cfg, &id.did, rec.active_loans, now)? {
+        return Err(ContractError::PastGrace { id: loan });
     }
     let fd = query_fixed_deposit(&deps.querier, &info.sender, fixed_deposit_id)?;
     // ME's FixedDeposit query looks up by id only and ignores the address,
@@ -1384,10 +1418,22 @@ fn exec_revoke_line(
 
 // ----- repayment vault -----
 
-fn exec_fund_vault(deps: DepsMut, info: MessageInfo) -> Result<Response, ContractError> {
+fn exec_fund_vault(deps: DepsMut, env: Env, info: MessageInfo) -> Result<Response, ContractError> {
     let cfg = CONFIG.load(deps.storage)?;
     let amount = must_pay(&info, &cfg.denom)?;
     let id = require_verified(deps.storage, &deps.querier, &info.sender, cfg.min_kyc_level)?;
+    // 0.4.4: past grace, the vault takes nothing more. Money put in then would let MarkDefault
+    // settle the loan from the vault as merely late, round the default a Repay would book.
+    let rec = load_record(deps.storage, &id.did, env.block.time)?;
+    if let Some(loan) = past_grace_loan(
+        deps.storage,
+        &cfg,
+        &id.did,
+        rec.active_loans,
+        env.block.time,
+    )? {
+        return Err(ContractError::PastGrace { id: loan });
+    }
     let bal = VAULTS.may_load(deps.storage, &id.did)?.unwrap_or_default() + amount;
     VAULTS.save(deps.storage, &id.did, &bal)?;
     let mut pool = POOL.load(deps.storage)?;
@@ -1402,6 +1448,7 @@ fn exec_fund_vault(deps: DepsMut, info: MessageInfo) -> Result<Response, Contrac
 
 fn exec_withdraw_vault(
     deps: DepsMut,
+    env: Env,
     info: MessageInfo,
     amount: Uint128,
 ) -> Result<Response, ContractError> {
@@ -1414,6 +1461,18 @@ fn exec_withdraw_vault(
     let id = resolve_identity(deps.storage, &deps.querier, &info.sender)?;
     if !id.active {
         return Err(ContractError::MeIdInactive {});
+    }
+    // 0.4.5: once a loan is past grace the vault is the lenders' cover, and MarkDefault spends it
+    // first; taking it out then would move the loss onto first-loss lenders
+    let rec = load_record(deps.storage, &id.did, env.block.time)?;
+    if let Some(loan) = past_grace_loan(
+        deps.storage,
+        &cfg,
+        &id.did,
+        rec.active_loans,
+        env.block.time,
+    )? {
+        return Err(ContractError::PastGrace { id: loan });
     }
     let bal = VAULTS.may_load(deps.storage, &id.did)?.unwrap_or_default();
     if amount > bal {
@@ -1889,8 +1948,11 @@ fn query_pool(deps: Deps) -> StdResult<PoolResponse> {
 fn credit_for(deps: Deps, env: &Env, did: &str) -> StdResult<CreditResponse> {
     let cfg = CONFIG.load(deps.storage)?;
     let rec = load_record(deps.storage, did, env.block.time)?;
+    // 0.4.5: the next limit this record can reach. A record its score holds down reaches the
+    // tier it already holds first (when the score allows it), not the one above.
     let next = if rec.unresolved_defaults == 0 {
-        cfg.limit_ladder.get(rec.tier as usize + 1).copied()
+        let usable = crate::score::effective_tier(rec.tier, compute(&rec).score);
+        cfg.limit_ladder.get(usable as usize + 1).copied()
     } else {
         None
     };
