@@ -151,7 +151,7 @@ export class MockChain {
       const rec = this.record(did);
       if (rec.unresolved_defaults > 0) throw new ContractError("credit is frozen for this ME ID until defaulted debt is repaid");
       const late = this.pastGrace(did); // 0.4.2: an unmarked loan past grace blocks too
-      if (late) throw new ContractError(`loan ${late.id} of this ME ID is past due and grace: repay it before borrowing again`);
+      if (late) throw new ContractError(`loan ${late.id} of this ME ID is past due and grace: repay it first`);
       if (rec.active_loans >= cfg.max_active_loans) throw new ContractError(`too many active loans for this ME ID (max ${cfg.max_active_loans})`);
       const fee = (amount * B(cfg.fee_bps) + 9_999n) / 10_000n; // rounds up (contract.rs loan_fee)
       const limit = this.limit(rec);
@@ -299,6 +299,9 @@ export class MockChain {
         if (!loan) throw new ContractError(`loan ${a.loan_id} not found`);
         if (loan.status === "active") {
           if (now + Number(cfg.autorepay_window_secs) < Number(BigInt(loan.due_at) / 1_000_000_000n)) throw new ContractError("auto-repay is only allowed within the repayment window");
+          // 0.4.5: past its own grace the loan is MarkDefault's
+          if (now > Number(BigInt(loan.due_at) / 1_000_000_000n) + Number(cfg.grace_secs))
+            throw new ContractError(`loan ${loan.id} of this ME ID is past due and grace: repay it first`);
         } else if (loan.status !== "defaulted") throw new ContractError("loan is not active");
         // a same-ME-ID loan past its grace period gets the vault first (contract.rs defaultable_sibling)
         for (const other of this.loans.values()) {
@@ -409,7 +412,7 @@ export class MockChain {
         const amt = this.pay(sender, funds);
         const id = this.verified(sender);
         const late = this.pastGrace(id.did); // 0.4.4
-        if (late) throw new ContractError(`loan ${late.id} of this ME ID is past due and grace: repay it before borrowing again`);
+        if (late) throw new ContractError(`loan ${late.id} of this ME ID is past due and grace: repay it first`);
         const bal = (this.vaults.get(id.did) ?? 0n) + amt;
         this.vaults.set(id.did, bal);
         this.pool.vaults += amt;
@@ -446,7 +449,8 @@ export class MockChain {
         const exists = this.records.has(did);
         const rec = exists ? this.records.get(did) : { ...this.record(did) };
         if (!exists) this.records.delete(did);
-        const next = rec.unresolved_defaults === 0 ? (this.cfg.limit_ladder[rec.tier + 1] ?? null) : null;
+        // 0.4.5: the next limit the record can reach (a score-held record reaches its own tier's first)
+        const next = rec.unresolved_defaults === 0 ? (this.cfg.limit_ladder[this.effectiveTier(rec.tier, this.score(rec).score) + 1] ?? null) : null;
         return S({
           did,
           record: rec,

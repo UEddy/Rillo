@@ -124,11 +124,12 @@ node keeper/run.mjs --contract me1... --loan 7   # act on loan 7 only
 
 **Rules** (`keeper/plan.mjs`). They use the contract's exact conditions, tested at their
 boundaries:
-- **AutoRepay** an active loan once `now + autorepay_window >= due`, if its owner's vault
-  holds money. A vault's money goes to its ME ID's loans in due-date order.
-- **MarkDefault** an active loan once `now > due + grace`, but only if the vault is empty.
-  A loan past grace whose vault holds money is auto-repaid instead: the borrower's own
-  money settles it, late.
+- **AutoRepay** an active loan once `now + autorepay_window >= due` and until `due + grace`, if
+  its owner's vault holds money. A vault's money goes to its ME ID's loans in due-date order.
+- **MarkDefault** an active loan once `now > due + grace` (since contract 0.4.5, AutoRepay refuses
+  a loan past its own grace). The contract spends the vault first: if it covers the loan, the
+  loan closes late and nobody loses anything; otherwise the rest is the default. The money that
+  counts is what was in the vault when grace ended, since nothing can be added or taken out after.
 
 **Never the same transaction twice; safe to run concurrently** (`keeper/journal.mjs`):
 - **Re-read before acting.** Each loan is read again just before acting; if it changed,
