@@ -144,9 +144,9 @@ function describe(id: string | null, t: lcd.TxResponse): string {
     const m = t.tx.body.messages[0] as { sub_account?: string };
     return `ME now lists ${shortAddr(m.sub_account ?? "")} as this ME ID's sub-account`;
   }
-  if (id === "growth_fund_lender" || id === "link_gas" || id === "overdue_fund") {
+  if (id === "growth_fund_lender" || id === "link_gas" || id === "overdue_fund" || id === "aftergrace_gas") {
     const m = t.tx.body.messages[0] as { amount?: { amount: string }[] };
-    const to = id === "link_gas" ? "EVM wallet" : id === "overdue_fund" ? "new borrower, for gas" : "lender";
+    const to = id === "link_gas" ? "EVM wallet" : id === "overdue_fund" ? "new borrower, for gas" : id === "aftergrace_gas" ? "borrower, for gas" : "lender";
     return `${mecNumber(m.amount?.[0]?.amount ?? "0")} MEC sent to the ${to}`;
   }
   if (id === "growth_grant_gas") {
@@ -320,7 +320,7 @@ function liveApi(contract: string): Api {
         // demo/growth.mjs: the creator key funds the lender and grants gas; neither is a contract call
         // demo/paylater.mjs: the same key uploads and opens the sample shop
         // demo/link.mjs and demo/overdue.mjs: and sends the linked wallet, or the second borrower, its gas money
-        creator ? lcd.senderTxs(creator).then((ts) => ts.filter((t) => /^(rillo growth: |rillo paylater: |rillo-paylater \d|rillo link: |rillo overdue: )/.test(t.tx.body.memo))).catch(() => []) : [],
+        creator ? lcd.senderTxs(creator).then((ts) => ts.filter((t) => /^(rillo growth: |rillo paylater: |rillo-paylater \d|rillo link: |rillo overdue: |rillo aftergrace: )/.test(t.tx.body.memo))).catch(() => []) : [],
         PAYLATER_SHOP ? lcd.contractTxs(PAYLATER_SHOP).catch(() => []) : [],
       ]);
       // the fixed deposit behind a verified commitment is a tx to ME's wstaking module, not to Rillo

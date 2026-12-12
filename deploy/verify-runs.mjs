@@ -163,7 +163,7 @@ const EXPECT = [
   [/^underwriter_/, "set_cap"],
   [/^(ai_borrow|agent_borrow|refused_frozen_agent)$/, "agent_borrow"],
   [/^auto_repay$/, "auto_repay"],
-  [/^fund_vault$/, "fund_vault"],
+  [/^(fund_vault|refused_vault)$/, "fund_vault"],
   [/^mark_default$/, "mark_default"],
   [/^(open_agent_line|offer|self_agent)$/, "open_agent_line"],
   [/^(accept_agent_line|accept)$/, "accept_agent_line"],
@@ -218,6 +218,8 @@ function claimProblems(text, t) {
   const blob = JSON.stringify([t.tx.body.messages, t.events, t.raw_log]);
   const has = (n) => new RegExp(`(^|[^0-9.])${n}([^0-9.]|$)`).test(blob);
   const a = attrsOf(t);
+  // the shop reports the Rillo record it read as rillo_tier / rillo_score
+  for (const k of ["tier", "score"]) if (a[k] === undefined && a[`rillo_${k}`] !== undefined) a[k] = a[`rillo_${k}`];
   const out = [];
   // addresses, ME IDs and timestamps are checked elsewhere (the sub-account check, the Did query) or are context
   const body = text.replace(/\b(me1[0-9a-z]{38,58})\b/g, "").replace(/\bME ID \d+/g, "")
@@ -242,6 +244,12 @@ function claimProblems(text, t) {
   attr(/\bon[_ ]time[=:]? (true|false)/gi, "on_time");
   attr(/\btier (\d+)/gi, "tier");
   attr(/\bscore (\d+)/gi, "score");
+  // and a figure the tx doesn't report at all can't be checked, so it's an error (judge 12)
+  if (t.code === 0)
+    for (const [re, key] of [[/\btier (\d+)/i, "tier"], [/\bscore (\d+)/i, "score"], [/\bpromotion[=:] ?([a-z_]+)/i, "promotion"]]) {
+      const m = body.match(re);
+      if (m && a[key] === undefined) out.push(`${m[0]}, but ${t.txhash.slice(0, 10)}… reports no ${key}`);
+    }
   // words, not only figures: "late" / "on time" against the repay's on_time, and which pool layer took a loss
   if (a.on_time !== undefined) {
     if (/\blate\b/i.test(body) && a.on_time !== "false") out.push(`"late", but the tx says on_time=${a.on_time}`);
@@ -319,7 +327,12 @@ for (const f of readdirSync(runsDir).filter((x) => x.endsWith(".json")).sort()) 
     for (const h of linked) if (!mine.has(h)) bad.push(`${f.replace(/json$/, "md")} links ${h.slice(0, 10)}…, which isn't one of ${f}'s steps`);
     for (const h of mine) if (!linked.has(h)) bad.push(`${f.replace(/json$/, "md")} doesn't link ${h.slice(0, 10)}…, a step of ${f}`);
     const snap = (x) => (x ? { tier: x.record?.tier ?? x.tier, score: x.score?.score ?? (typeof x.score === "number" ? x.score : undefined), defaults: x.record?.defaults ?? x.defaults } : null);
-    const before = snap(rec.record_before), after = { ...(snap(rec.record_after) ?? {}), ...(rec.after ?? {}) };
+    // record_before/record_after (most runs) or before/after (commitment, growth); a JSON before/after
+    // that holds several borrowers keyed by role is checked per line elsewhere, not here
+    const flat = (x) => (x && (typeof x.tier === "number" || x.record) ? x : null);
+    const before = snap(rec.record_before) ?? snap(flat(rec.before)),
+      after = { ...(snap(rec.record_after) ?? {}), ...(flat(rec.after) ?? {}) };
+    const limitOf = (x) => (x?.limit !== undefined ? BigInt(x.limit) : undefined);
     // defaults after = defaults before + the defaults this record's own transactions booked (mark_default with a loss)
     const stepTx = await Promise.all(steps.map(async (x) => ({ x, t: await tx(x.hash) })));
     const booked = stepTx.filter(({ t }) => t && t.code === 0 && kindsOf(t).has("mark_default") && Number(attrsOf(t).loss ?? 0) > 0).length;
@@ -336,9 +349,15 @@ for (const f of readdirSync(runsDir).filter((x) => x.endsWith(".json")).sort()) 
       if (/^\*\*Tool call\*\*/.test(line)) callLoans = [...line.matchAll(/"loan_id":\s*"?(\d+)/g)].map((m) => m[1]);
       else if (/^(\*\*Model|#)/.test(line)) callLoans = [];
       // "Before: tier 1, score 400", also with the limit between ("tier 1, limit 0.5 MEC, score 400")
-      for (const m of line.matchAll(/\b(before|after):? tier (\d+), (?:limit ([\d.]+) MEC, )?score (\d+)(?:, (\d+) default)?/gi)) {
+      for (const m of line.matchAll(/\b(before|after):? tier (\d+), (?:limit ([\d.]+) MEC, )?score (\d+)(?:, (\d+) default\(?s?\)?)?(?:, ([\d.]+) MEC available)?/gi)) {
+        const availableSaid = m[6];
         m.splice(3, 1, m[4], m[5], m[3]); // m[2] tier, m[3] score, m[4] defaults, m[5] limit
         const want = /before/i.test(m[1]) ? before : after;
+        const src = /before/i.test(m[1]) ? flat(rec.before) ?? rec.record_before : flat(rec.after);
+        if (m[5] !== undefined && limitOf(src) !== undefined && BigInt(Math.round(Number(m[5]) * 1e8)) !== limitOf(src))
+          bad.push(`${mdName}: "${m[0]}", but ${f} gives a limit of ${Number(limitOf(src)) / 1e8} MEC`);
+        if (availableSaid !== undefined && src?.available !== undefined && String(Math.round(Number(availableSaid) * 1e8)) !== String(src.available))
+          bad.push(`${mdName}: "${m[0]}", but ${f} gives ${Number(src.available) / 1e8} MEC available`);
         if (want && (Number(m[2]) !== Number(want.tier) || (want.score !== undefined && Number(m[3]) !== Number(want.score))))
           bad.push(`${mdName}: "${m[0]}", but ${f} has tier ${want.tier}, score ${want.score}`);
         else if (m[5] !== undefined && !limitsFor(Number(m[2]), Number(m[3])).includes(Math.round(Number(m[5]) * 1e8)))
@@ -413,6 +432,7 @@ function headerRole(label, roles) {
   if (/underwriter/.test(label)) return pick("underwriter");
   if (/\bagent\b/.test(label)) return pick("agent");
   if (/sub-account|\bevm\b/.test(label)) return pick("sub");
+  if (/second borrower|new me id/.test(label)) return pick("borrower2");
   if (/main account/.test(label)) return pick("main", "borrower");
   if (/borrower|buyer/.test(label)) return pick("borrower", "buyer");
   if (/seller/.test(label)) return pick("seller");

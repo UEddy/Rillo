@@ -3,8 +3,8 @@
 Scope: `contracts/rillo-credit` (CosmWasm, cosmwasm-std 1.5, for ME Hub: wasmd v0.43,
 wasmvm 1.4.1), from main at `9b93f85` to version 0.2.0 on branch `harden-contract`
 (reviewed 2026-12-01), then 0.3.0 on branch `agent-accept-multisig`: the agent's accept
-step and the 2-of-3 multisig admin (reviewed 2026-12-03, §Version 0.3.0), and on through 0.4.3
-(§Version 0.3.1 to §Version 0.4.3).
+step and the 2-of-3 multisig admin (reviewed 2026-12-03, §Version 0.3.0), and on through 0.4.4
+(§Version 0.3.1 to §Version 0.4.4).
 **The contract is unaudited by any third party.** Nothing here is a substitute for a
 professional audit before mainnet money.
 
@@ -355,6 +355,41 @@ active one.
   showed nothing available, Rillo refused a borrow (`PastGrace`), the unchanged shop refused a checkout, and
   an on-time repayment reported `promotion = overdue` (`demo/runs/<contract>.overdue.md`).
 
+## Version 0.4.4: a promotion needs the score; a repayment after grace is a default
+
+**Findings (independent review, judge round 12, 2026-12-11).**
+1. A promotion ignored the score. Since 0.4.3 the score caps the limit, but the tier still rose: a record at
+   score 300 could climb to tier 3 and hold it, waiting to be released the moment its score reached 400.
+2. The commitment bonus ignored past grace. A borrower with a loan past due + grace could still verify a
+   fixed deposit and take the tier-0 to tier-1 lift.
+3. A repayment after due + grace counted only as late: one tier down. Whoever acted first decided the
+   outcome. If the borrower repaid before a keeper sent `MarkDefault`, the default was never booked.
+   The same was true of a vault top-up after grace, which `MarkDefault` would then settle as a late
+   payment.
+
+**Fixes.**
+1. `promotion_check` refuses a promotion the score can't use (`effective_tier(tier + 1, score) <= tier`) and
+   reports `promotion = score`. The promotion comes on the repayment that reaches the floor, as long as the
+   other rules hold then.
+2. `VerifyCommitment` refuses while any loan of the ME ID is past grace (`PastGrace`, the same walk as 0.4.2's).
+3. A borrower's repayment that closes a loan after due + grace books a default: `defaults` +1 (permanent),
+   tier back to 0, and the repayment carries `default_booked = true`. It is not frozen, because nothing is
+   left unpaid. Eddy chose this, 2026-12-11. `FundVault` refuses while a loan is past grace, so the vault
+   isn't a way round it. Vault payments made by `AutoRepay` inside the window, or by `MarkDefault` itself,
+   are unchanged.
+
+- **Tests** (`tests_after_grace.rs`; each failed with its rule turned off, except the second, which guards the
+  timing): `a_promotion_the_score_cannot_use_is_refused`, `the_promotion_comes_on_the_repayment_that_reaches_the_floor`,
+  `the_commitment_bonus_waits_while_a_loan_is_past_grace`, `a_repayment_after_grace_books_a_default_whoever_acts_first`,
+  `the_vault_is_no_way_round_it`. Two audit tests that funded a vault after grace now fund it inside grace.
+  The agents' mock chain applies all three rules.
+- **On chain.** The demo copy moved from code 129 to code 130 through its multisig
+  (`demo/runs/<contract>.migrate-0.4.4.md`). The two borrowers then ran the new rules live
+  (`demo/runs/<contract>.aftergrace.md`):
+  - The first borrower (tier 2, score 300) repaid a qualifying loan on time and got `promotion: score`.
+  - The second borrower's small loan ran past grace. The vault top-up was refused, and the repayment
+    reported `default_booked: true`.
+
 ## The sample pay-later shop (contracts/rillo-paylater 0.1.0)
 
 Not part of Rillo. It is a sample integration that shows another app deciding with a Rillo record:
@@ -479,11 +514,13 @@ the buyer owes the shop. It holds no Rillo power and sends Rillo nothing; it mak
     pages are what the chain says now, after every recorded run, including a late AI repayment and a
     default on purpose (`demo/runs/<contract>.ai.md`, `.freeze.md`). Each record's own figures are checked
     against the transaction that made them (`npm run judge`), not against today's state.
-19. **A default is booked only when someone marks it.** CosmWasm has no timers, so a loan past due and
-    grace stays `active` until a `MarkDefault` (anyone may send it; the keeper agent does from `agents.yml`, on
-    since 2026-12-11, hourly when GitHub's scheduler keeps time, which it often doesn't). Until then the loss isn't on the pool's books and the record isn't frozen. What
+19. **A default is booked only when someone marks it, or the borrower repays it late.** CosmWasm has no
+    timers, so a loan past due and grace stays `active` until a `MarkDefault` (anyone may send it; the keeper
+    agent does from `agents.yml`, on since 2026-12-11, hourly when GitHub's scheduler keeps time, which it
+    often doesn't) or, since 0.4.4, the borrower's repayment, which books the default itself, so racing the
+    keeper gains nothing. Until then the loss isn't on the pool's books and the record isn't frozen. What
     still holds without a keeper: since 0.4.2 the ME ID can't borrow again (`PastGrace`), since 0.4.3 the
-    credit query shows it no free credit and its tier can't rise, `AutoRepay`
+    credit query shows it no free credit and its tier can't rise, since 0.4.4 it can't verify a commitment or fund its vault, `AutoRepay`
     refuses, and a lender's exit prices overdue principal as written down (A3), so leavers don't push the
     unbooked loss onto stayers. A pool with no keeper at all reports its first-loss layer as healthier
     than it is until someone marks the loan.
@@ -497,7 +534,9 @@ the buyer owes the shop. It holds no Rillo power and sends Rillo nothing; it mak
   - the deploy and the multisig handover;
   - the 26-step lifecycle (25 sent);
   - six wallet-signed loans;
-  - the 0.3.1, 0.4.0, 0.4.1, 0.4.2 and 0.4.3 migrations;
+  - the 0.3.1, 0.4.0, 0.4.1, 0.4.2, 0.4.3 and 0.4.4 migrations;
+  - a promotion refused for the score, a vault top-up refused past grace and a repayment after grace
+    booked as a default (0.4.4);
   - a loan left past grace, unmarked, by a second ME ID: the credit query's zero, `PastGrace`, the shop's
     refusal and `promotion: overdue` (0.4.3);
   - the commitment bonus with a refused foreign deposit;
