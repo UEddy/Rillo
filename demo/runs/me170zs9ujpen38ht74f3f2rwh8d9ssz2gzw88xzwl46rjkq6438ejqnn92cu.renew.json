@@ -1,0 +1,245 @@
+{
+  "contract": "me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu",
+  "chain": "mechain_400-1",
+  "borrower2": "me1wg7g4kckvn6zd2rnqteln2rxstg704cdcrhx2g",
+  "borrower": "me1fpcsz0ldu7wy3wqf2jk5u6hzsatrqrqrmkaus6",
+  "deployer": "me1dydk7m4gu29sejwdul98qtsxwtdux5ttngtekp",
+  "dids": {
+    "borrower2": "2612117228666",
+    "borrower": "2612107060538"
+  },
+  "before": {
+    "borrower2": {
+      "did": "2612117228666",
+      "record": {
+        "did": "2612117228666",
+        "first_seen": "1797015269245321184",
+        "loans_taken": 5,
+        "active_loans": 0,
+        "repaid_on_time": 2,
+        "repaid_late": 2,
+        "defaults": 1,
+        "unresolved_defaults": 0,
+        "total_borrowed": "40000000",
+        "total_repaid": "40400000",
+        "outstanding": "0",
+        "tier": 0,
+        "last_promoted_at": "1797015352817837619",
+        "cap": "10000000",
+        "commitment_verified": false,
+        "last_activity": "1797059692646610167"
+      },
+      "score": {
+        "score": 340,
+        "base": 500,
+        "on_time_bonus": 50,
+        "commitment_bonus": 0,
+        "late_penalty": 60,
+        "default_penalty": 150,
+        "unresolved_penalty": 0
+      },
+      "limit": "10000000",
+      "available": "10000000",
+      "next_tier_limit": "50000000",
+      "next_promotion_after": "1797015412817837619",
+      "frozen": false,
+      "commitment": null
+    },
+    "borrower": {
+      "did": "2612107060538",
+      "record": {
+        "did": "2612107060538",
+        "first_seen": "1796939517893011034",
+        "loans_taken": 19,
+        "active_loans": 0,
+        "repaid_on_time": 6,
+        "repaid_late": 3,
+        "defaults": 2,
+        "unresolved_defaults": 0,
+        "total_borrowed": "173500000",
+        "total_repaid": "175235000",
+        "outstanding": "0",
+        "tier": 2,
+        "last_promoted_at": "1796997495080842703",
+        "cap": null,
+        "commitment_verified": false,
+        "last_activity": "1797021459875802473"
+      },
+      "score": {
+        "score": 300,
+        "base": 500,
+        "on_time_bonus": 150,
+        "commitment_bonus": 0,
+        "late_penalty": 90,
+        "default_penalty": 300,
+        "unresolved_penalty": 0
+      },
+      "limit": "50000000",
+      "available": "50000000",
+      "next_tier_limit": "100000000",
+      "next_promotion_after": "1796997555080842703",
+      "frozen": false,
+      "commitment": {
+        "fixed_deposit_id": 0,
+        "locked_until": "1797071391155574061"
+      }
+    }
+  },
+  "steps": [
+    {
+      "id": "fund",
+      "title": "The deployer sends the first borrower the rest of its deposit money",
+      "hash": "617B39608EEA2248CB6301C9ABD701FCABB1674870C1A18E1B8CDDD1003BDA25",
+      "height": 5806751,
+      "refused": false,
+      "signer": "deployer (secp256k1)",
+      "result": "0.02714088 MEC"
+    },
+    {
+      "id": "fixed_deposit",
+      "title": "The second borrower locks 0.04 MEC in an ME fixed deposit (1 day)",
+      "hash": "99211A060B27F6679B6192CE06D3BC5883C31870F70DC5ECEF450C7ABBD91D7D",
+      "height": 5806752,
+      "refused": false,
+      "signer": "borrower2 (secp256k1)",
+      "result": "fixed deposit 26: 0.04 MEC locked until 2026-12-13T10:30:25.521474242Z",
+      "fixed_deposit": {
+        "id": "26",
+        "term_days": 1,
+        "rate": "0.300000000000000000",
+        "principal": {
+          "denom": "umec",
+          "amount": "4000000"
+        },
+        "end_time": "2026-12-13T10:30:25.521474242Z"
+      }
+    },
+    {
+      "id": "verify_commitment",
+      "title": "It proves fixed deposit 26: a first commitment",
+      "hash": "6B995CE446AE4C5830CC6794E0E4DEAF8E22C467A9A4B15AE91D8CB19E3F187A",
+      "height": 5806753,
+      "refused": false,
+      "signer": "borrower2 (secp256k1)",
+      "result": "counts until 2026-12-13T10:30:25Z; renewal: false, tier 1, score 370"
+    },
+    {
+      "id": "refused_stack",
+      "title": "While that deposit is locked, it sends VerifyCommitment again",
+      "hash": "749301189D3255164B5FB68B2E0E0A21FFA6B1A06F8F3D57C1D316FC60CC0770",
+      "height": 5806754,
+      "refused": true,
+      "signer": "borrower2 (secp256k1)",
+      "result": "refused: a commitment already counts for this ME ID until its deposit unlocks"
+    },
+    {
+      "id": "fixed_deposit_main",
+      "title": "The first borrower, whose old commitment lapsed, locks 0.04 MEC in a new fixed deposit (1 day)",
+      "hash": "FECD9276F71B7735B20FDE9B87C1F0D8DED8F2EC140E04D04D476115D00E52CF",
+      "height": 5806755,
+      "refused": false,
+      "signer": "borrower (secp256k1)",
+      "result": "fixed deposit 27: 0.04 MEC locked until 2026-12-13T10:30:40.360618366Z",
+      "fixed_deposit": {
+        "id": "27",
+        "term_days": 1,
+        "rate": "0.300000000000000000",
+        "principal": {
+          "denom": "umec",
+          "amount": "4000000"
+        },
+        "end_time": "2026-12-13T10:30:40.360618366Z"
+      }
+    },
+    {
+      "id": "renew",
+      "title": "It proves fixed deposit 27: a renewal",
+      "hash": "72EB1D85A52A80B3A8791C44EF64B4FAD2955F03FF09E24706D5CDB0F8E781EF",
+      "height": 5806756,
+      "refused": false,
+      "signer": "borrower (secp256k1)",
+      "result": "counts until 2026-12-13T10:30:40Z; renewal: true, tier 2, score 300"
+    }
+  ],
+  "finished": "2026-12-12T10:30:55.424Z",
+  "after": {
+    "borrower2": {
+      "did": "2612117228666",
+      "record": {
+        "did": "2612117228666",
+        "first_seen": "1797015269245321184",
+        "loans_taken": 5,
+        "active_loans": 0,
+        "repaid_on_time": 2,
+        "repaid_late": 2,
+        "defaults": 1,
+        "unresolved_defaults": 0,
+        "total_borrowed": "40000000",
+        "total_repaid": "40400000",
+        "outstanding": "0",
+        "tier": 1,
+        "last_promoted_at": "1797071430430245182",
+        "cap": "10000000",
+        "commitment_verified": true,
+        "last_activity": "1797071430430245182"
+      },
+      "score": {
+        "score": 370,
+        "base": 500,
+        "on_time_bonus": 50,
+        "commitment_bonus": 30,
+        "late_penalty": 60,
+        "default_penalty": 150,
+        "unresolved_penalty": 0
+      },
+      "limit": "10000000",
+      "available": "10000000",
+      "next_tier_limit": "100000000",
+      "next_promotion_after": "1797071490430245182",
+      "frozen": false,
+      "commitment": {
+        "fixed_deposit_id": 26,
+        "locked_until": "1797157825521474242"
+      }
+    },
+    "borrower": {
+      "did": "2612107060538",
+      "record": {
+        "did": "2612107060538",
+        "first_seen": "1796939517893011034",
+        "loans_taken": 19,
+        "active_loans": 0,
+        "repaid_on_time": 6,
+        "repaid_late": 3,
+        "defaults": 2,
+        "unresolved_defaults": 0,
+        "total_borrowed": "173500000",
+        "total_repaid": "175235000",
+        "outstanding": "0",
+        "tier": 2,
+        "last_promoted_at": "1796997495080842703",
+        "cap": null,
+        "commitment_verified": true,
+        "last_activity": "1797071445273911820"
+      },
+      "score": {
+        "score": 300,
+        "base": 500,
+        "on_time_bonus": 150,
+        "commitment_bonus": 30,
+        "late_penalty": 90,
+        "default_penalty": 300,
+        "unresolved_penalty": 0
+      },
+      "limit": "50000000",
+      "available": "50000000",
+      "next_tier_limit": "100000000",
+      "next_promotion_after": "1796997555080842703",
+      "frozen": false,
+      "commitment": {
+        "fixed_deposit_id": 27,
+        "locked_until": "1797157840360618366"
+      }
+    }
+  }
+}

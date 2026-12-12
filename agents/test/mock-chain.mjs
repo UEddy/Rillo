@@ -151,7 +151,7 @@ export class MockChain {
       const rec = this.record(did);
       if (rec.unresolved_defaults > 0) throw new ContractError("credit is frozen for this ME ID until defaulted debt is repaid");
       const late = this.pastGrace(did); // 0.4.2: an unmarked loan past grace blocks too
-      if (late) throw new ContractError(`loan ${late.id} of this ME ID is past due and grace: repay it first`);
+      if (late) throw new ContractError(`loan ${late.id} of this ME ID is past due and grace`);
       if (rec.active_loans >= cfg.max_active_loans) throw new ContractError(`too many active loans for this ME ID (max ${cfg.max_active_loans})`);
       const fee = (amount * B(cfg.fee_bps) + 9_999n) / 10_000n; // rounds up (contract.rs loan_fee)
       const limit = this.limit(rec);
@@ -301,7 +301,7 @@ export class MockChain {
           if (now + Number(cfg.autorepay_window_secs) < Number(BigInt(loan.due_at) / 1_000_000_000n)) throw new ContractError("auto-repay is only allowed within the repayment window");
           // 0.4.5: past its own grace the loan is MarkDefault's
           if (now > Number(BigInt(loan.due_at) / 1_000_000_000n) + Number(cfg.grace_secs))
-            throw new ContractError(`loan ${loan.id} of this ME ID is past due and grace: repay it first`);
+            throw new ContractError(`loan ${loan.id} of this ME ID is past due and grace`);
         } else if (loan.status !== "defaulted") throw new ContractError("loan is not active");
         // a same-ME-ID loan past its grace period gets the vault first (contract.rs defaultable_sibling)
         for (const other of this.loans.values()) {
@@ -412,7 +412,7 @@ export class MockChain {
         const amt = this.pay(sender, funds);
         const id = this.verified(sender);
         const late = this.pastGrace(id.did); // 0.4.4
-        if (late) throw new ContractError(`loan ${late.id} of this ME ID is past due and grace: repay it first`);
+        if (late) throw new ContractError(`loan ${late.id} of this ME ID is past due and grace`);
         const bal = (this.vaults.get(id.did) ?? 0n) + amt;
         this.vaults.set(id.did, bal);
         this.pool.vaults += amt;

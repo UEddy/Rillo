@@ -12,7 +12,7 @@ credit to an AI agent, and any ME app can read the record.
 1. Open the experience link, https://ueddy.github.io/Rillo/ (GitHub Pages, deployed from `main`), or run the app
    locally: `cd app && npm ci && npm run dev`.
    It reads ME Hub testnet straight from your browser; there is no backend.
-2. **Run** (`?v=run`) lists every transaction (136 in twelve sections on 2026-12-12; the agents' section grows as they run), rebuilt live from the chain by their memos,
+2. **Run** (`?v=run`) lists every transaction (145 in thirteen sections on 2026-12-12; the agents' section grows when an agent acts), rebuilt live from the chain by their memos,
    refused ones included (the lifecycle is open; tap any other section to open it): deploy and hand-over, the 25-step lifecycle with a late payment and a default,
    three loans signed in ME's own Meta Earth Wallet (six transactions), five multisig upgrades, an ME fixed deposit, a
    fee-granted loan, a pay-later shop, a linked EVM wallet, a second ME ID whose loan runs past grace, and the agents. The demo agent's 0.1 MEC line
@@ -62,16 +62,17 @@ last 5", a config value quoted in a sentence, the wording of a reason. For those
 the source; the Run screen shows the chain's own values. Across all transactions: every contract call goes to this Rillo, the shop or the
 admin multisig; every step that records its key type (secp256k1 or eth_secp256k1) was signed with that kind of key; and the EVM
 wallet's steps were signed by the very address ME lists as the borrower's `sub_account`. CI (`.github/workflows/onchain.yml`)
-runs the same check daily, and `contract.yml` rebuilds the wasm and fails unless it equals the hash
-deployed as code 131.
+runs the same check on every push (24 runs by 2026-12-12; it also asks GitHub for a daily run, which GitHub's scheduler
+has not started once), and `contract.yml` rebuilds the wasm and fails unless it equals the hash
+deployed as code 132.
 
 | What | Where |
 |---|---|
 | Contract (CosmWasm, cosmwasm-std 1.5 for the chain's wasmvm 1.4.1) | `contracts/rillo-credit/src/` |
-| 185 Rust tests: a mock ME Hub answering the exact Stargate queries, a simulated bank, every invariant after every message, random action sequences (proptest), the real cw3 multisig in cw-multi-test | `cargo test --locked` |
+| 190 Rust tests: a mock ME Hub answering the exact Stargate queries, a simulated bank, every invariant after every message, random action sequences (proptest), the real cw3 multisig in cw-multi-test | `cargo test --locked` |
 | The built wasm run in the chain's own VM (cosmwasm-vm 1.4.1) | `tools/vm-smoke`, in CI |
 | Every security finding with the test that failed first, and every accepted limit | [SECURITY.md](SECURITY.md) |
-| Migrations through the multisig, same address and state: 0.3.0 to 0.3.1 (ME changed a query), 0.3.1 to 0.4.0 (linked wallets), 0.4.0 to 0.4.1 (closed a gap an independent review found), 0.4.1 to 0.4.2 (no borrowing past grace, marked or not), 0.4.2 to 0.4.3 (the score caps the tier; past grace shows to readers and blocks promotion), 0.4.3 to 0.4.4 (a promotion needs the score; a repayment after grace is a default), 0.4.4 to 0.4.5 (vault money stays put once grace is over) | `demo/runs/*.migrate*.md` |
+| Migrations through the multisig, same address and state: 0.3.0 to 0.3.1 (ME changed a query), 0.3.1 to 0.4.0 (linked wallets), 0.4.0 to 0.4.1 (closed a gap an independent review found), 0.4.1 to 0.4.2 (no borrowing past grace, marked or not), 0.4.2 to 0.4.3 (the score caps the tier; past grace shows to readers and blocks promotion), 0.4.3 to 0.4.4 (a promotion needs the score; a repayment after grace is a default), 0.4.4 to 0.4.5 (vault money stays put once grace is over), 0.4.5 to 0.4.6 (a commitment counts only while its deposit is locked) | `demo/runs/*.migrate*.md` |
 
 Two hostile reviews were done by separate AI agents. There has been no third-party audit (SECURITY.md).
 
@@ -86,8 +87,9 @@ Rillo can only exist on ME, because the thing it lends against is the ME ID.
 - **ME fixed deposits as commitment.** It reads `/metaearth.wstaking.Query/FixedDepositForSctPrompt`
   (falling back to `FixedDeposit` for mainnet's version), checks that the deposit is the sender's own
   (ME's query ignores the address), and that it stays locked one more loan term.
-  It is a one-time signal, not a lien: Rillo can't hold ME's deposit, so once its term ends the borrower can withdraw it,
-  and the +30 and the step to tier 1 stay on the record.
+  It is not a lien: Rillo can't hold ME's deposit. So since 0.4.6 the +30 counts only while the deposit is locked
+  and lapses on its own when it unlocks; a new locked deposit renews it. Only the first commitment lifts tier 0 to 1,
+  once (`demo/runs/<contract>.renew.md`).
   This found a real chain change: testnet's med v2.0.20 swapped the query, and 0.3.1 handles both.
 - **ME sub-accounts (0.4.0).** An ME ID's EVM wallet (x/kyc `MsgCreateSubAccount`) can link itself.
   Rillo asks ME on every use whether the main account still lists it. On chain, it was signed as
@@ -155,7 +157,8 @@ Every ME behaviour cites the me-hub file it was read from (CLAUDE.md, "Verified 
   (`.agents.md`).
   GitHub starts scheduled workflows when it can: from Dec 2 to Dec 11 it started the then-hourly schedule 19 times
   (all skipped while it was off), and after the 20:49 run it started none of the hourly ones for over ten hours. The
-  schedule asks for every 15 minutes since the merge to main (2026-12-12 07:29 UTC). Still, treat
+  schedule asks for every 15 minutes since the merge to main (2026-12-12 07:29 UTC), and GitHub started none of those
+  slots in the half hour after; so every push to main now runs a sweep as well (`agents.yml`). Still, treat
   it as a sweep that can be hours late, not a timer. Anyone can send MarkDefault, and the contract doesn't wait for
   it: past grace the ME ID can't borrow, promote, add to or take from its vault, and its record shows nothing
   available (SECURITY.md Known limit 19).
