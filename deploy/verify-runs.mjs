@@ -162,9 +162,10 @@ const EXPECT = [
   [/^instantiate$/, "MsgInstantiateContract"],
   [/^underwriter_/, "set_cap"],
   [/^(ai_borrow|agent_borrow|refused_frozen_agent)$/, "agent_borrow"],
-  [/^auto_repay$/, "auto_repay"],
+  [/^(auto_repay|refused_autorepay)$/, "auto_repay"],
+  [/^refused_withdraw$/, "withdraw_vault"],
   [/^(fund_vault|refused_vault)$/, "fund_vault"],
-  [/^mark_default$/, "mark_default"],
+  [/^(mark_default|mark)$/, "mark_default"],
   [/^(open_agent_line|offer|self_agent)$/, "open_agent_line"],
   [/^(accept_agent_line|accept)$/, "accept_agent_line"],
   [/^revoke_agent_line$/, "revoke_agent_line"],
@@ -178,8 +179,9 @@ const EXPECT = [
   [/repay|^recover$/, "repay"],
   [/borrow|^refused_(paused|frozen|second_wallet)$/, "borrow"],
 ];
-// a record whose step ids mean something else: the overdue run's "fund" is the gas money the deployer sends
-const EXPECT_IN = { overdue: { fund: "MsgSend" } };
+// records whose step ids mean something else: the overdue run's "fund" is the gas money the deployer sends,
+// the vault run's "fund" fills the repayment vault
+const EXPECT_IN = { overdue: { fund: "MsgSend" }, vault: { fund: "fund_vault" } };
 const expectedKind = (id, file = "") =>
   EXPECT_IN[file.match(/\.([a-z0-9.-]+)\.json$/)?.[1]]?.[id] ?? EXPECT.find(([re]) => re.test(id ?? ""))?.[1] ?? null;
 /** What a tx sent: each contract message's key and each message's type name. */
@@ -250,6 +252,12 @@ function claimProblems(text, t) {
       const m = body.match(re);
       if (m && a[key] === undefined) out.push(`${m[0]}, but ${t.txhash.slice(0, 10)}… reports no ${key}`);
     }
+  // 0.4.4: a repayment after grace books a default; the text and the tx must agree both ways (judge 13)
+  if (t.code === 0) {
+    const saysBooked = /\bdefault[ _]booked\b/i.test(body);
+    if (saysBooked && a.default_booked !== "true") out.push(`"default booked", but ${t.txhash.slice(0, 10)}… booked none`);
+    if (!saysBooked && a.default_booked === "true") out.push(`nothing about the default ${t.txhash.slice(0, 10)}… booked (default_booked=true)`);
+  }
   // words, not only figures: "late" / "on time" against the repay's on_time, and which pool layer took a loss
   if (a.on_time !== undefined) {
     if (/\blate\b/i.test(body) && a.on_time !== "false") out.push(`"late", but the tx says on_time=${a.on_time}`);
@@ -283,12 +291,23 @@ for (const f of readdirSync(runsDir).filter((x) => x.endsWith(".json")).sort()) 
     if (typeof x.hash === "string" && /^[0-9A-F]{64}$/i.test(x.hash)) {
       const words = String(x.summary ?? x.result ?? "");
       const refused = x.refused === true || x.ok === false || (typeof x.code === "number" && x.code !== 0) || /^refused/i.test(words);
-      steps.push({ path: x.id ?? path, id: x.id ?? path.split(".").pop(), hash: x.hash.toUpperCase(), height: x.height, refused, signer: x.signer, text: String(x.summary ?? x.result ?? "") });
+      steps.push({ path: x.id ?? path, id: x.id ?? path.split(".").pop(), hash: x.hash.toUpperCase(), height: x.height, refused, signer: x.signer, text: String(x.summary ?? x.result ?? ""), title: typeof x.title === "string" ? x.title : "" });
     }
     for (const [k, y] of Object.entries(x)) walk(y, path ? `${path}.${k}` : k);
   };
-  walk(JSON.parse(readFileSync(join(runsDir, f), "utf8")), "");
+  const whole = JSON.parse(readFileSync(join(runsDir, f), "utf8"));
+  walk(whole, "");
   const bad = [];
+  // every credit reading the record holds (before/after, per borrower or flat), as "tier/score" pairs
+  const readings = new Set();
+  const collect = (x) => {
+    if (!x || typeof x !== "object") return;
+    const tier = x.record?.tier ?? (typeof x.tier === "number" ? x.tier : undefined);
+    const score = x.score?.score ?? (typeof x.score === "number" ? x.score : undefined);
+    if (tier !== undefined && score !== undefined) readings.add(`${tier}/${score}`);
+    for (const y of Object.values(x)) if (y && typeof y === "object" && !Array.isArray(y)) collect(y);
+  };
+  for (const k of ["before", "after", "record_before", "record_after"]) collect(whole[k]);
   await pool(steps, 6, async (s) => {
     const t = await tx(s.hash);
     if (!t) return bad.push(`${f} ${s.path}: ${s.hash} is not on ${CHAIN_ID}`);
@@ -301,6 +320,12 @@ for (const f of readdirSync(runsDir).filter((x) => x.endsWith(".json")).sort()) 
     else tied++;
     // what the step says: every amount, loan, order, proposal, code, promotion, tier and score it states
     for (const c of claimProblems(s.text, t)) bad.push(`${f} ${s.path}: says ${c}`);
+    // a title is context, but a tier and score it states must be real: the tx's own, or a reading in this record
+    for (const m of s.title.matchAll(/\btier (\d+), score (\d+)/gi)) {
+      const a = t.code === 0 ? attrsOf(t) : {};
+      if (!(a.tier === m[1] && a.score === m[2]) && !readings.has(`${m[1]}/${m[2]}`))
+        bad.push(`${f} ${s.path}: the title says "${m[0]}", which neither ${s.hash.slice(0, 10)}… nor any reading in ${f} shows`);
+    }
   });
   // a record's before/after snapshot must match the chain's own report of the last repay
   const rec = JSON.parse(readFileSync(join(runsDir, f), "utf8"));
@@ -316,6 +341,20 @@ for (const f of readdirSync(runsDir).filter((x) => x.endsWith(".json")).sort()) 
     else if (last) snapshots++;
     if (last && rec.record_after?.tier !== undefined && Number(rec.record_after.tier) !== Number(last.a.tier))
       bad.push(`${f} record_after: tier ${rec.record_after.tier}, but ${last.s.path} reports tier ${last.a.tier}`);
+  }
+  // several borrowers in one record (after: { borrower: <credit>, borrower2: <credit> }): each one's end reading
+  // agrees with the last step that reported that ME ID's tier and score
+  for (const c of Object.values(rec.after ?? {})) {
+    if (!c || typeof c !== "object" || typeof c.did !== "string" || !c.record) continue;
+    let last = null;
+    for (const s of steps) {
+      const t = await tx(s.hash);
+      const a = t && t.code === 0 ? attrsOf(t) : {};
+      if (a.did === c.did && a.tier !== undefined) last = { s, a };
+    }
+    if (last && (Number(last.a.tier) !== c.record.tier || (last.a.score !== undefined && Number(last.a.score) !== c.score.score)))
+      bad.push(`${f} after (ME ID ${c.did}): tier ${c.record.tier}, score ${c.score.score}, but ${last.s.path} reports tier ${last.a.tier}, score ${last.a.score}`);
+    else if (last) snapshots++;
   }
   // the record's Markdown twin (same name, .md): every tx it links is one of these steps, and every step is linked;
   // its prose "before"/"after" lines agree with this JSON's snapshots (which the check above ties to the chain)
@@ -364,6 +403,34 @@ for (const f of readdirSync(runsDir).filter((x) => x.endsWith(".json")).sort()) 
           bad.push(`${mdName}: "${m[0]}", but tier ${m[2]} at score ${m[3]} has a limit of ${limitsFor(Number(m[2]), Number(m[3])).map((u) => u / 1e8).join(" or ")} MEC`);
         else if (want && m[4] !== undefined && want.defaults !== undefined && Number(m[4]) !== Number(want.defaults))
           bad.push(`${mdName}: "${m[0]}", but ${f} gives ${want.defaults} default(s)`);
+      }
+      // "- ME ID X: tier 2, score 300, limit 0.5 MEC, 2 default(s), frozen false at the start; ... at the end."
+      // (several borrowers in one record), or "- ME ID X, read only: ...": every figure against that ME ID's reading
+      const perId = line.match(/^- ME ID (\d+)(, read only)?: (.+)$/);
+      if (perId && !perId[2] && !/ at the start\b.* at the end\b/.test(perId[3])) perId.length = 0;
+      if (perId?.length) {
+        const find = (side) => Object.values(rec[side] ?? {}).find((x) => x && typeof x === "object" && x.did === perId[1]);
+        const parts = perId[2] ? [["after", perId[3]]] : [["before", perId[3].split(/ at the start;?/)[0]], ["after", (perId[3].split(/ at the start;? ?/)[1] ?? "").split(/ at the end/)[0]]];
+        for (const [side, text] of parts) {
+          const c = find(side);
+          if (!text) continue;
+          if (!c) {
+            bad.push(`${mdName}: a line about ME ID ${perId[1]}, but ${f} has no ${side} reading of it`);
+            continue;
+          }
+          const want = { tier: c.record.tier, score: c.score.score, limit: Number(c.limit) / 1e8, defaults: c.record.defaults, late: c.record.repaid_late, frozen: c.frozen, next: c.next_tier_limit == null ? "none" : Number(c.next_tier_limit) / 1e8 };
+          const said = {
+            tier: text.match(/\btier (\d+)/)?.[1],
+            score: text.match(/\bscore (\d+)/)?.[1],
+            limit: text.match(/(?<!next tier )\blimit ([\d.]+) MEC/)?.[1],
+            defaults: text.match(/(\d+) default/)?.[1],
+            late: text.match(/(\d+) late\b/)?.[1],
+            frozen: text.match(/\bfrozen (true|false)/)?.[1],
+            next: text.match(/next tier limit ([\d.]+ MEC|none)/)?.[1]?.replace(/ MEC$/, ""),
+          };
+          for (const [k, v] of Object.entries(said))
+            if (v !== undefined && String(v) !== String(want[k])) bad.push(`${mdName}: says ME ID ${perId[1]}'s ${k} was ${v} at the ${side === "before" ? "start" : "end"}, but ${f} has ${want[k]}`);
+        }
       }
       // prose and transcripts: a line naming loans this record repaid must agree with the chain on late or on time
       // clause by clause; a clause that names no loan speaks of the last one named on the line (or the tool call's)

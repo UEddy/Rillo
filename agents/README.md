@@ -257,7 +257,7 @@ and `RILLO_SESSION_CAP` set. Claude Code is the setup this project documents and
   it as written. The first run GitHub's scheduler started on its own
   (https://github.com/UEddy/Rillo/actions/runs/48872748531, 2026-12-11 20:49) lowered a cap to 0.1 MEC on an
   ME ID whose loan was past due (tx 8946BE0D53FFE81465C1F7D1797CCF3195591343BCD34DED7920799DDBABA605); the keeper
-  found nothing to mark, as grace hadn't run out. GitHub starts scheduled runs when it can (19 starts of this hourly
+  found nothing to mark, as grace hadn't run out. GitHub starts scheduled runs when it can (19 starts of this then-hourly
   workflow from Dec 2 to Dec 11), so a pass can be hours late. The MCP steps of the
   main run used a scripted MCP client; the AI sessions are in demo/runs/<contract>.ai.md.
 - **Exact chain error text.** The live CosmJS client's simulation errors are parsed for

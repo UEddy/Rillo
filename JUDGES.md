@@ -12,7 +12,7 @@ credit to an AI agent, and any ME app can read the record.
 1. Open the experience link, https://ueddy.github.io/Rillo/ (GitHub Pages, deployed from `main`), or run the app
    locally: `cd app && npm ci && npm run dev`.
    It reads ME Hub testnet straight from your browser; there is no backend.
-2. **Run** (`?v=run`) lists every transaction (128 in eleven sections on 2026-12-12; the agents' section grows as they run), rebuilt live from the chain by their memos,
+2. **Run** (`?v=run`) lists every transaction (136 in twelve sections on 2026-12-12; the agents' section grows as they run), rebuilt live from the chain by their memos,
    refused ones included (the lifecycle is open; tap any other section to open it): deploy and hand-over, the 25-step lifecycle with a late payment and a default,
    three loans signed in ME's own Meta Earth Wallet (six transactions), five multisig upgrades, an ME fixed deposit, a
    fee-granted loan, a pay-later shop, a linked EVM wallet, a second ME ID whose loan runs past grace, and the agents. The demo agent's 0.1 MEC line
@@ -32,7 +32,7 @@ cd deploy && npm ci && npm run judge
 ```
 
 This needs no key. It checks, against testnet: both admin powers are the 2-of-3 multisig; every code id
-in DEPLOY.md's checksum table has that table's sha256 on chain (codes 109 to 114, 120, 129 and 130); the shop runs code 112
+in DEPLOY.md's checksum table has that table's sha256 on chain (codes 109 to 114, 120 and 129 to 131); the shop runs code 112
 with no admin; and every recorded transaction exists with its recorded outcome (the ones in the `demo/runs/*.json`
 records also at their recorded height; the Markdown records hold links only). A step recorded as refused must have failed on chain.
 Each recorded step must also send the message its name says (a "borrow" step sends `borrow`), and every
@@ -45,23 +45,28 @@ exactly the steps of its JSON twin; each "Signed by" role (keeper, main, sub, ag
 signed, with the key type it names; each address in a record's header (agent, keeper, gas sponsor, borrower, shop, …)
 must be the record's own for that role, and an ME ID written beside one must be ME's answer for that address; a step
 title or any other line, prose and transcripts included, that calls a loan the record repaid late or on time must agree
-with that repay's `on_time`; "before/after: tier, (limit,) score, defaults" lines must match, the limit as the ladder
-gives it for that tier and score; and a stated allowance balance must equal the grant less the sponsored fees.
+with that repay's `on_time`; "before/after: tier, (limit,) score, defaults(, MEC available)" lines must match the
+JSON's reading, the limit also as the ladder gives it for that tier and score; a "- ME ID …: … at the start; … at the
+end" line (records with two borrowers) must match that ME ID's readings figure by figure (tier, score, limit, defaults,
+late, frozen, next tier limit), and each ME ID's end reading must match the last transaction that reported its tier and
+score; "default booked" must appear exactly where the tx says `default_booked`; a tier, score or promotion stated for a
+successful tx that reports none fails; a "tier N, score M" in a step title must be the tx's own or a reading the record
+holds; and a stated allowance balance must equal the grant less the sponsored fees.
 What it doesn't check is prose outside those shapes: a balance a transcript says is owed, a count such as "3 of the
 last 5", a config value quoted in a sentence, the wording of a reason. For those the JSON records and the chain are
 the source; the Run screen shows the chain's own values. Across all transactions: every contract call goes to this Rillo, the shop or the
 admin multisig; every step that records its key type (secp256k1 or eth_secp256k1) was signed with that kind of key; and the EVM
 wallet's steps were signed by the very address ME lists as the borrower's `sub_account`. CI (`.github/workflows/onchain.yml`)
 runs the same check daily, and `contract.yml` rebuilds the wasm and fails unless it equals the hash
-deployed as code 130.
+deployed as code 131.
 
 | What | Where |
 |---|---|
 | Contract (CosmWasm, cosmwasm-std 1.5 for the chain's wasmvm 1.4.1) | `contracts/rillo-credit/src/` |
-| 182 Rust tests: a mock ME Hub answering the exact Stargate queries, a simulated bank, every invariant after every message, random action sequences (proptest), the real cw3 multisig in cw-multi-test | `cargo test --locked` |
+| 185 Rust tests: a mock ME Hub answering the exact Stargate queries, a simulated bank, every invariant after every message, random action sequences (proptest), the real cw3 multisig in cw-multi-test | `cargo test --locked` |
 | The built wasm run in the chain's own VM (cosmwasm-vm 1.4.1) | `tools/vm-smoke`, in CI |
 | Every security finding with the test that failed first, and every accepted limit | [SECURITY.md](SECURITY.md) |
-| Migrations through the multisig, same address and state: 0.3.0 to 0.3.1 (ME changed a query), 0.3.1 to 0.4.0 (linked wallets), 0.4.0 to 0.4.1 (closed a gap an independent review found), 0.4.1 to 0.4.2 (no borrowing past grace, marked or not), 0.4.2 to 0.4.3 (the score caps the tier; past grace shows to readers and blocks promotion), 0.4.3 to 0.4.4 (a promotion needs the score; a repayment after grace is a default) | `demo/runs/*.migrate*.md` |
+| Migrations through the multisig, same address and state: 0.3.0 to 0.3.1 (ME changed a query), 0.3.1 to 0.4.0 (linked wallets), 0.4.0 to 0.4.1 (closed a gap an independent review found), 0.4.1 to 0.4.2 (no borrowing past grace, marked or not), 0.4.2 to 0.4.3 (the score caps the tier; past grace shows to readers and blocks promotion), 0.4.3 to 0.4.4 (a promotion needs the score; a repayment after grace is a default), 0.4.4 to 0.4.5 (vault money stays put once grace is over) | `demo/runs/*.migrate*.md` |
 
 Two hostile reviews were done by separate AI agents. There has been no third-party audit (SECURITY.md).
 
@@ -141,7 +146,10 @@ Every ME behaviour cites the me-hub file it was read from (CLAUDE.md, "Verified 
 - **Scheduled agents.** `agents.yml` is on since 2026-12-11; its first run (https://github.com/UEddy/Rillo/actions/runs/48847943538) was started from the Actions page, and the
   first one GitHub's scheduler started on its own (https://github.com/UEddy/Rillo/actions/runs/48872748531, 2026-12-11 20:49) lowered a cap on a loan past due
   (`.agents.md`).
-  GitHub starts scheduled workflows when it can: from Dec 2 to Dec 11 it started this hourly one 19 times
-  (all skipped while it was off), so treat it as a sweep that can be hours late, not a timer.
+  GitHub starts scheduled workflows when it can: from Dec 2 to Dec 11 it started the then-hourly schedule 19 times
+  (all skipped while it was off). The schedule now asks for every 15 minutes (from main, once merged). Still, treat
+  it as a sweep that can be hours late, not a timer. Anyone can send MarkDefault, and the contract doesn't wait for
+  it: past grace the ME ID can't borrow, promote, add to or take from its vault, and its record shows nothing
+  available (SECURITY.md Known limit 19).
 - **The demo has two borrowers.** Testnet ME IDs are issued by ME's faucet page one at a time, by hand, so the
   runs use two ME IDs (the second from `.overdue.md` on), not a crowd.
