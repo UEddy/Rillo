@@ -14,11 +14,12 @@ credit to an AI agent, and any ME app can read the record.
    It reads ME Hub testnet straight from your browser; there is no backend.
 2. **Run** (`?v=run`) lists every transaction (145 in thirteen sections on 2026-12-12; the agents' section grows when an agent acts), rebuilt live from the chain by their memos,
    refused ones included (the lifecycle is open; tap any other section to open it): deploy and hand-over, the 25-step lifecycle with a late payment and a default,
-   three loans signed in ME's own Meta Earth Wallet (six transactions), five multisig upgrades, an ME fixed deposit, a
-   fee-granted loan, a pay-later shop, a linked EVM wallet, a second ME ID whose loan runs past grace, and the agents. The demo agent's 0.1 MEC line
-   is still open.
+   three loans signed in ME's own Meta Earth Wallet (six transactions), eight multisig upgrades, an ME fixed deposit, a
+   fee-granted loan, a pay-later shop, a linked EVM wallet, a second ME ID whose loan runs past grace, a repayment after
+   grace booked as a default, vault money kept in place past grace, a commitment renewed, and the agents. The demo
+   agent's 0.1 MEC line is still open.
 3. **Score** for the demo borrower (`?v=score&a=me1fpcsz0ldu7wy3wqf2jk5u6hzsatrqrqrmkaus6`) shows its
-   record read two ways (by address and by ME ID alone), the five promotion rules, and what a separate
+   record read two ways (by address and by ME ID alone), the conditions for its next step up, and what a separate
    shop contract would sell it on credit right now. Try its EVM wallet,
    `me1ca92l7k03cmqnw4u00ksq2hl2zgc828pgywwph`: ME's own Did query says "DID not found" for it, yet it has
    the same record, because it linked itself as the ME ID's sub-account.
@@ -32,7 +33,7 @@ cd deploy && npm ci && npm run judge
 ```
 
 This needs no key. It checks, against testnet: both admin powers are the 2-of-3 multisig; every code id
-in DEPLOY.md's checksum table has that table's sha256 on chain (codes 109 to 114, 120 and 129 to 131); the shop runs code 112
+in DEPLOY.md's checksum table has that table's sha256 on chain (codes 109 to 114, 120 and 129 to 132); the shop runs code 112
 with no admin; and every recorded transaction exists with its recorded outcome (the ones in the `demo/runs/*.json`
 records also at their recorded height; the Markdown records hold links only). A step recorded as refused must have failed on chain.
 Each recorded step must also send the message its name says (a "borrow" step sends `borrow`), and every
@@ -62,8 +63,8 @@ last 5", a config value quoted in a sentence, the wording of a reason. For those
 the source; the Run screen shows the chain's own values. Across all transactions: every contract call goes to this Rillo, the shop or the
 admin multisig; every step that records its key type (secp256k1 or eth_secp256k1) was signed with that kind of key; and the EVM
 wallet's steps were signed by the very address ME lists as the borrower's `sub_account`. CI (`.github/workflows/onchain.yml`)
-runs the same check on every push (24 runs by 2026-12-12; it also asks GitHub for a daily run, which GitHub's scheduler
-has not started once), and `contract.yml` rebuilds the wasm and fails unless it equals the hash
+runs the same check on every push (every run so far came from a push; it also asks GitHub for a daily run, which
+GitHub's scheduler had not started once by 2026-12-12), and `contract.yml` rebuilds the wasm and fails unless it equals the hash
 deployed as code 132.
 
 | What | Where |
@@ -74,7 +75,8 @@ deployed as code 132.
 | Every security finding with the test that failed first, and every accepted limit | [SECURITY.md](SECURITY.md) |
 | Migrations through the multisig, same address and state: 0.3.0 to 0.3.1 (ME changed a query), 0.3.1 to 0.4.0 (linked wallets), 0.4.0 to 0.4.1 (closed a gap an independent review found), 0.4.1 to 0.4.2 (no borrowing past grace, marked or not), 0.4.2 to 0.4.3 (the score caps the tier; past grace shows to readers and blocks promotion), 0.4.3 to 0.4.4 (a promotion needs the score; a repayment after grace is a default), 0.4.4 to 0.4.5 (vault money stays put once grace is over), 0.4.5 to 0.4.6 (a commitment counts only while its deposit is locked) | `demo/runs/*.migrate*.md` |
 
-Two hostile reviews were done by separate AI agents. There has been no third-party audit (SECURITY.md).
+Three hostile reviews were done by separate AI agents, and later independent AI judge rounds found the issues 0.4.1 to
+0.4.6 fixed (SECURITY.md names each). There has been no third-party audit.
 
 ## Minute 4 to 6: why it needs ME (ME application, 25)
 
@@ -87,10 +89,10 @@ Rillo can only exist on ME, because the thing it lends against is the ME ID.
 - **ME fixed deposits as commitment.** It reads `/metaearth.wstaking.Query/FixedDepositForSctPrompt`
   (falling back to `FixedDeposit` for mainnet's version), checks that the deposit is the sender's own
   (ME's query ignores the address), and that it stays locked one more loan term.
+  This found a real chain change: testnet's med v2.0.20 swapped the query, and 0.3.1 handles both.
   It is not a lien: Rillo can't hold ME's deposit. So since 0.4.6 the +30 counts only while the deposit is locked
   and lapses on its own when it unlocks; a new locked deposit renews it. Only the first commitment lifts tier 0 to 1,
   once (`demo/runs/<contract>.renew.md`).
-  This found a real chain change: testnet's med v2.0.20 swapped the query, and 0.3.1 handles both.
 - **ME sub-accounts (0.4.0).** An ME ID's EVM wallet (x/kyc `MsgCreateSubAccount`) can link itself.
   Rillo asks ME on every use whether the main account still lists it. On chain, it was signed as
   eth_secp256k1 (`demo/runs/*.link.md`). 0.4.1 refuses an owner's own sub-account as its "agent",
@@ -119,7 +121,7 @@ Every ME behaviour cites the me-hub file it was read from (CLAUDE.md, "Verified 
 - **Other apps can build on the record.** `contracts/rillo-paylater` is a separate shop contract that
   asks Rillo before it fronts money. It is live as code 112 and was deployed before 0.4.0, yet it
   served the linked wallet unchanged.
-- **Anti-abuse is built in.** Five promotion rules stop someone climbing tiers with quick dust loans
+- **Anti-abuse is built in.** The promotion rules (README, "Credit limits and promotion") stop someone climbing tiers with quick dust loans
   and then defaulting at the top. A default freezes every wallet of the ME ID, and its AI agent, live on chain
   (`demo/runs/*.freeze.md`); repaying lifts the freeze, and the record has to climb back.
 
@@ -157,8 +159,8 @@ Every ME behaviour cites the me-hub file it was read from (CLAUDE.md, "Verified 
   (`.agents.md`).
   GitHub starts scheduled workflows when it can: from Dec 2 to Dec 11 it started the then-hourly schedule 19 times
   (all skipped while it was off), and after the 20:49 run it started none of the hourly ones for over ten hours. The
-  schedule asks for every 15 minutes since the merge to main (2026-12-12 07:29 UTC), and GitHub started none of those
-  slots in the half hour after; so every push to main now runs a sweep as well (`agents.yml`). Still, treat
+  schedule asks for every 15 minutes since the merge to main (2026-12-12 07:29 UTC), and by 10:45 UTC GitHub had
+  started none of those slots; so every push to main now runs a sweep as well (`agents.yml`). Still, treat
   it as a sweep that can be hours late, not a timer. Anyone can send MarkDefault, and the contract doesn't wait for
   it: past grace the ME ID can't borrow, promote, add to or take from its vault, and its record shows nothing
   available (SECURITY.md Known limit 19).
