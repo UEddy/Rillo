@@ -42,6 +42,8 @@ export interface Api {
   creditByDid(did: string): Promise<CreditResponse>;
   loansByDid(did: string): Promise<Loan[]>;
   lastPromotion(did: string): Promise<LastPromotion | null>;
+  /** Loans of this ME ID whose repayment booked a default (0.4.4: repaid by the borrower after due + grace). */
+  bookedDefaults(did: string): Promise<number[]>;
   lender(address: string): Promise<LenderResponse>;
   vault(did: string): Promise<string>;
   agentLinesByDid(did: string): Promise<AgentLine[]>;
@@ -99,6 +101,7 @@ const mockApi: Api = {
   },
   loansByDid: (d) => delay(M.mockLoans[d] ?? []),
   lastPromotion: (d) => delay(M.mockLastPromotion[d] ?? null),
+  bookedDefaults: () => delay([]),
   lender: (a) =>
     delay(
       M.mockLender[a] ?? { address: a, senior_shares: "0", senior_value: "0", first_loss_shares: "0", first_loss_value: "0", senior_unlocks_at: null, first_loss_unlocks_at: null },
@@ -144,9 +147,9 @@ function describe(id: string | null, t: lcd.TxResponse): string {
     const m = t.tx.body.messages[0] as { sub_account?: string };
     return `ME now lists ${shortAddr(m.sub_account ?? "")} as this ME ID's sub-account`;
   }
-  if (id === "growth_fund_lender" || id === "link_gas" || id === "overdue_fund") {
+  if (id === "growth_fund_lender" || id === "link_gas" || id === "overdue_fund" || id === "aftergrace_gas") {
     const m = t.tx.body.messages[0] as { amount?: { amount: string }[] };
-    const to = id === "link_gas" ? "EVM wallet" : id === "overdue_fund" ? "new borrower, for gas" : "lender";
+    const to = id === "link_gas" ? "EVM wallet" : id === "overdue_fund" ? "new borrower, for gas" : id === "aftergrace_gas" ? "borrower, for gas" : "lender";
     return `${mecNumber(m.amount?.[0]?.amount ?? "0")} MEC sent to the ${to}`;
   }
   if (id === "growth_grant_gas") {
@@ -182,7 +185,9 @@ function describe(id: string | null, t: lcd.TxResponse): string {
     case "rillo/auto_repay": {
       const p = a("promotion");
       const late = a("on_time") === "false" && a("closed") === "true";
-      return `Loan #${a("loan_id")} ${a("status")}${late ? " (late)" : ""}${p === "promoted" ? ": moved up to tier " + a("tier") : a("tier") !== undefined ? `, tier ${a("tier")}` : ""}`;
+      // 0.4.4: repaid after due + grace books a default
+      const after = a("default_booked") === "true";
+      return `Loan #${a("loan_id")} ${a("status")}${after ? " after grace: booked as a default" : late ? " (late)" : ""}${p === "promoted" ? ": moved up to tier " + a("tier") : a("tier") !== undefined ? `, tier ${a("tier")}` : ""}`;
     }
     case "rillo/default":
       return `Loss ${m("loss")}: first-loss paid ${mecNumber(a("first_loss_absorbed") ?? "0")}, senior paid ${mecNumber(a("senior_absorbed") ?? "0")}`;
@@ -242,12 +247,17 @@ function liveApi(contract: string): Api {
       const t = txs[0];
       if (!t) return null;
       return {
-        promotion: lcd.wasmAttr(t.events, "promotion") ?? "none",
+        // 0.4.4: a repayment after grace books a default; say that, not the promotion attribute
+        promotion: lcd.wasmAttr(t.events, "default_booked") === "true" ? "default_booked" : (lcd.wasmAttr(t.events, "promotion") ?? "none"),
         timeMs: Date.parse(t.timestamp),
         loanId: Number(lcd.wasmAttr(t.events, "loan_id") ?? 0),
         hash: t.txhash,
       };
     },
+    bookedDefaults: async (d) =>
+      (await lcd.repaymentsFor(contract, d, 50))
+        .filter((t) => lcd.wasmAttr(t.events, "default_booked") === "true")
+        .map((t) => Number(lcd.wasmAttr(t.events, "loan_id") ?? 0)),
     lender: (a) => lcd.smart<LenderResponse>(contract, { lender: { address: a } }),
     vault: (d) => lcd.smart<string>(contract, { vault: { did: d } }),
     agentLinesByDid: async (d) => (await lcd.smart<AgentLinesResponse>(contract, { agent_lines_by_did: { did: d } })).lines,
@@ -318,7 +328,7 @@ function liveApi(contract: string): Api {
         // demo/growth.mjs: the creator key funds the lender and grants gas; neither is a contract call
         // demo/paylater.mjs: the same key uploads and opens the sample shop
         // demo/link.mjs and demo/overdue.mjs: and sends the linked wallet, or the second borrower, its gas money
-        creator ? lcd.senderTxs(creator).then((ts) => ts.filter((t) => /^(rillo growth: |rillo paylater: |rillo-paylater \d|rillo link: |rillo overdue: )/.test(t.tx.body.memo))).catch(() => []) : [],
+        creator ? lcd.senderTxs(creator).then((ts) => ts.filter((t) => /^(rillo growth: |rillo paylater: |rillo-paylater \d|rillo link: |rillo overdue: |rillo aftergrace: )/.test(t.tx.body.memo))).catch(() => []) : [],
         PAYLATER_SHOP ? lcd.contractTxs(PAYLATER_SHOP).catch(() => []) : [],
       ]);
       // the fixed deposit behind a verified commitment is a tx to ME's wstaking module, not to Rillo

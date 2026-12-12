@@ -46,12 +46,17 @@ number of loans its run records show repaid on time: several of them used less t
    sooner is still on time and still raises the score, but leaves the tier alone.
 3. **Cooldown:** the last promotion was at least `promotion_cooldown_secs` ago (7 days).
 4. **Nothing overdue:** no other loan of the ME ID is past due and grace (0.4.3).
+5. **The score allows it:** the new tier's limit is one the score can use, so tier 2 and up need a
+   score of 400 (0.4.4). The promotion comes on the repayment that reaches it.
 
 Together these stop bust-out farming, where someone climbs every tier in minutes with
 quick borrow-and-repay rounds and then defaults on the top limit. Reaching the top tier
 takes at least three 7-day loans. Each repayment reports a `promotion` attribute:
-`promoted`, `too_young`, `cooldown`, `low_utilization`, `top_tier`, `frozen`, `overdue` or `none`. The
-`credit` query returns `next_promotion_after`. A late repayment costs one tier. A
+`promoted`, `too_young`, `cooldown`, `low_utilization`, `top_tier`, `frozen`, `overdue`, `score` or `none`. The
+`credit` query returns `next_promotion_after`. A late repayment costs one tier. A repayment after due and
+grace is a default (0.4.4): +1 default, which is permanent, and the tier back to 0, whether or not a keeper
+marked it first (`default_booked` on the repayment). Money already in the repayment vault when grace ends still
+settles the loan as late, and from then on it can't be taken back out (0.4.5). A
 verified ME fixed deposit can unlock tier 1 once, and that counts as a promotion for the
 cooldown. The deposit must stay locked at least one more loan term (14 days); testnet's only
 fixed-deposit term is 1 day, so on testnet this works on the demo copy only (SECURITY.md Known limit 14).
@@ -188,7 +193,7 @@ The demo copy (shortened terms, DEMO.md) runs on `mechain_400-1`:
 
 | What | Address / code | |
 |---|---|---|
-| Rillo contract 0.4.3 | `me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu` (code 129; 0.3.0 was code 110, 0.3.1 code 111, 0.4.0 code 113, 0.4.1 code 114, 0.4.2 code 120) | [explorer](https://www.explorer-testnet.me/en-US/accountDetails/me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu?netType=hub) |
+| Rillo contract 0.4.5 | `me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu` (code 131; 0.3.0 was code 110, 0.3.1 code 111, 0.4.0 code 113, 0.4.1 code 114, 0.4.2 code 120, 0.4.3 code 129, 0.4.4 code 130) | [explorer](https://www.explorer-testnet.me/en-US/accountDetails/me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu?netType=hub) |
 | Sample shop: pay-later contract that reads Rillo (`contracts/rillo-paylater`) | `me1q8afd22a4xc8cquen7zlzpuy8tqw0h63d0r38j45w5q5yl5wd09s3gtnmp` (code 112, no wasm admin) | [explorer](https://www.explorer-testnet.me/en-US/accountDetails/me1q8afd22a4xc8cquen7zlzpuy8tqw0h63d0r38j45w5q5yl5wd09s3gtnmp?netType=hub) |
 | Admin: 2-of-3 multisig, cw3-fixed-multisig v1.1.2 | `me1j9l4pdzxc76luadt9wu7neywt4x22jadw75dczjd83ums35nejqsyweqzt` (code 109) | [explorer](https://www.explorer-testnet.me/en-US/accountDetails/me1j9l4pdzxc76luadt9wu7neywt4x22jadw75dczjd83ums35nejqsyweqzt?netType=hub) |
 
@@ -206,7 +211,9 @@ The demo copy (shortened terms, DEMO.md) runs on `mechain_400-1`:
   chain. Since 2026-12-11 `agents.yml` runs them from GitHub Actions. Its first run ([48847943538](https://github.com/UEddy/Rillo/actions/runs/48847943538)) found no loan for
   the keeper and had the underwriter clear the 0.5 MEC cap the AI run's late history had set (tx `FC441B1C…`). The model's reason
   for it put 0.5 MEC in the wrong place; the Run page shows the correction beside it, and the reason checker now refuses a
-  figure in the wrong role (agents/README.md).
+  figure in the wrong role (agents/README.md). The first run GitHub's scheduler started on its own ([48872748531](https://github.com/UEddy/Rillo/actions/runs/48872748531),
+  20:49) had the underwriter lower the second borrower's cap to 0.1 MEC while its loan was past due; the keeper found
+  nothing to mark yet (grace hadn't run out).
 - **A bigger pool, tier 2, gas paid by Rillo:** [`demo/runs/me170zs9uj….growth.md`](demo/runs/me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu.growth.md).
   A lender adds 0.85 MEC (first-loss first). Rillo's sponsor key (the deployer key, in this demo) grants the borrower gas through x/feegrant
   (contract calls only, 0.01 MEC cap, 7 days). The borrower borrows half the 0.5 MEC limit and repays on time
@@ -235,12 +242,22 @@ The demo copy (shortened terms, DEMO.md) runs on `mechain_400-1`:
   [`….migrate-0.4.2.md`](demo/runs/me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu.migrate-0.4.2.md)
   (0.4.1 to 0.4.2: no new loan while one is past due and grace, even before a keeper marks it) and
   [`….migrate-0.4.3.md`](demo/runs/me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu.migrate-0.4.3.md)
-  (0.4.2 to 0.4.3: the score caps the tier; a loan past grace shows as no free credit and blocks promotion). Each time two of the three signers moved the
+  (0.4.2 to 0.4.3: the score caps the tier; a loan past grace shows as no free credit and blocks promotion) and
+  [`….migrate-0.4.4.md`](demo/runs/me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu.migrate-0.4.4.md)
+  (0.4.3 to 0.4.4: a promotion needs the score; a repayment after grace is a default) and
+  [`….migrate-0.4.5.md`](demo/runs/me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu.migrate-0.4.5.md)
+  (0.4.4 to 0.4.5: vault money stays put once grace is over). Each time two of the three signers moved the
   live copy; same address, same state.
 - **A loan past grace, a second person:** [`….overdue.md`](demo/runs/me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu.overdue.md). A new testnet ME ID from
   ME's faucet page reaches tier 1, then lets a small loan run past due and grace. Before anyone marks it, the credit
   query shows nothing available, Rillo refuses a borrow (`PastGrace`), the pay-later shop refuses a checkout with no
   change to the shop, and an on-time repayment of another loan earns no tier (`promotion: overdue`).
+- **After grace, on 0.4.4:** [`….aftergrace.md`](demo/runs/me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu.aftergrace.md). The first borrower (tier 2,
+  score 300) repays a qualifying loan on time and the tier stays put (`promotion: score`). The second borrower's small
+  loan runs past due and grace: a vault top-up is refused, and the repayment books a default (`default_booked: true`).
+- **Vault money past grace, on 0.4.5:** [`….vault.md`](demo/runs/me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu.vault.md). The second borrower fills its
+  vault just before grace ends. Afterwards a withdrawal and an AutoRepay are refused, and the keeper's MarkDefault
+  spends the vault first: it covers the loan, so the loan closes late and no default is booked.
 - **A live agent line:** [`….agentline.md`](demo/runs/me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu.agentline.md). On 0.4.1 the
   borrower's main account is refused an agent line to its own unlinked EVM wallet; then it offers the demo agent a
   0.1 MEC line, the agent accepts with its own key, and the line stays open, so anyone can read it with the keyless
@@ -266,7 +283,7 @@ The demo copy (shortened terms, DEMO.md) runs on `mechain_400-1`:
   or lender read-only, and each action is simulated on chain as that address, with nothing signed. The Score screen
   reads the record both by address and by ME ID alone, to show it lives under the ME ID. The Pool screen has a
   calculator for the real terms. The Run screen lists every
-  transaction (118 in ten sections on 2026-12-11; the agents' section grows as they run) (on a phone it opens on their index), and a mistyped address is caught by its bech32 checksum before the chain is asked.
+  transaction (136 in twelve sections on 2026-12-12; the agents' section grows as they run) (on a phone it opens on their index), and a mistyped address is caught by its bech32 checksum before the chain is asked.
 - **Check everything, no keys:** `cd deploy && npm ci && npm run judge` re-reads every transaction in the run records and
   every explorer link in the docs (outcome, height, which contract it called and with which kind of key), the code hashes in DEPLOY.md and both admins (CI runs it daily, `onchain.yml`).
 - **Check the admins only:** `node deploy/deploy.mjs --verify me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu deploy/admin.demo.json`.

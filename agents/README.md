@@ -124,11 +124,12 @@ node keeper/run.mjs --contract me1... --loan 7   # act on loan 7 only
 
 **Rules** (`keeper/plan.mjs`). They use the contract's exact conditions, tested at their
 boundaries:
-- **AutoRepay** an active loan once `now + autorepay_window >= due`, if its owner's vault
-  holds money. A vault's money goes to its ME ID's loans in due-date order.
-- **MarkDefault** an active loan once `now > due + grace`, but only if the vault is empty.
-  A loan past grace whose vault holds money is auto-repaid instead: the borrower's own
-  money settles it, late.
+- **AutoRepay** an active loan once `now + autorepay_window >= due` and until `due + grace`, if
+  its owner's vault holds money. A vault's money goes to its ME ID's loans in due-date order.
+- **MarkDefault** an active loan once `now > due + grace` (since contract 0.4.5, AutoRepay refuses
+  a loan past its own grace). The contract spends the vault first: if it covers the loan, the
+  loan closes late and nobody loses anything; otherwise the rest is the default. The money that
+  counts is what was in the vault when grace ended, since nothing can be added or taken out after.
 
 **Never the same transaction twice; safe to run concurrently** (`keeper/journal.mjs`):
 - **Re-read before acting.** Each loan is read again just before acting; if it changed,
@@ -253,7 +254,10 @@ and `RILLO_SESSION_CAP` set. Claude Code is the setup this project documents and
   but 0.5 MEC was the old cap. The validator only checked that numbers came from the facts;
   it now also checks each figure's role (`rolesFor`, `roleProblem`), and the Run page prints
   a correction beside that reason (`ERRATA` in app/src/contract/run.ts), since the chain keeps
-  it as written. GitHub starts scheduled runs when it can (19 starts of this hourly
+  it as written. The first run GitHub's scheduler started on its own
+  (https://github.com/UEddy/Rillo/actions/runs/48872748531, 2026-12-11 20:49) lowered a cap to 0.1 MEC on an
+  ME ID whose loan was past due (tx 8946BE0D53FFE81465C1F7D1797CCF3195591343BCD34DED7920799DDBABA605); the keeper
+  found nothing to mark, as grace hadn't run out. GitHub starts scheduled runs when it can (19 starts of this then-hourly
   workflow from Dec 2 to Dec 11), so a pass can be hours late. The MCP steps of the
   main run used a scripted MCP client; the AI sessions are in demo/runs/<contract>.ai.md.
 - **Exact chain error text.** The live CosmJS client's simulation errors are parsed for

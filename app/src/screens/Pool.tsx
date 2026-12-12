@@ -28,7 +28,9 @@ function Defaults({ list }: { list: DefaultEntry[] | null }) {
                 {x.status === "recovered" ? ", since repaid in full" : x.writtenOff ? ", written off" : ", still unpaid"}
               </span>
               <span class="v small">
-                taken by first-loss {mecNumber(x.firstLoss)}, senior {mecNumber(x.senior)} <TxLink hash={x.hash}>View</TxLink>
+                taken by <span class="nowrap">first-loss {mecNumber(x.firstLoss)}</span>, <span class="nowrap">senior {mecNumber(x.senior)}</span>
+                <br />
+                <TxLink hash={x.hash}>View</TxLink>
               </span>
             </li>
           ))}
