@@ -237,7 +237,7 @@ and `RILLO_SESSION_CAP` set. Claude Code is the setup this project documents and
 - **The recorded demo** runs the agents from `demo/run.mjs` at the right moments
   (DEMO.md), so it needs no hosting.
 - **The real product's** schedule is `.github/workflows/agents.yml`: one keeper pass and
-  one underwriter pass an hour, as GitHub's scheduler allows (it can be hours late). It
+  one underwriter pass every 15 minutes (hourly until 2026-12-12) and on every push to main, as GitHub's scheduler allows (it can be hours late). It
   runs only while the repository variable `RILLO_AGENTS_ENABLED` is `true` (on since 2026-12-11). Costs and limits are in RESEARCH.md §2.
   Each key secret (`RILLO_KEEPER_MNEMONIC`, `RILLO_UNDERWRITER_MNEMONIC`) holds the seed
   words alone, separated by spaces: no quote marks, no JSON, not the address. If one
