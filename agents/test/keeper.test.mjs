@@ -30,9 +30,18 @@ test("default opens exactly when the contract allows it (now > due + grace)", ()
   assert.equal(a[0].kind, "mark_default");
 });
 
-test("past grace with vault money: auto-repay first, never default", () => {
+test("past grace with vault money: MarkDefault, which spends the vault first (0.4.5 refuses AutoRepay then)", () => {
+  // part of it: the vault pays 1, the rest is the default
   const a = plan([loan(1, "d")], new Map([["d", 1n]]), cfg, DUE + 999);
-  assert.deepEqual(a.map((x) => [x.kind, x.pays]), [["auto_repay", 1n]]);
+  assert.deepEqual(a.map((x) => [x.kind, x.pays]), [["mark_default", 1n]]);
+  assert.match(a[0].why, /the vault pays part/);
+  // all of it: MarkDefault closes it late, nothing is lost
+  const b = plan([loan(1, "d")], new Map([["d", 9_000_000n]]), cfg, DUE + 999);
+  assert.deepEqual(b.map((x) => [x.kind, x.pays]), [["mark_default", 5_050_000n]]);
+  assert.match(b[0].why, /closes late/);
+  // inside grace, AutoRepay as before
+  const c = plan([loan(1, "d")], new Map([["d", 1n]]), cfg, DUE + 300);
+  assert.deepEqual(c.map((x) => x.kind), ["auto_repay"]);
 });
 
 test("vault money is shared across an ME ID's loans in due order", () => {

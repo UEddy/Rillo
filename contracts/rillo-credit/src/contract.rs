@@ -287,7 +287,7 @@ pub fn execute(
         ExecuteMsg::RejectAgentLine { did } => exec_reject_line(deps, info, did),
         ExecuteMsg::CancelAgentLine { agent } => exec_cancel_line(deps, info, agent),
         ExecuteMsg::FundVault {} => exec_fund_vault(deps, env, info),
-        ExecuteMsg::WithdrawVault { amount } => exec_withdraw_vault(deps, info, amount),
+        ExecuteMsg::WithdrawVault { amount } => exec_withdraw_vault(deps, env, info, amount),
         ExecuteMsg::LinkWallet { main } => exec_link_wallet(deps, info, main),
         ExecuteMsg::UnlinkWallet {} => exec_unlink_wallet(deps, info),
         ExecuteMsg::AgentBorrow { amount } => exec_agent_borrow(deps, env, info, amount),
@@ -978,6 +978,11 @@ fn exec_auto_repay(
             if now.plus_seconds(cfg.autorepay_window_secs) < loan.due_at {
                 return Err(ContractError::OutsideRepayWindow {});
             }
+            // 0.4.5: past its own grace a loan is MarkDefault's (which spends the vault first) or
+            // the borrower's own repayment's (a default, 0.4.4); AutoRepay no longer closes it
+            if now > loan.due_at.plus_seconds(cfg.grace_secs) {
+                return Err(ContractError::PastGrace { id: loan.id });
+            }
         }
         LoanStatus::Defaulted => {}
         _ => return Err(ContractError::LoanNotActive {}),
@@ -1443,6 +1448,7 @@ fn exec_fund_vault(deps: DepsMut, env: Env, info: MessageInfo) -> Result<Respons
 
 fn exec_withdraw_vault(
     deps: DepsMut,
+    env: Env,
     info: MessageInfo,
     amount: Uint128,
 ) -> Result<Response, ContractError> {
@@ -1455,6 +1461,18 @@ fn exec_withdraw_vault(
     let id = resolve_identity(deps.storage, &deps.querier, &info.sender)?;
     if !id.active {
         return Err(ContractError::MeIdInactive {});
+    }
+    // 0.4.5: once a loan is past grace the vault is the lenders' cover, and MarkDefault spends it
+    // first; taking it out then would move the loss onto first-loss lenders
+    let rec = load_record(deps.storage, &id.did, env.block.time)?;
+    if let Some(loan) = past_grace_loan(
+        deps.storage,
+        &cfg,
+        &id.did,
+        rec.active_loans,
+        env.block.time,
+    )? {
+        return Err(ContractError::PastGrace { id: loan });
     }
     let bal = VAULTS.may_load(deps.storage, &id.did)?.unwrap_or_default();
     if amount > bal {
@@ -1930,8 +1948,11 @@ fn query_pool(deps: Deps) -> StdResult<PoolResponse> {
 fn credit_for(deps: Deps, env: &Env, did: &str) -> StdResult<CreditResponse> {
     let cfg = CONFIG.load(deps.storage)?;
     let rec = load_record(deps.storage, did, env.block.time)?;
+    // 0.4.5: the next limit this record can reach. A record its score holds down reaches the
+    // tier it already holds first (when the score allows it), not the one above.
     let next = if rec.unresolved_defaults == 0 {
-        cfg.limit_ladder.get(rec.tier as usize + 1).copied()
+        let usable = crate::score::effective_tier(rec.tier, compute(&rec).score);
+        cfg.limit_ladder.get(usable as usize + 1).copied()
     } else {
         None
     };

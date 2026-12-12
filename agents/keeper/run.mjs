@@ -40,7 +40,7 @@ export async function keep({ lcd, contract, sender, journal, mode, log, only = n
   const results = [];
   for (const a of actions) {
     const key = actionKey(contract, a);
-    const label = a.kind === "auto_repay" ? `auto-repay loan ${a.loanId} from its vault (${show(a.pays, cfg.denom)} of ${show(a.owed, cfg.denom)})` : `mark loan ${a.loanId} defaulted`;
+    const label = a.kind === "auto_repay" ? `auto-repay loan ${a.loanId} from its vault (${show(a.pays, cfg.denom)} of ${show(a.owed, cfg.denom)})` : a.pays ? `mark loan ${a.loanId} defaulted; its vault pays ${show(a.pays, cfg.denom)} of ${show(a.owed, cfg.denom)} first` : `mark loan ${a.loanId} defaulted`;
     const res = { ...a, key };
     results.push(res);
     if (mode === "check") {
