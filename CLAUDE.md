@@ -208,7 +208,7 @@ More rules:
 
 ## Security (SECURITY.md, contract 0.3.0)
 
-Two independent hostile audits plus an attack list; every finding has a test that failed
+Three hostile reviews by separate AI agents plus an attack list, then independent AI judge rounds (0.4.1 to 0.4.6); every finding has a test that failed
 first. Rules the code now enforces (don't undo them):
 - The Did answer counts only if `info.address` equals the queried address: me-hub keeps an
   old address's entry after ME re-binds an ME ID (A7).
@@ -225,7 +225,7 @@ first. Rules the code now enforces (don't undo them):
   min_promotion_age_secs`; admin, underwriter and treasury distinct from each other's
   roles and from the contract. Unknown KYC numbers fail closed.
 - `migrate` refuses foreign state, downgrades and anything older than 0.3.0.
-- Tests: `cargo test` runs about 140 tests, including random action sequences
+- Tests: `cargo test` runs 190 tests (175 in rillo-credit, 15 in rillo-paylater), including random action sequences
   (`PROPTEST_CASES` for more); the harness checks every invariant after every message.
 
 ## Open questions (answer from sources before building on them)
@@ -609,7 +609,7 @@ separate admin key that can pause (pause blocks new loans only) and migrate.
   variable `RILLO_AGENTS_ENABLED` is true (on since 2026-12-11; first run 48847943538, first scheduled run 48872748531, which lowered a cap). The underwriter's reason
   checker also checks each figure's role (`rolesFor`); `ERRATA` in app/src/contract/run.ts corrects a reason on chain.
 - `contracts/rillo-paylater`: a sample shop's pay-later contract that decides with a Rillo record (one
-  `credit_by_address` query; depends on `rillo-credit` with feature `library`). 14 cw-multi-test tests next to the
+  `credit_by_address` query; depends on `rillo-credit` with feature `library`). 15 cw-multi-test tests next to the
   real Rillo contract. Testnet code 112, shop `me1q8afd22a4xc8cquen7zlzpuy8tqw0h63d0r38j45w5q5yl5wd09s3gtnmp` (no wasm
   admin); `demo/paylater.mjs` runs it (record `demo/runs/<contract>.paylater.md`); the Score screen shows its live
   quote. `rillo-credit/src/lib.rs` allows the unused entry-point import in library builds. Deployed code rebuilds only
@@ -623,7 +623,8 @@ separate admin key that can pause (pause blocks new loans only) and migrate.
 - `contracts/rillo-credit`: the contract. `meid.rs` (ME queries), `pool.rs`
   (senior/first-loss accounting), `score.rs` (score and limits), `contract.rs`. Tests:
   `tests.rs` (harness: mock ME Hub, simulated bank, invariants), `tests_attacks.rs`,
-  `tests_audit.rs`, `tests_audit2.rs`, `tests_lifecycle.rs`, `tests_props.rs` (proptest),
-  `tests_accept.rs` (agent acceptance), `tests_link.rs` (linked wallets, 0.4.0/0.4.1), `tests_multisig.rs` (cw-multi-test 0.20.1 with the real
+  `tests_audit.rs`, `tests_audit2.rs`, `tests_audit3.rs`, `tests_lifecycle.rs`, `tests_props.rs` (proptest),
+  `tests_accept.rs` (agent acceptance), `tests_link.rs` (linked wallets, 0.4.0/0.4.1), `tests_overdue.rs` (0.4.2),
+  `tests_score_tier.rs` (0.4.3), `tests_after_grace.rs` (0.4.4/0.4.5), `tests_commitment.rs` (0.4.6), `tests_multisig.rs` (cw-multi-test 0.20.1 with the real
   cw3-fixed-multisig).
   SECURITY.md has every finding, its test and its fix.

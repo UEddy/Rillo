@@ -64,14 +64,14 @@ export const STEPS: StepDef[] = [
   // demo/commitment.mjs, after the run: ME's second capability, a locked fixed deposit
   { id: "fixed_deposit", phase: "commitment", actor: "borrower", title: "Borrower locks MEC in an ME fixed deposit", why: "ME Hub's own savings product: the money stays locked until the term ends." },
   { id: "refused_foreign_deposit", phase: "commitment", actor: "borrower", title: "Borrower names someone else's fixed deposit", why: "Refused: ME's query looks a deposit up by id alone, so Rillo checks the owner itself.", refused: true },
-  { id: "verify_commitment", phase: "commitment", actor: "borrower", title: "Borrower proves their own fixed deposit", why: "Rillo reads the deposit from ME Hub and adds the commitment bonus, once per ME ID." },
+  { id: "verify_commitment", phase: "commitment", actor: "borrower", title: "Borrower proves their own fixed deposit", why: "Rillo reads the deposit from ME Hub and adds the commitment bonus. On 0.3.1 it stayed for good; since 0.4.6 it counts only while the deposit is locked (the renewal section below)." },
   // demo/growth.mjs, memos "rillo growth: <step>"
   { id: "growth_fund_lender", phase: "growth", actor: "deployer", title: "The deployer funds the lender", why: "" },
   { id: "growth_deposit_first_loss", phase: "growth", actor: "lender", title: "Lender adds to first-loss", why: "First-loss goes in first: a senior deposit that would leave it under its minimum share is refused." },
   { id: "growth_deposit_senior", phase: "growth", actor: "lender", title: "Lender adds to senior", why: "" },
   { id: "growth_grant_gas", phase: "growth", actor: "deployer", title: "Rillo's sponsor grants the borrower gas", why: "An x/feegrant allowance: contract calls only, a spend limit, an expiry. ME Hub charges the gas to the sponsor." },
   { id: "growth_borrow", phase: "growth", actor: "borrower", title: "Borrows half the limit, paying no gas", why: "" },
-  { id: "growth_repay", phase: "growth", actor: "borrower", title: "Repays on time and moves up to tier 2", why: "Half the limit, older than the minimum age, past the cooldown: all five promotion rules hold." },
+  { id: "growth_repay", phase: "growth", actor: "borrower", title: "Repays on time and moves up to tier 2", why: "Half the limit, older than the minimum age, past the cooldown: every promotion rule holds." },
   // demo/paylater.mjs, memos "rillo paylater: <step>": another app deciding with a Rillo record
   { id: "paylater_upload", phase: "paylater", actor: "shop", title: "A sample shop uploads its pay-later contract", why: "Its own code (contracts/rillo-paylater), not Rillo's. It holds no Rillo power: it only reads." },
   { id: "paylater_instantiate", phase: "paylater", actor: "shop", title: "The shop opens, pointed at Rillo", why: "It asks Rillo for its config first and refuses to start against anything else." },
