@@ -19,10 +19,10 @@ use crate::pool::{
 };
 use crate::score::{available_credit, compute, credit_limit, effective_tier};
 use crate::state::{
-    AgentLine, Config, CreditRecord, LineOffer, Loan, LoanStatus, Pool, Tranche, ACTIVE_BY_DUE,
+    AgentLine, Commitment, Config, CreditRecord, LineOffer, Loan, LoanStatus, Pool, Tranche, ACTIVE_BY_DUE,
     CONFIG, JUNIOR, LINES, LINES_BY_DID, LOANS, LOANS_BY_DID, LOAN_SEQ, OFFERS, OFFERS_BY_AGENT,
     PENDING_ADMIN, POOL, RECORDS, SENIOR, SHARES, TRANCHE_JUNIOR, TRANCHE_SENIOR, UNLOCKS_AT,
-    VAULTS, WALLET_LINKS,
+    COMMITMENTS, VAULTS, WALLET_LINKS,
 };
 
 const CONTRACT_NAME: &str = "crates.io:rillo-credit";
@@ -99,7 +99,7 @@ pub fn instantiate(
 #[cfg_attr(not(feature = "library"), entry_point)]
 pub fn migrate(
     deps: DepsMut,
-    _env: Env,
+    env: Env,
     _msg: cosmwasm_std::Empty,
 ) -> Result<Response, ContractError> {
     let stored = cw2::get_contract_version(deps.storage)?;
@@ -128,9 +128,34 @@ pub fn migrate(
             ),
         });
     }
+    // 0.4.6: commitments verified before this version never stored their deposit, so they are
+    // dated as lapsed now; the borrower renews the +30 by showing a locked deposit again
+    let mut dated = 0u32;
+    if from < (0, 4, 6) {
+        let verified: Vec<String> = RECORDS
+            .range(deps.storage, None, None, Order::Ascending)
+            .filter_map(|r| r.ok())
+            .filter(|(_, r)| r.commitment_verified)
+            .map(|(did, _)| did)
+            .collect();
+        for did in verified {
+            if !COMMITMENTS.has(deps.storage, &did) {
+                COMMITMENTS.save(
+                    deps.storage,
+                    &did,
+                    &Commitment {
+                        fixed_deposit_id: 0,
+                        locked_until: env.block.time,
+                    },
+                )?;
+                dated += 1;
+            }
+        }
+    }
     cw2::set_contract_version(deps.storage, CONTRACT_NAME, CONTRACT_VERSION)?;
     Ok(Response::new()
         .add_attribute("action", "rillo/migrate")
+        .add_attribute("commitments_dated", dated.to_string())
         .add_attribute("from", stored.version)
         .add_attribute("to", CONTRACT_VERSION))
 }
@@ -319,14 +344,24 @@ fn send(to: &Addr, denom: &str, amount: Uint128) -> BankMsg {
 }
 
 fn load_record(store: &dyn Storage, did: &str, now: Timestamp) -> StdResult<CreditRecord> {
-    Ok(RECORDS
+    let mut rec = RECORDS
         .may_load(store, did)?
         .unwrap_or_else(|| CreditRecord {
             did: did.to_string(),
             first_seen: now,
             last_activity: now,
             ..Default::default()
-        }))
+        });
+    // 0.4.6: the commitment bonus counts while ME still holds the deposit (Eddy, 2026-12-12)
+    rec.commitment_verified = commitment_counts(store, did, now)?;
+    Ok(rec)
+}
+
+/// True while the fixed deposit behind this ME ID's commitment is still locked.
+fn commitment_counts(store: &dyn Storage, did: &str, now: Timestamp) -> StdResult<bool> {
+    Ok(COMMITMENTS
+        .may_load(store, did)?
+        .is_some_and(|c| c.locked_until > now))
 }
 
 fn tranche_item(
@@ -1094,9 +1129,11 @@ fn exec_verify_commitment(
     let id = require_verified(deps.storage, &deps.querier, &info.sender, cfg.min_kyc_level)?;
     let now = env.block.time;
     let mut rec = load_record(deps.storage, &id.did, now)?;
+    // 0.4.6: one commitment counts at a time; once its deposit unlocks, a new one renews the bonus
     if rec.commitment_verified {
         return Err(ContractError::BoostUsed {});
     }
+    let renewal = COMMITMENTS.has(deps.storage, &id.did);
     // 0.4.4: the bonus is a promotion, so it waits while a loan is past due + grace, like Borrow
     if let Some(loan) = past_grace_loan(deps.storage, &cfg, &id.did, rec.active_loans, now)? {
         return Err(ContractError::PastGrace { id: loan });
@@ -1115,8 +1152,17 @@ fn exec_verify_commitment(
     {
         return Err(ContractError::DepositNotEligible {});
     }
+    COMMITMENTS.save(
+        deps.storage,
+        &id.did,
+        &Commitment {
+            fixed_deposit_id,
+            locked_until: fd.end,
+        },
+    )?;
     rec.commitment_verified = true;
-    if rec.tier == 0 && cfg.limit_ladder.len() > 1 && rec.unresolved_defaults == 0 {
+    // the step up from tier 0 comes with the first commitment only; a renewal brings back the +30
+    if !renewal && rec.tier == 0 && cfg.limit_ladder.len() > 1 && rec.unresolved_defaults == 0 {
         rec.tier = 1;
         // starts the cooldown, so the commitment bonus cannot be stacked with
         // an immediate loan promotion
@@ -1128,6 +1174,8 @@ fn exec_verify_commitment(
         .add_attribute("action", "rillo/verify_commitment")
         .add_attribute("did", id.did)
         .add_attribute("fixed_deposit_id", fixed_deposit_id.to_string())
+        .add_attribute("locked_until", fd.end.seconds().to_string())
+        .add_attribute("renewal", renewal.to_string())
         .add_attribute("tier", rec.tier.to_string())
         .add_attribute("score", compute(&rec).score.to_string()))
 }
@@ -1902,6 +1950,7 @@ pub fn query(deps: Deps, env: Env, msg: QueryMsg) -> StdResult<Binary> {
             let addr = deps.api.addr_validate(&address)?;
             to_json_binary(&WALLET_LINKS.may_load(deps.storage, &addr)?)
         }
+        QueryMsg::Commitment { did } => to_json_binary(&COMMITMENTS.may_load(deps.storage, &did)?),
     }
 }
 

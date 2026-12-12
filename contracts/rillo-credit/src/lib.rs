@@ -24,6 +24,8 @@ mod tests_audit2;
 #[cfg(test)]
 mod tests_audit3;
 #[cfg(test)]
+mod tests_commitment;
+#[cfg(test)]
 mod tests_lifecycle;
 #[cfg(test)]
 mod tests_link;
