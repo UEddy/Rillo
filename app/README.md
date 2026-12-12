@@ -140,5 +140,8 @@ Measured in Chromium with canvas `measureText` at 100 px on the same sample sent
   No secret goes in the repository. Cloudflare's docs pages that were read don't say
   whether a *private* GitHub repository can be connected on the free plan, so that is
   unverified.
-- **Vercel Hobby:** its plan page doesn't state the commercial-use or private-repository
-  terms, so it is unverified. Not recommended until those are checked.
+- **Vercel Hobby:** the experience link. Live at https://tryrillo.vercel.app/ since 2026-12-12, set up by
+  Eddy in Vercel's dashboard (same settings as above: root `app`, build `npm ci && npm run build`, output
+  `dist`; no secrets). On 2026-12-12 it served the same build as GitHub Pages (identical asset hashes) and
+  read the live testnet LCD in a browser. Whether it redeploys on every push depends on the project's Git
+  settings in Vercel. Its plan page doesn't state the commercial-use terms, so those are unverified.
