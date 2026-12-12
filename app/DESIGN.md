@@ -167,7 +167,8 @@ Each tread is labelled with its limit. The user's tread is filled with Ledger, a
 score numeral sits beside it.
 
 The next tread up is the part nobody else shows. It carries **three locks**, one for
-each promotion condition the contract checks:
+each promotion condition the contract checked when this was written (0.3.0; the Score screen now shows every
+condition in README "Credit limits and promotion", the score's own included):
 1. Used at least half the limit.
 2. Held the loan at least 7 days.
 3. A week has passed since the last promotion.

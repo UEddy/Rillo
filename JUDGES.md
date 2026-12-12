@@ -56,8 +56,10 @@ holds; a step's title is read too: an MEC amount in it must be on the tx, "half 
 half of a limit the ladder has, "(limit X MEC)" must be a limit the named tier can have, "for 7 days" on a fee grant
 must be the grant's expiry, and a MarkDefault the vault covered (`instead_of: default`) must be called closed, not a
 default (nor the reverse); the "code N (x.y.z)" in a record's header must be the code Rillo ran at its last step (the
-contract's on-chain code history) and that code's version in DEPLOY.md; and a stated allowance balance must equal the
-grant less the sponsored fees.
+contract's on-chain code history) and that code's version in DEPLOY.md; a stated allowance balance must equal the
+grant less the sponsored fees; and for commitments (0.4.6), "fixed deposit N" must be the deposit the tx made or proved,
+"renewal: true/false" the contract's `renewal`, "counts until …" its `locked_until`, "locked until …" the deposit's end
+time in ME's own event, and a reading line's "(commitment +N)" the JSON reading's commitment bonus.
 What it doesn't check is prose outside those shapes: a balance a transcript says is owed, a count such as "3 of the
 last 5", a config value quoted in a sentence, the wording of a reason. For those the JSON records and the chain are
 the source; the Run screen shows the chain's own values. Across all transactions: every contract call goes to this Rillo, the shop or the
@@ -143,7 +145,7 @@ Every ME behaviour cites the me-hub file it was read from (CLAUDE.md, "Verified 
 ## Minute 9 to 10: how it feels (UX, 10)
 
 - The landing page tells the story (before, the ME ID arrives, after) and states the real terms; the
-  demo's shortened terms appear only on the Run page.
+  demo's shortened terms get one line there, and their details are on the Run page and in the FAQ.
 - Real URLs for every screen, plain-language refusals ("this address has no ME ID"), live updates
   every 30 s, and a bech32 check before a mistyped address reaches the chain.
 - No axe violations (WCAG 2.2 AA and best practice) on any screen, light and dark, at 360 and 1280 px,

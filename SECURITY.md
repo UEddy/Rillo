@@ -478,7 +478,7 @@ the buyer owes the shop. It holds no Rillo power and sends Rillo nothing; it mak
     and only up to the float; `Checkout` takes no funds;
   - instantiate refuses an address that doesn't answer Rillo's config query, a denom other
     than the one Rillo lends (the limits are amounts of it) and a `min_tier` outside Rillo's ladder.
-- **Tests.** 14, in cw-multi-test next to the real Rillo contract and a mock ME Hub. Every
+- **Tests.** 15, in cw-multi-test next to the real Rillo contract and a mock ME Hub. Every
   Rillo record in them is built only through Rillo's messages: borrow, repay, default.
   After every shop call they check that the float plus what buyers owe equals what the owner
   put in less what it took out. `the_shop_only_reads_rillo` checks that a checkout and a
@@ -594,7 +594,10 @@ the buyer owes the shop. It holds no Rillo power and sends Rillo nothing; it mak
 20. **A commitment shows locked money; it doesn't secure the loan.** The ME fixed deposit stays the borrower's,
     and Rillo can't hold or take it. Since 0.4.6 its +30 counts only while ME keeps the deposit locked, so it
     measures money set aside now, not a promise. A borrower who defaults keeps the deposit; what the default costs
-    is the record (Version 0.4.6).
+    is the record (Version 0.4.6). Once a default is repaid, a first commitment can lift tier 0 to 1 just as one
+    qualifying on-time loan can; while the default is unpaid it can't (`unresolved_defaults` must be 0). The minimum
+    deposit is a config value in MEC (`commitment_min_amount`, 1 MEC in `instantiate.testnet.json`), because ME's fixed
+    deposits hold MEC only, while limits are in the lent denom.
 
 ## Not verified
 
@@ -604,7 +607,7 @@ the buyer owes the shop. It holds no Rillo power and sends Rillo nothing; it mak
   (DEMO.md, `demo/runs/`):
   - the deploy and the multisig handover;
   - the 26-step lifecycle (25 sent);
-  - six wallet-signed loans;
+  - three wallet-signed loans, borrowed and repaid (six transactions);
   - the 0.3.1, 0.4.0, 0.4.1, 0.4.2, 0.4.3, 0.4.4, 0.4.5 and 0.4.6 migrations;
   - a first commitment, a refused second one while it is locked, and a renewal of a lapsed one (0.4.6);
   - vault money past grace: a refused withdrawal and AutoRepay, and MarkDefault settling the loan late from the

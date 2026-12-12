@@ -138,7 +138,7 @@ function Before({ tall }: { tall: boolean }) {
  * THE SHIFT. The ME ID arrives: one person, one record that can't be thrown away.
  * The same ladder as the screen before, now lit. When it comes on screen the person
  * (yellow, with the ring) lands on tier 0, the step lights and the limits appear.
- * Product terms only (contract/terms.ts); the demo's are on the run page and in the FAQ.
+ * Product terms (contract/terms.ts), with the demo's in one line; their details are on the run page and in the FAQ.
  */
 function Shift({ run, tall }: { run?: RunEntry[]; tall: boolean }) {
   const ref = useRef<HTMLElement>(null);
@@ -219,7 +219,7 @@ function AgentProof() {
         <p class="label">Rillo's underwriting agent</p>
         <blockquote>
           It lowers a cap when a record shows strain: two late repayments in the last five, three loans opened within {TERMS.termDays}{" "}
-          days, or an agent line nearly full and borrowing more each time.
+          days, an agent line nearly full and borrowing more each time, or a loan past due and unpaid.
         </blockquote>
         <p class="small muted">Fixed rules decide. A language model only words the reason, and every reason goes on chain with the change.</p>
         <a class="link" href={href({ name: "run" })}>
