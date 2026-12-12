@@ -177,7 +177,10 @@ function AmountField({ id, label, value, set, hint, max }: { id: string; label: 
 
 const memo = (what: string) => `rillo app: ${what}`;
 const P = ({ children }: { children: preact.ComponentChildren }) => <p style={{ marginTop: 4 }}>{children}</p>;
-const fee = (cfg: Config, principal: bigint) => (principal * BigInt(cfg.fee_bps)) / 10_000n;
+// the contract rounds the fee up, at least 1 unit per loan (SECURITY.md A12)
+// the scheduled keeper's interval (.github/workflows/agents.yml cron: every 15 minutes)
+const KEEPER_EVERY_SECS = 900;
+const fee = (cfg: Config, principal: bigint) => (principal * BigInt(cfg.fee_bps) + 9_999n) / 10_000n;
 
 // ---------- borrow ----------
 
@@ -208,14 +211,14 @@ function BorrowPanel({ w, d, onDone }: { w: WalletState; d: Account; onDone: () 
         <ul class="rows receipt">
           <li>
             <span class="k">You get now</span>
-            <span class="v">{mecNumber(principal)} MEC</span>
+            <span class="v">{mecNumber(principal, 8)} MEC</span>
           </li>
           <li>
             <span class="k">You owe</span>
             <span class="v">
-              {mecNumber(principal + f)} MEC
+              {mecNumber(principal + f, 8)} MEC
               <small>
-                by {when(dueMs)}, {relative(dueMs)} · fee {mecNumber(f)}
+                by {when(dueMs)}, {relative(dueMs)} · fee {mecNumber(f, 8)}
               </small>
             </span>
           </li>
@@ -391,7 +394,14 @@ function VaultPanel({ w, d, onDone }: { w: WalletState; d: Account; onDone: () =
     <>
       <p>
         MEC set aside so a keeper repays your loans on time, in the last {duration(d.cfg.autorepay_window_secs)} before each is due. It can only
-        go to your loans or back to you.
+        go to your loans or back to you, and once a loan is past due and grace it stays put until the keeper settles that loan from it.
+        {d.cfg.autorepay_window_secs < KEEPER_EVERY_SECS && (
+          <>
+            {" "}
+            On this shortened copy the keeper runs every {duration(KEEPER_EVERY_SECS)}, less often than that window of {duration(d.cfg.autorepay_window_secs)},
+            so it may repay after the due time and the loan then counts late: repay yourself to be sure.
+          </>
+        )}
       </p>
       <ul class="rows">
         <li>
@@ -593,10 +603,12 @@ async function sctReadable(id: string): Promise<boolean> {
 
 function CommitPanel({ w, d, address, onDone }: { w: WalletState; d: Account; address: string; onDone: () => void }) {
   const cfg = d.cfg;
-  const used = !!d.credit?.record.commitment_verified;
+  // 0.4.6: the record says whether a commitment counts now; the bonus lasts while ME holds the deposit
+  const counts = !!d.credit?.record.commitment_verified;
+  const held = useAsync(() => (d.credit ? api().commitment(d.credit.did) : Promise.resolve(null)), [d.credit?.did]);
   const deps = useAsync(async (): Promise<FixedDeposit[]> => {
-    // nothing to read once the bonus is used, and mock mode has no deposits
-    if (api().mock || used) return [];
+    // nothing to read while a commitment counts, and mock mode has no deposits
+    if (api().mock || counts) return [];
     // me-hub proto/metaearth/wstaking/query.proto: FixedDepositByAcct, query_type NOT_EXPIRED
     const r = await fetch(`${LCD}/metaearth/wstaking/fixed_deposit_by_acct/${address}/NOT_EXPIRED`);
     if (!r.ok) throw new Error("Couldn't read your fixed deposits from the chain.");
@@ -604,13 +616,21 @@ function CommitPanel({ w, d, address, onDone }: { w: WalletState; d: Account; ad
     return Promise.all(list.map(async (f) => ({ ...f, readable: await sctReadable(f.id).catch(() => false) })));
   }, [address]);
   const [id, setId] = useState<string | null>(null);
-  if (used) return <p>This ME ID already used its commitment bonus (+30 to the score).</p>;
+  const until = held.state === "ok" && held.data ? Number(held.data.locked_until) / 1e6 : null;
+  if (counts)
+    return (
+      <p>
+        Your commitment counts: +30 to the score{until ? ` until ${when(until)}, when ME releases the deposit` : " while ME holds the deposit"}. After
+        that the +30 drops off, and a new locked deposit brings it back.
+      </p>
+    );
   const min = BigInt(cfg.commitment_min_amount);
+  const renewal = held.state === "ok" && !!held.data;
   return (
     <>
       <p>
-        Show an ME fixed deposit of {mecNumber(min)} MEC or more, still locked: +30 score once, and tier 0 becomes tier 1. The contract only
-        reads it.
+        Show an ME fixed deposit of {mecNumber(min)} MEC or more, locked at least one more loan term: +30 score for as long as ME holds it
+        {renewal ? ". Your earlier one has unlocked, so this renews it." : ", and tier 0 becomes tier 1 the first time."} The contract only reads it.
       </p>
       {!api().mock && (
         <p class="small muted">
@@ -664,7 +684,8 @@ function CommitPanel({ w, d, address, onDone }: { w: WalletState; d: Account; ad
               onDone={onDone}
               describe={(ev) => (
                 <P>
-                  Your score becomes {wasmAttr(ev, "score")} and your tier {wasmAttr(ev, "tier")}. The deposit stays where it is.
+                  Your score becomes {wasmAttr(ev, "score")} and your tier {wasmAttr(ev, "tier")}. The +30 counts until{" "}
+                  {when(Number(wasmAttr(ev, "locked_until") ?? "0") * 1000)}. The deposit stays where it is.
                 </P>
               )}
             />

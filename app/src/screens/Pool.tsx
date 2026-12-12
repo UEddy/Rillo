@@ -14,9 +14,13 @@ function Defaults({ list }: { list: DefaultEntry[] | null }) {
     <div class="defaults" style={{ marginTop: 32 }}>
       <h3 class="label">
         {list.length
-          ? `Defaults on chain (${list.length})`
-          : "Defaults on chain"}
+          ? `Defaults that cost lenders (${list.length})`
+          : "Defaults that cost lenders"}
       </h3>
+      <p class="small muted" style={{ marginTop: 4 }}>
+        Marked by the keeper after due and grace, so the pool took the loss. A borrower who repays after grace books a default on their own
+        record instead, at no cost to lenders: the Score screen shows those.
+      </p>
       {list.length === 0 ? (
         <p class="small muted">None yet.</p>
       ) : (

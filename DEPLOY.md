@@ -21,7 +21,7 @@ gas that is at most 0.006 MEC per upload.
 
 ```sh
 # machine: any Linux box with Docker and Rust 1.81 + 1.83 (CI does the same)
-cargo test --locked          # 132 tests (SECURITY.md), incl. 2 property tests x 512 sequences
+cargo test --locked          # 190 tests (175 Rillo, 15 shop), incl. 2 property tests x 512 sequences
 
 scripts/build-multisig.sh    # cw3-fixed-multisig v1.1.2 -> artifacts/cw3_fixed_multisig.wasm
 
@@ -49,9 +49,10 @@ both pass `cosmwasm-check 1.4.1` with the chain's capabilities):
 
 | File | sha256 | Bytes | Source |
 |---|---|---|---|
-| `rillo_credit.wasm` 0.4.3 | `d7d8561a0f30cef7d461c61cf648d6e739e0c666e7e5264b5e81d5d1776d52f5` | 521,349 (170,325 gzip -9) | commit `fdaae1b`, 0.4.3: the score caps the tier (tier 2 and up need 400), the credit query shows nothing available while a loan is past grace, no promotion then (judge 11), testnet code 129 (built 2026-12-11) |
-| `rillo_credit.wasm` 0.4.4 | `6456bbd4e974b9cc647d9344ffae94ea3d910848e3d3d0566d68388e3a8ce0fc` | 522,586 (170,694 gzip -9) | commit `2716d1b`, 0.4.4: a promotion needs the score for the new tier, no commitment bonus or vault deposit while a loan is past grace, a repayment after grace books a default (judge 12, Eddy), testnet code 130 (built 2026-12-11) |
+| `rillo_credit.wasm` 0.4.6 | `462864198ae2a56643d01560f325b56b6e304d115dd48310e6202abcb21049f1` | 534,138 (172,778 gzip -9) | commit `daeed1b`, 0.4.6: the commitment's +30 counts only while its ME fixed deposit is locked, a new locked deposit renews it without a second step up, one commitment at a time, older commitments dated as lapsed at the migration (judge 14, Eddy's choice), testnet code 132 (built 2026-12-12) |
 | `rillo_credit.wasm` 0.4.5 | `b2649d74edafa81ca92a82a9c8bc1af3ad6da3fba68343738a691015345bda2e` | 523,600 (170,647 gzip -9) | commit `1510f95`, 0.4.5: no vault withdrawal and no AutoRepay of a loan past its grace (MarkDefault spends the vault first), the credit query's next tier limit is one the score lets the record reach (judge 13), testnet code 131 (built 2026-12-12) |
+| `rillo_credit.wasm` 0.4.4 | `6456bbd4e974b9cc647d9344ffae94ea3d910848e3d3d0566d68388e3a8ce0fc` | 522,586 (170,694 gzip -9) | commit `2716d1b`, 0.4.4: a promotion needs the score for the new tier, no commitment bonus or vault deposit while a loan is past grace, a repayment after grace books a default (judge 12, Eddy), testnet code 130 (built 2026-12-11) |
+| `rillo_credit.wasm` 0.4.3 | `d7d8561a0f30cef7d461c61cf648d6e739e0c666e7e5264b5e81d5d1776d52f5` | 521,349 (170,325 gzip -9) | commit `fdaae1b`, 0.4.3: the score caps the tier (tier 2 and up need 400), the credit query shows nothing available while a loan is past grace, no promotion then (judge 11), testnet code 129 (built 2026-12-11) |
 | `rillo_credit.wasm` 0.4.2 | `6c9f27b3f881a0802fed88fabec0180b0fd285e23c59a444f43241cb4f305fda` | 520,211 (170,129 gzip -9) | commit `d2c0bb6`, 0.4.2: no new loan on an ME ID while one of its loans is past due and grace, marked or not (judge 9), testnet code 120 (built 2026-12-11) |
 | `rillo_credit.wasm` 0.4.1 | `c864966983a0f2f6ba00697de7ff7df17be451af8732e4cb27942928e96f93d2` | 518,077 (169,014 gzip -9) | commit `420b854`, 0.4.1: an owner's own ME sub-account can't be its agent, linked or not (judge 7), testnet code 114 (built 2026-12-11) |
 | `rillo_credit.wasm` 0.4.0 | `8123f5bb4572492ba1d1402c6fe5f7b9ee7c2acd7652f2c941e118b2eada44ea` | 517,757 (169,037 gzip -9) | commit `04db476`, 0.4.0: linked wallets (an ME ID's x/kyc EVM sub-account shares its record), testnet code 113 (built 2026-12-11) |
@@ -65,7 +66,8 @@ A comment edit that adds or removes lines in a contract's source changes its was
 panic locations for overflow checks), even though the code is the same. So a deployed code is
 rebuilt from the commit that recorded it: code 111 and code 112 from `f7c3f1e` (`git worktree add
 /tmp/f7c3f1e f7c3f1e`, then the optimizer there gives `ae589717…` and `61d8a796…`, checked
-2026-12-11), code 113 from `04db476`, code 114 from `420b854`, code 120 from this commit.
+2026-12-11), code 113 from `04db476`, code 114 from `420b854`, code 120 from `d2c0bb6`, code 129 from `fdaae1b`,
+code 130 from `2716d1b`, code 131 from `1510f95` and code 132 from `daeed1b`.
 
 The CI job's `rillo-credit-wasm` artifact should give the same hashes; if it doesn't, use
 the CI one and record it here. 0.2.0 (`6071dbdd...`) and 0.1 (`5e62ad2a...`) are

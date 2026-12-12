@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mockConfig, mockCredit, mockLoans, mockLines, MOCK } from "../../app/src/contract/mock.ts";
-import { evaluate, settingsFor, lastSetCapFrom, capStep } from "../underwriter/rules.mjs";
+import { evaluate, settingsFor, lastSetCapFrom, capStep, effectiveTier } from "../underwriter/rules.mjs";
 
 const NOW = 1_800_000_000;
 const ns = (s) => (BigInt(s) * 1_000_000_000n).toString();
@@ -191,4 +191,21 @@ test("lastSetCapFrom reads the newest set_cap for the ME ID from tx search", () 
   const got = lastSetCapFrom([tx("x", ME, "1", 10), tx(DID, ME, "2000000", NOW)], C, DID);
   assert.deepEqual([got.by, got.cap, got.at], [ME, "2000000", NOW]);
   assert.equal(lastSetCapFrom([tx(DID, ME, "1", 10)], "me1other", DID), null);
+});
+
+test("a record the score holds below its tier is judged on the limit it can use (judge 14)", () => {
+  // the live borrower: tier 2, score 300, so its limit is tier 1's 0.5 MEC, not tier 2's 1 MEC
+  const loans = [loan({ opened: NOW - 5000, closed: NOW - 4300 }), loan({ opened: NOW - 4000, closed: NOW - 3300 })];
+  const held = credit({ limit: "50000000", score: { ...mockCredit[MOCK.borrower].score, score: 300 } }, { tier: 2 });
+  const d = ev({ loans, credit: held });
+  assert.equal(d.ladder, "50000000");
+  assert.equal(d.action, "lower");
+  assert.equal(d.cap, "25000000");
+  // with the score for tier 2, the same record is judged on tier 2's 1 MEC
+  const free = credit({ limit: "100000000", score: { ...mockCredit[MOCK.borrower].score, score: 425 } }, { tier: 2 });
+  assert.equal(ev({ loans, credit: free }).cap, "50000000");
+});
+
+test("effectiveTier mirrors score.rs: tier 2+ needs 400, tier 1 needs 300", () => {
+  assert.deepEqual([[2, 300], [2, 399], [2, 400], [3, 350], [1, 300], [0, 300]].map(([t, s]) => effectiveTier(t, s)), [1, 1, 2, 1, 1, 0]);
 });

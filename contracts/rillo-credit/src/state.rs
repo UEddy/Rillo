@@ -94,6 +94,14 @@ pub struct CreditRecord {
     pub last_activity: Timestamp,
 }
 
+/// 0.4.6: which fixed deposit backs a commitment bonus, and until when ME holds it.
+#[cw_serde]
+pub struct Commitment {
+    /// 0 for a commitment verified before 0.4.6, which never stored its deposit
+    pub fixed_deposit_id: u64,
+    pub locked_until: Timestamp,
+}
+
 #[cw_serde]
 pub enum LoanStatus {
     Active,
@@ -187,6 +195,10 @@ pub const OFFERS: Map<(&str, &Addr), LineOffer> = Map::new("line_offers");
 pub const OFFERS_BY_AGENT: Map<(&Addr, &str), ()> = Map::new("line_offers_by_agent");
 pub const LINES_BY_DID: Map<(&str, &Addr), ()> = Map::new("lines_by_did");
 pub const VAULTS: Map<&str, Uint128> = Map::new("vaults");
+/// 0.4.6: the ME fixed deposit behind an ME ID's commitment bonus. The +30 counts while
+/// `locked_until` (the deposit's end_time) is ahead; the entry also marks that the one step up
+/// from tier 0 has been used. Separate from `CreditRecord`, whose shape deployed readers parse.
+pub const COMMITMENTS: Map<&str, Commitment> = Map::new("commitments");
 /// Linked wallet -> the main account whose ME ID lists it as `sub_account` (contract 0.4.0).
 pub const WALLET_LINKS: Map<&Addr, Addr> = Map::new("wallet_links");
 /// Active loans by (due time in seconds, loan id), so overdue principal is found

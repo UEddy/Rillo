@@ -17,6 +17,10 @@ name: agents
 
 on:
   workflow_dispatch:
+  # every merge to main is a sweep too: GitHub has started the schedule rarely (once from
+  # 2026-12-11 20:49 to 2026-12-12 08:00), so a push is the one trigger it never drops
+  push:
+    branches: [main]
   schedule:
     # every 15 minutes, off the top of the hour, where GitHub delays and drops scheduled runs most
     - cron: "7,22,37,52 * * * *"

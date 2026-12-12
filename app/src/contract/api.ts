@@ -3,7 +3,7 @@
 import { RILLO_CONTRACT, DENOM, PAYLATER_SHOP, isMock } from "../config";
 import * as lcd from "../lib/lcd";
 import type { MeId, Block } from "../lib/lcd";
-import type { AgentLine, AgentLinesResponse, Config, CreditResponse, LenderResponse, LineOffer, Loan, LoansResponse, PoolResponse } from "./types";
+import type { AgentLine, AgentLinesResponse, Commitment, Config, CreditResponse, LenderResponse, LineOffer, Loan, LoansResponse, PoolResponse } from "./types";
 import { stepById, memoStepId, ERRATA, type RunEntry } from "./run";
 import { mecNumber, shortAddr } from "../lib/format";
 import * as M from "./mock";
@@ -46,6 +46,8 @@ export interface Api {
   bookedDefaults(did: string): Promise<number[]>;
   lender(address: string): Promise<LenderResponse>;
   vault(did: string): Promise<string>;
+  /** 0.4.6: the fixed deposit behind the commitment bonus and until when it counts (null: none yet) */
+  commitment(did: string): Promise<Commitment | null>;
   agentLinesByDid(did: string): Promise<AgentLine[]>;
   /** The credit line an agent address borrows on, if any (agents have no ME ID of their own). */
   agentLine(agent: string): Promise<AgentLine | null>;
@@ -107,6 +109,7 @@ const mockApi: Api = {
       M.mockLender[a] ?? { address: a, senior_shares: "0", senior_value: "0", first_loss_shares: "0", first_loss_value: "0", senior_unlocks_at: null, first_loss_unlocks_at: null },
     ),
   vault: (d) => delay(M.mockVault[d] ?? "0"),
+  commitment: () => delay(null),
   agentLinesByDid: (d) => delay(M.mockLines[d] ?? []),
   agentLine: (g) => delay(Object.values(M.mockLines).flat().find((l) => l.agent === g) ?? null),
   agentOffersByDid: () => delay([]),
@@ -147,9 +150,9 @@ function describe(id: string | null, t: lcd.TxResponse): string {
     const m = t.tx.body.messages[0] as { sub_account?: string };
     return `ME now lists ${shortAddr(m.sub_account ?? "")} as this ME ID's sub-account`;
   }
-  if (id === "growth_fund_lender" || id === "link_gas" || id === "overdue_fund" || id === "aftergrace_gas") {
+  if (id === "growth_fund_lender" || id === "link_gas" || id === "overdue_fund" || id === "aftergrace_gas" || id === "renew_fund") {
     const m = t.tx.body.messages[0] as { amount?: { amount: string }[] };
-    const to = id === "link_gas" ? "EVM wallet" : id === "overdue_fund" ? "new borrower, for gas" : id === "aftergrace_gas" ? "borrower, for gas" : "lender";
+    const to = id === "link_gas" ? "EVM wallet" : id === "overdue_fund" ? "new borrower, for gas" : id === "aftergrace_gas" ? "borrower, for gas" : id === "renew_fund" ? "borrower, for its deposit" : "lender";
     return `${mecNumber(m.amount?.[0]?.amount ?? "0")} MEC sent to the ${to}`;
   }
   if (id === "growth_grant_gas") {
@@ -159,7 +162,7 @@ function describe(id: string | null, t: lcd.TxResponse): string {
     const inner = m.allowance?.allowance;
     return `Gas allowance up to ${mecNumber(inner?.spend_limit?.[0]?.amount ?? "0")} MEC, contract calls only, until ${inner?.expiration?.slice(0, 10) ?? "?"}`;
   }
-  if (id === "fixed_deposit") {
+  if (id === "fixed_deposit" || id === "renew_fixed_deposit" || id === "renew_fixed_deposit_main") {
     const p = t.tx.body.messages[0] as { principal?: { amount?: string }; term?: string };
     const fid = t.events.find((e) => e.type === "fixed_deposit_for_sct_prompt")?.attributes.find((x) => x.key === "id")?.value;
     return `ME fixed deposit ${fid ?? ""}: ${mecNumber(p.principal?.amount ?? "0")} MEC locked for ${p.term ?? "?"} day`;
@@ -192,7 +195,12 @@ function describe(id: string | null, t: lcd.TxResponse): string {
     case "rillo/default":
       return `Loss ${m("loss")}: first-loss paid ${mecNumber(a("first_loss_absorbed") ?? "0")}, senior paid ${mecNumber(a("senior_absorbed") ?? "0")}`;
     case "rillo/verify_commitment":
-      return `ME fixed deposit ${a("fixed_deposit_id")} verified: tier ${a("tier")}, score ${a("score")}`;
+    {
+      // 0.4.6: the +30 counts until the deposit unlocks; a renewal brings it back without a step up
+      const until = a("locked_until");
+      const when = until ? `, counts until ${new Date(Number(until) * 1000).toISOString().slice(0, 16).replace("T", " ")} UTC` : "";
+      return `ME fixed deposit ${a("fixed_deposit_id")} verified${a("renewal") === "true" ? " (a renewal)" : ""}${when}: tier ${a("tier")}, score ${a("score")}`;
+    }
     case "rillo/fund_vault":
       return `${m("amount")} into the vault`;
     case "rillo/offer_agent_line":
@@ -227,8 +235,8 @@ function describe(id: string | null, t: lcd.TxResponse): string {
 
 /** Who signed: a contract call's sender, an x/kyc message's creator, a bank send's from_address. */
 function signerOf(t: lcd.TxResponse): string {
-  const m = t.tx.body.messages[0] as { sender?: string; creator?: string; from_address?: string } | undefined;
-  return m?.sender ?? m?.creator ?? m?.from_address ?? "";
+  const m = t.tx.body.messages[0] as { sender?: string; creator?: string; from_address?: string; account?: string } | undefined;
+  return m?.sender ?? m?.creator ?? m?.from_address ?? m?.account ?? "";
 }
 
 function liveApi(contract: string): Api {
@@ -260,6 +268,7 @@ function liveApi(contract: string): Api {
         .map((t) => Number(lcd.wasmAttr(t.events, "loan_id") ?? 0)),
     lender: (a) => lcd.smart<LenderResponse>(contract, { lender: { address: a } }),
     vault: (d) => lcd.smart<string>(contract, { vault: { did: d } }),
+    commitment: (d) => lcd.smart<Commitment | null>(contract, { commitment: { did: d } }),
     agentLinesByDid: async (d) => (await lcd.smart<AgentLinesResponse>(contract, { agent_lines_by_did: { did: d } })).lines,
     agentLine: (g) =>
       lcd.smart<AgentLine>(contract, { agent_line: { agent: g } }).catch((e) => {
@@ -328,7 +337,8 @@ function liveApi(contract: string): Api {
         // demo/growth.mjs: the creator key funds the lender and grants gas; neither is a contract call
         // demo/paylater.mjs: the same key uploads and opens the sample shop
         // demo/link.mjs and demo/overdue.mjs: and sends the linked wallet, or the second borrower, its gas money
-        creator ? lcd.senderTxs(creator).then((ts) => ts.filter((t) => /^(rillo growth: |rillo paylater: |rillo-paylater \d|rillo link: |rillo overdue: |rillo aftergrace: )/.test(t.tx.body.memo))).catch(() => []) : [],
+        // demo/renew.mjs: and the first borrower the rest of its deposit money
+        creator ? lcd.senderTxs(creator).then((ts) => ts.filter((t) => /^(rillo growth: |rillo paylater: |rillo-paylater \d|rillo link: |rillo overdue: |rillo aftergrace: |rillo renew: )/.test(t.tx.body.memo))).catch(() => []) : [],
         PAYLATER_SHOP ? lcd.contractTxs(PAYLATER_SHOP).catch(() => []) : [],
       ]);
       // the fixed deposit behind a verified commitment is a tx to ME's wstaking module, not to Rillo
