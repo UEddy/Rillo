@@ -5,7 +5,7 @@
 export type Actor = "lender" | "borrower" | "agent" | "keeper" | "underwriter" | "signer" | "second" | "deployer" | "shop" | "outsider" | "sub" | "newcomer";
 
 /** Which record a step belongs to; the Run screen shows each as its own section. */
-export type Phase = "deploy" | "run" | "app" | "migrate" | "commitment" | "agents" | "growth" | "paylater" | "link" | "overdue";
+export type Phase = "deploy" | "run" | "app" | "migrate" | "commitment" | "agents" | "growth" | "paylater" | "link" | "overdue" | "aftergrace" | "vault";
 
 export interface StepDef {
   id: string;
@@ -105,6 +105,17 @@ export const STEPS: StepDef[] = [
   { id: "overdue_refused_checkout", phase: "overdue", actor: "newcomer", title: "The same buyer checks out at the pay-later shop", why: "The shop reads Rillo's available credit, so it says no too, with no change to the shop.", refused: true },
   { id: "overdue_second_repay", phase: "overdue", actor: "newcomer", title: "The second loan is repaid on time, with no promotion", why: "No tier can be earned while another loan of the ME ID is past grace (promotion: overdue)." },
   { id: "overdue_small_repay", phase: "overdue", actor: "newcomer", title: "The small loan is repaid, late", why: "Late costs a tier and score; credit is available again." },
+  { id: "aftergrace_gas", phase: "aftergrace", actor: "deployer", title: "The deployer sends the first borrower gas money", why: "" },
+  { id: "aftergrace_late_borrow", phase: "aftergrace", actor: "newcomer", title: "The second ME ID borrows a small loan and leaves it unpaid", why: "" },
+  { id: "aftergrace_capped_borrow", phase: "aftergrace", actor: "borrower", title: "Held at tier 1's limit by a score of 300, the first borrower borrows half of it", why: "Its history earned tier 2, but tier 2 and up need a score of 400." },
+  { id: "aftergrace_capped_repay", phase: "aftergrace", actor: "borrower", title: "Repaid on time, but no promotion the score can't use", why: "Before 0.4.4 this would have raised it to tier 3 at tier 1's limit (promotion: score)." },
+  { id: "aftergrace_refused_vault", phase: "aftergrace", actor: "newcomer", title: "Past due and grace, the vault takes nothing more", why: "Money put in now would let the keeper settle the loan from the vault as merely late.", refused: true },
+  { id: "aftergrace_late_repay", phase: "aftergrace", actor: "newcomer", title: "Repaid by the borrower after grace: a default", why: "The same record as if the keeper had marked it first. Nothing is owed, so nothing is frozen." },
+  { id: "vault_borrow", phase: "vault", actor: "newcomer", title: "The second ME ID borrows a small loan", why: "" },
+  { id: "vault_fund", phase: "vault", actor: "newcomer", title: "Inside grace, it puts everything it owes in its vault", why: "Money in the contract before grace ends counts as paid in grace: late, not a default." },
+  { id: "vault_refused_withdraw", phase: "vault", actor: "newcomer", title: "Past grace, the vault money can't come back out", why: "It is the lenders' cover now: the keeper's MarkDefault spends it first.", refused: true },
+  { id: "vault_refused_autorepay", phase: "vault", actor: "newcomer", title: "Past grace, AutoRepay leaves the loan alone", why: "Past its own grace a loan is closed by the borrower's own repayment (a default) or by MarkDefault.", refused: true },
+  { id: "vault_mark", phase: "vault", actor: "keeper", title: "The keeper marks it: the vault pays first and covers it", why: "Closed late from the vault instead of defaulting, so no default joins the record." },
   { id: "freeze_sub_borrow", phase: "link", actor: "sub", title: "The linked EVM wallet borrows and doesn't pay it back", why: "" },
   { id: "freeze_refused_frozen", phase: "link", actor: "borrower", title: "After the keeper marks it defaulted, the main wallet tries to borrow", why: "The default is on the ME ID, so every wallet of that person is frozen.", refused: true },
   { id: "freeze_refused_frozen_agent", phase: "link", actor: "agent", title: "The ME ID's AI agent tries to borrow on its line", why: "An agent borrows on its owner's record, so it is frozen too.", refused: true },
@@ -142,12 +153,14 @@ export const PHASES: { phase: Phase; title: string; lead: string; record: string
   { phase: "deploy", title: "Deploy and hand-over", lead: "Both admin powers move from the deployer to the 2-of-3 multisig.", record: "DEPLOY.md" },
   { phase: "run", title: "The lifecycle", lead: "One borrower, start to finish, on a shortened copy: 10-minute loans instead of 14 days.", record: "demo/runs" },
   { phase: "app", title: "In the web app, with Meta Earth Wallet", lead: "The same borrower, signing in ME's own wallet extension.", record: "demo/runs/wallet-e2e.md" },
-  { phase: "migrate", title: "Upgrades, two of three signers each time", lead: "0.3.1 followed ME Hub testnet to med v2.0.20. 0.4.0 added linked wallets; 0.4.1 closed a gap in them; 0.4.2 stops borrowing once a loan is past grace, marked or not; 0.4.3 lets the score cap the tier, and shows a loan past grace to every app reading the record. Same address, same state.", record: "SECURITY.md" },
+  { phase: "migrate", title: "Upgrades, two of three signers each time", lead: "0.3.1 followed ME Hub testnet to med v2.0.20. 0.4.0 added linked wallets; 0.4.1 closed a gap in them; 0.4.2 stops borrowing once a loan is past grace, marked or not; 0.4.3 lets the score cap the tier, and shows a loan past grace to every app reading the record; 0.4.4 makes a promotion need the score, and a repayment after grace a default; 0.4.5 keeps vault money in place once grace is over. Same address, same state.", record: "SECURITY.md" },
   { phase: "commitment", title: "ME fixed deposit: the commitment bonus", lead: "A locked ME Hub fixed deposit, read by the contract through ME's own query.", record: "demo/runs" },
   { phase: "growth", title: "A bigger pool, tier 2, and gas paid by Rillo", lead: "More money in both layers, then a second promotion, with the borrower's gas paid through an ME Hub fee grant.", record: "demo/runs" },
   { phase: "paylater", title: "Another app on the same record: pay later", lead: "A sample shop's own contract asks Rillo about the buyer before it fronts the money. One query; Rillo's record decides.", record: "demo/runs" },
   { phase: "link", title: "One person, two wallets, one record", lead: "An ME ID's EVM sub-account links itself and borrows on the same record. When it defaulted, the main wallet and the AI agent were refused too until it repaid; then the record climbed back.", record: "demo/runs" },
   { phase: "overdue", title: "A loan past grace stops the ME ID", lead: "A second person, with a new testnet ME ID, lets a small loan run past due and grace. Before anyone marks it, the record shows nothing available, Rillo and the pay-later shop both refuse, and an on-time repayment earns no tier.", record: "demo/runs" },
+  { phase: "aftergrace", title: "A promotion needs the score; late after grace is a default", lead: "Contract 0.4.4 on chain. The lifecycle's borrower, held down by its score, repays a qualifying loan on time and gets no promotion it couldn't use. The second ME ID leaves a loan past grace, is refused a vault deposit, and repays it itself: the contract books a default.", record: "demo/runs" },
+  { phase: "vault", title: "Vault money past grace stays put", lead: "Contract 0.4.5 on chain. The second ME ID fills its vault just before grace ends. Afterwards it can't take the money back and AutoRepay won't touch the loan; the keeper's MarkDefault spends the vault first, and since it covers the loan, the loan closes late and no default is booked.", record: "demo/runs" },
   { phase: "agents", title: "The agents, on their own runs", lead: "Started by hand with their own keys, outside the scripted run: each acts only when its rules say so. An AI model ran the agent's line through the MCP server, and one of its repayments came late (demo/runs, .ai.md). The demo agent's line stays open.", record: "demo/runs" },
 ];
 
@@ -186,7 +199,7 @@ export interface RunEntry {
  */
 export const ERRATA: Record<string, string> = {
   FC441B1C85FCD235DF4CCE575EFBDC48BF93FFBA6708A2DDEDA39D6987F501A5:
-    "Correction: 0.5 MEC was the cap being cleared, not the new limit; the limit went back to 1 MEC. The 10 minutes are how long the cap had held. The reason checker now refuses a figure in the wrong role and falls back to the template.",
+    "Correction: 0.5 MEC was the cap being cleared, not the new limit; the limit went back to 1 MEC (tier 2, before 0.4.3 let the score cap it). The 10 minutes are how long the cap had held. The reason checker now refuses a figure in the wrong role and falls back to the template.",
 };
 
 export const memoStepId = (memo: string): string | null => {
@@ -206,6 +219,10 @@ export const memoStepId = (memo: string): string | null => {
   if (link) return `link_${link[1]}`;
   const freeze = memo.match(/^rillo freeze: ([a-z_]+?)(?:_\d+)?$/);
   if (freeze) return `freeze_${freeze[1]}`;
+  const aftergrace = memo.match(/^rillo aftergrace: ([a-z_]+)$/);
+  if (aftergrace) return `aftergrace_${aftergrace[1]}`;
+  const vault = memo.match(/^rillo vault: ([a-z_]+)$/);
+  if (vault) return `vault_${vault[1]}`;
   const overdue = memo.match(/^rillo overdue: ([a-z_]+)$/);
   if (overdue) return `overdue_${overdue[1]}`;
   if (memo === "rillo mcp: agent_borrow") return "ai_borrow";

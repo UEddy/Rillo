@@ -7,7 +7,7 @@ import { mecNumber, parseMec, when, relative, duration, isMeAddress, tsToMs } fr
 import { wasmAttr, type TxEvent } from "../lib/lcd";
 import { DENOM, LCD, RUN_BORROWER } from "../config";
 import { Notice, Loading, ReadError, Addr } from "../components/ui";
-import { PROMOTION_WORDS } from "../contract/promotion";
+import { PROMOTION_WORDS, effectiveTier, scoreAfterQualifying, TIER_MIN_SCORE } from "../contract/promotion";
 import type { MeId } from "../lib/lcd";
 
 interface Account {
@@ -94,7 +94,10 @@ function Signed({ w, address }: { w: WalletState; address: string }) {
         <>
           <div class="figs" style={{ "--n": 3, marginTop: 24 } as never}>
             <div>
-              <span class="label">Limit, tier {d.credit.record.tier}</span>
+              <span class="label">
+                Limit, tier {effectiveTier(d.credit.record.tier, d.credit.score.score)}
+                {effectiveTier(d.credit.record.tier, d.credit.score.score) < d.credit.record.tier ? " (held by the score)" : ""}
+              </span>
               <b>{mecNumber(d.credit.limit)}</b>
             </div>
             <div>
@@ -194,7 +197,12 @@ function BorrowPanel({ w, d, onDone }: { w: WalletState; d: Account; onDone: () 
   const words = (principal: bigint, f: bigint, dueMs: number) => {
     const top = d.credit!.record.tier >= cfg.limit_ladder.length - 1;
     const minQualify = (BigInt(d.credit!.limit) * BigInt(cfg.min_utilization_bps)) / 10_000n;
-    const counts = !top && principal * 10_000n >= BigInt(d.credit!.limit) * BigInt(cfg.min_utilization_bps);
+    const big = principal * 10_000n >= BigInt(d.credit!.limit) * BigInt(cfg.min_utilization_bps);
+    // 0.4.4: a step up the score can't use is refused (promotion: score), so say so instead
+    const tierNow = d.credit!.record.tier;
+    const scoreBlocks = !top && effectiveTier(tierNow + 1, scoreAfterQualifying(d.credit!.score)) <= tierNow;
+    const needScore = TIER_MIN_SCORE[Math.min(tierNow + 1, TIER_MIN_SCORE.length - 1)];
+    const counts = !top && big && !scoreBlocks;
     return (
       <>
         <ul class="rows receipt">
@@ -220,14 +228,16 @@ function BorrowPanel({ w, d, onDone }: { w: WalletState; d: Account; onDone: () 
                   ? "On-time repayment still raises the score"
                   : counts
                     ? `Keep it ${duration(cfg.min_promotion_age_secs)}, repay on time`
-                    : `Needs ${mecNumber(minQualify)} MEC or more`}
+                    : scoreBlocks
+                      ? `The next tier needs a score of ${needScore} (${d.credit!.score.score} now); on time${big ? "" : ` and ${mecNumber(minQualify)} MEC or more`}, it adds 25`
+                      : `Needs ${mecNumber(minQualify)} MEC or more`}
               </small>
             </span>
           </li>
         </ul>
         <p class="small" style={{ marginTop: 12 }}>
-          Late within {duration(cfg.grace_secs)} of the due time costs a tier. After that the loan can be marked defaulted, which freezes this ME
-          ID.
+          Late within {duration(cfg.grace_secs)} of the due time costs a tier. After that it's a default: anyone can mark it, which freezes this ME
+          ID until it's repaid, and repaying it then books the default too.
         </p>
       </>
     );
@@ -292,7 +302,15 @@ function RepayPanel({ w, d, onDone }: { w: WalletState; d: Account; onDone: () =
           You pay <strong>{mecNumber(wasmAttr(ev, "paid") ?? owed)} MEC</strong> and loan #{loan.id} is {closed ? "fully repaid" : `left owing ${mecNumber(wasmAttr(ev, "remaining") ?? "0")} MEC`}.
         </P>
         {status === "recovered" && <P>This settles a defaulted loan: the ME ID unfreezes at tier 0. The default stays on the record.</P>}
-        {closed && status !== "recovered" && <P>{onTime ? PROMOTION_WORDS[promotion] : "It's past the due time, so it counts as late: the tier drops by one."}</P>}
+        {closed && status !== "recovered" && (
+          <P>
+            {wasmAttr(ev, "default_booked") === "true"
+              ? PROMOTION_WORDS.default_booked
+              : onTime
+                ? PROMOTION_WORDS[promotion]
+                : "It's past the due time, so it counts as late: the tier drops by one."}
+          </P>
+        )}
         <P>
           Afterwards: tier {wasmAttr(ev, "tier")}, score {wasmAttr(ev, "score")}.
         </P>
@@ -350,7 +368,7 @@ function RepayPanel({ w, d, onDone }: { w: WalletState; d: Account; onDone: () =
             </P>
           </>
         )}
-        result={(ev) => <P>{wasmAttr(ev, "status") === "recovered" ? "Recovered. The ME ID is unfrozen." : PROMOTION_WORDS[wasmAttr(ev, "promotion") ?? "none"] ?? "Repaid."}</P>}
+        result={(ev) => <P>{wasmAttr(ev, "status") === "recovered" ? "Recovered. The ME ID is unfrozen." : PROMOTION_WORDS[wasmAttr(ev, "default_booked") === "true" ? "default_booked" : (wasmAttr(ev, "promotion") ?? "none")] ?? "Repaid."}</P>}
       />
     </>
   );

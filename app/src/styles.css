@@ -2159,6 +2159,16 @@ details summary {
   /* the falling loan starts above the drawing: it never shows outside its own section */
   overflow: clip;
 }
+@media (min-width: 1024px) {
+  /* the scene is shorter than a wide screen: centre it instead of leaving a blank lower third */
+  .band.pool-scene.after {
+    display: grid;
+    align-content: center;
+  }
+  .band.pool-scene.after .scene-grid {
+    align-items: center;
+  }
+}
 .split-copy .lead + .lead {
   margin-top: 16px;
 }
@@ -2394,3 +2404,6 @@ details.run-phase > summary:focus-visible {
   outline: 2px solid var(--ink);
   outline-offset: 4px;
 }
+
+/* keeps a label and its figure on one line */
+.nowrap { white-space: nowrap; }
