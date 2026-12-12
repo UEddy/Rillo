@@ -315,13 +315,13 @@ function Body({ d, now, address }: { d: ScoreData; now: number; address: string 
               <li>
                 <span class="k">Read by this address</span>
                 <span class="v">
-                  {credit.score.score} · tier {credit.record.tier}
+                  score {credit.score.score} · limit {mecNumber(credit.limit)} MEC
                 </span>
               </li>
               <li>
                 <span class="k">Read by ME ID alone</span>
                 <span class="v">
-                  {byDid.score.score} · tier {byDid.record.tier}
+                  score {byDid.score.score} · limit {mecNumber(byDid.limit)} MEC
                 </span>
               </li>
             </ul>
@@ -329,7 +329,10 @@ function Body({ d, now, address }: { d: ScoreData; now: number; address: string 
               {byDid.record.did === credit.record.did && byDid.score.score === credit.score.score && byDid.limit === credit.limit
                 ? `The same record for ME ID ${byDid.record.did}, read live both ways (the credit_by_address and credit queries). `
                 : "The two reads differ right now; reload in a moment. "}
-              The address only finds the ME ID, through ME Hub's own Did query. The score, the limit and any freeze are stored under the ME
+              {linkedTo
+                ? "This wallet finds the ME ID through its link: on every read, ME Hub's Did query on the main account must still name this wallet as that ME ID's sub-account. "
+                : "The address only finds the ME ID, through ME Hub's own Did query. "}
+              The score, the limit and any freeze are stored under the ME
               ID, so a new wallet gets none of them, and if ME moves this ME ID to another address, the record goes with it.
             </p>
           </section>

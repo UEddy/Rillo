@@ -367,7 +367,7 @@ function RepayPanel({ w, d, onDone }: { w: WalletState; d: Account; onDone: () =
               You pay <strong>{mecNumber(owed)} MEC</strong> and loan #{loan.id} is fully repaid.
             </P>
             <P>
-              {tsToMs(loan.due_at) < Date.now() ? "It's past the due time, so it counts as late." : "On time. Whether the tier moves depends on the three locks on your score page."}
+              {tsToMs(loan.due_at) < Date.now() ? "It's past the due time, so it counts as late." : "On time. Whether the tier moves depends on the conditions shown on your score page."}
             </P>
           </>
         )}
@@ -398,8 +398,8 @@ function VaultPanel({ w, d, onDone }: { w: WalletState; d: Account; onDone: () =
         {d.cfg.autorepay_window_secs < KEEPER_EVERY_SECS && (
           <>
             {" "}
-            On this shortened copy the keeper runs every {duration(KEEPER_EVERY_SECS)}, less often than that window of {duration(d.cfg.autorepay_window_secs)},
-            so it may repay after the due time and the loan then counts late: repay yourself to be sure.
+            On this shortened copy the keeper is scheduled every {duration(KEEPER_EVERY_SECS)}, less often than that window of {duration(d.cfg.autorepay_window_secs)},
+            and GitHub often starts it hours late, so it may repay after the due time and the loan then counts late: repay yourself to be sure.
           </>
         )}
       </p>

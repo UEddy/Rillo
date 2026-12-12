@@ -229,6 +229,7 @@ function titleProblems(title, t, result = "") {
   const has = (n) => new RegExp(`(^|[^0-9.])${n}([^0-9.]|$)`).test(blob);
   const umec = (x) => Math.round(Number(x) * 1e8);
   const short = `${t.txhash.slice(0, 10)}…`;
+  out.push(...commitmentProblems(title, t));
   let rest = (title ?? "").replace(/\b(me1[0-9a-z]{38,58})\b/g, "");
   for (const m of rest.matchAll(/\b(all|half|a quarter|quarter)(?: of)? the (\d+(?:\.\d+)?) MEC limit\b/gi)) {
     const want = umec(Number(m[2]) * SHARE[m[1].toLowerCase()]);
@@ -259,6 +260,36 @@ function titleProblems(title, t, result = "") {
     const saysDefault = /\b(defaulted|defaults|marks? (?:it|the loan) default(?:ed)?|frozen)\b/i.test(text.replace(/\binstead of default(?:ing)?\b/gi, ""));
     if (covered && (saysDefault || !saysClosed)) out.push(`a default, but ${short} closed the loan from the vault (instead_of=default)`);
     if (!covered && saysClosed) out.push(`the loan closed, but ${short} booked a default`);
+  }
+  return out;
+}
+/**
+ * 0.4.6 commitments (judge 16): "fixed deposit N" must be the deposit the tx made or proved, "renewal: true|false" the
+ * contract's `renewal`, "counts until <time>" its `locked_until` (seconds), and "locked until <time>" the deposit's
+ * end_time as ME's wstaking event reports it.
+ */
+function commitmentProblems(text, t) {
+  const out = [];
+  if (!text || !t) return out;
+  const a = attrsOf(t);
+  const fd = {};
+  for (const e of t.events ?? []) if (e.type === "fixed_deposit") for (const x of e.attributes) fd[x.key] = x.value;
+  const short = `${t.txhash.slice(0, 10)}…`;
+  const sec = (iso) => Math.floor(Date.parse(iso) / 1000);
+  for (const m of text.matchAll(/\bfixed deposit #?(\d+)/gi)) {
+    // a refused VerifyCommitment emits nothing, so its message names the deposit
+    const sent = (t.tx.body.messages ?? []).map((x) => x.msg?.verify_commitment?.fixed_deposit_id).find((x) => x !== undefined);
+    const id = a.fixed_deposit_id ?? fd.id ?? (sent === undefined ? undefined : String(sent));
+    if (id === undefined) out.push(`"${m[0]}", but ${short} names no fixed deposit`);
+    else if (id !== m[1]) out.push(`"${m[0]}", but ${short} is about fixed deposit ${id}`);
+  }
+  for (const m of text.matchAll(/\brenewal[=:] ?(true|false)/gi))
+    if (a.renewal !== m[1]) out.push(`"${m[0]}", but ${short} says renewal=${a.renewal ?? "nothing"}`);
+  for (const m of text.matchAll(/\bcounts until (\d{4}-\d\d-\d\dT[\d:.]+Z)/gi))
+    if (a.locked_until === undefined || sec(m[1]) !== Number(a.locked_until)) out.push(`"${m[0]}", but ${short} says locked_until=${a.locked_until ?? "nothing"}`);
+  for (const m of text.matchAll(/\blocked until (\d{4}-\d\d-\d\dT[\d:.]+Z)/gi)) {
+    const end = fd.end_time ? sec(fd.end_time.replace(" +0000 UTC", "Z").replace(" ", "T")) : NaN;
+    if (sec(m[1]) !== end) out.push(`"${m[0]}", but ${short}'s deposit ends ${fd.end_time ?? "nowhere"}`);
   }
   return out;
 }
@@ -318,6 +349,7 @@ function claimProblems(text, t) {
     if (!norm(t.raw_log ?? "").includes(norm(why))) out.push(`"refused: ${why}", but the chain's reason is "${(t.raw_log ?? "").replace(/^failed to execute message; message index: \d+: /, "").replace(/: execute wasm contract failed$/, "")}"`);
   }
   out.push(...gasProblems(body, t));
+  out.push(...commitmentProblems(text, t));
   if (a.first_loss_absorbed !== undefined) {
     for (const m of body.matchAll(/\b(first-loss|senior)(?: layer)?(?: \w+)? (?:absorbed|absorbs?|takes|took|pays|paid)\b(?: (\d+(?:\.\d+)?) MEC)?/gi)) {
       const key = /senior/i.test(m[1]) ? "senior_absorbed" : "first_loss_absorbed";
@@ -467,7 +499,7 @@ for (const f of readdirSync(runsDir).filter((x) => x.endsWith(".json")).sort()) 
             bad.push(`${mdName}: a line about ME ID ${perId[1]}, but ${f} has no ${side} reading of it`);
             continue;
           }
-          const want = { tier: c.record.tier, score: c.score.score, limit: Number(c.limit) / 1e8, defaults: c.record.defaults, late: c.record.repaid_late, frozen: c.frozen, next: c.next_tier_limit == null ? "none" : Number(c.next_tier_limit) / 1e8 };
+          const want = { tier: c.record.tier, score: c.score.score, limit: Number(c.limit) / 1e8, defaults: c.record.defaults, late: c.record.repaid_late, frozen: c.frozen, next: c.next_tier_limit == null ? "none" : Number(c.next_tier_limit) / 1e8, commitment: c.score.commitment_bonus };
           const said = {
             tier: text.match(/\btier (\d+)/)?.[1],
             score: text.match(/\bscore (\d+)/)?.[1],
@@ -476,6 +508,7 @@ for (const f of readdirSync(runsDir).filter((x) => x.endsWith(".json")).sort()) 
             late: text.match(/(\d+) late\b/)?.[1],
             frozen: text.match(/\bfrozen (true|false)/)?.[1],
             next: text.match(/next tier limit ([\d.]+ MEC|none)/)?.[1]?.replace(/ MEC$/, ""),
+            commitment: text.match(/\(commitment \+(\d+)\)/)?.[1],
           };
           for (const [k, v] of Object.entries(said))
             if (v !== undefined && String(v) !== String(want[k])) bad.push(`${mdName}: says ME ID ${perId[1]}'s ${k} was ${v} at the ${side === "before" ? "start" : "end"}, but ${f} has ${want[k]}`);
