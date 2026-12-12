@@ -190,3 +190,80 @@ fn the_vault_is_no_way_round_it() {
     assert_eq!(attr(&r, "vault_paid"), Uint128::new(500_000).to_string());
     assert_eq!(t.credit("did:me:alice").record.defaults, 1);
 }
+
+// ---------------------------------------------------------------- 0.4.5 (judge round 13)
+//
+// The money that counts is the money in the contract when grace ends. What the vault held then
+// settles the loan as late, whoever applies it; nothing can take it back out, and past its own
+// grace a loan is closed only by the borrower's repayment (a default, rule 3) or by MarkDefault,
+// which spends the vault first.
+
+#[test]
+fn vault_money_stays_put_while_a_loan_is_past_grace() {
+    let mut t = t();
+    let a = t.borrow("alice", 1_000_000).unwrap();
+    t.exec("alice", 600_000, ExecuteMsg::FundVault {}).unwrap();
+    // inside grace the borrower may still take it back
+    t.advance(TERM + GRACE);
+    t.exec(
+        "alice",
+        0,
+        ExecuteMsg::WithdrawVault {
+            amount: Uint128::new(100_000),
+        },
+    )
+    .unwrap();
+    t.advance(1);
+    // once grace is over it is the lenders' cover: MarkDefault spends it first
+    assert!(matches!(
+        t.exec("alice", 0, ExecuteMsg::WithdrawVault { amount: Uint128::new(500_000) })
+            .unwrap_err(),
+        ContractError::PastGrace { id } if id == a
+    ));
+    let r = t
+        .exec("keeper", 0, ExecuteMsg::MarkDefault { loan_id: a })
+        .unwrap();
+    assert_eq!(attr(&r, "vault_paid"), Uint128::new(500_000).to_string());
+}
+
+#[test]
+fn auto_repay_leaves_a_loan_past_its_own_grace_to_mark_default() {
+    let mut t = t();
+    let a = t.borrow("alice", 1_000_000).unwrap();
+    t.exec("alice", 5_000_000, ExecuteMsg::FundVault {})
+        .unwrap();
+    // the judge's case: the vault was full before grace ended, AutoRepay is sent an hour after
+    t.advance(TERM + GRACE + 3600);
+    assert!(matches!(
+        t.exec("alice", 0, ExecuteMsg::AutoRepay { loan_id: a })
+            .unwrap_err(),
+        ContractError::PastGrace { id } if id == a
+    ));
+    // MarkDefault applies the same money: it was there in time, so the loan closes late, not
+    // defaulted, and the response says so
+    let r = t
+        .exec("keeper", 0, ExecuteMsg::MarkDefault { loan_id: a })
+        .unwrap();
+    assert_eq!(attr(&r, "instead_of"), "default");
+    let c = t.credit("did:me:alice");
+    assert_eq!((c.record.defaults, c.record.repaid_late), (0, 1));
+    // inside grace AutoRepay still works, and counts late
+    let b = t.borrow("alice", 1_000_000).unwrap();
+    t.advance(TERM + GRACE);
+    t.exec("anyone", 0, ExecuteMsg::AutoRepay { loan_id: b })
+        .unwrap();
+    assert_eq!(t.credit("did:me:alice").record.repaid_late, 2);
+}
+
+#[test]
+fn the_next_tier_limit_is_the_next_one_the_record_can_reach() {
+    // tier 2 held at tier 1's limit by a score of 300: the next limit it can reach is tier 2's,
+    // when the score gets to 400, not tier 3's
+    let t = record(2, 5, 3, 2);
+    let c = t.credit("did:me:alice");
+    assert_eq!(c.limit, ladder()[1]);
+    assert_eq!(c.next_tier_limit, Some(ladder()[2]));
+    // a record the score doesn't hold: the tier above, as before
+    let t = record(1, 4, 0, 0);
+    assert_eq!(t.credit("did:me:alice").next_tier_limit, Some(ladder()[2]));
+}
