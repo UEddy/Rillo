@@ -1,0 +1,207 @@
+{
+  "contract": "me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu",
+  "chain": "mechain_400-1",
+  "borrower2": "me1wg7g4kckvn6zd2rnqteln2rxstg704cdcrhx2g",
+  "keeper": "me1vme9jyxeafgqksryhs0z7kqrm4l6ev3plnrcse",
+  "borrower": "me1fpcsz0ldu7wy3wqf2jk5u6hzsatrqrqrmkaus6",
+  "dids": {
+    "borrower2": "2612117228666",
+    "borrower": "2612107060538"
+  },
+  "before": {
+    "borrower2": {
+      "did": "2612117228666",
+      "record": {
+        "did": "2612117228666",
+        "first_seen": "1797015269245321184",
+        "loans_taken": 4,
+        "active_loans": 0,
+        "repaid_on_time": 2,
+        "repaid_late": 1,
+        "defaults": 1,
+        "unresolved_defaults": 0,
+        "total_borrowed": "38000000",
+        "total_repaid": "38380000",
+        "outstanding": "0",
+        "tier": 0,
+        "last_promoted_at": "1797015352817837619",
+        "cap": "10000000",
+        "commitment_verified": false,
+        "last_activity": "1797022301622811313"
+      },
+      "score": {
+        "score": 370,
+        "base": 500,
+        "on_time_bonus": 50,
+        "commitment_bonus": 0,
+        "late_penalty": 30,
+        "default_penalty": 150,
+        "unresolved_penalty": 0
+      },
+      "limit": "10000000",
+      "available": "10000000",
+      "next_tier_limit": "50000000",
+      "next_promotion_after": "1797015412817837619",
+      "frozen": false
+    },
+    "borrower": {
+      "did": "2612107060538",
+      "record": {
+        "did": "2612107060538",
+        "first_seen": "1796939517893011034",
+        "loans_taken": 19,
+        "active_loans": 0,
+        "repaid_on_time": 6,
+        "repaid_late": 3,
+        "defaults": 2,
+        "unresolved_defaults": 0,
+        "total_borrowed": "173500000",
+        "total_repaid": "175235000",
+        "outstanding": "0",
+        "tier": 2,
+        "last_promoted_at": "1796997495080842703",
+        "cap": null,
+        "commitment_verified": true,
+        "last_activity": "1797021459875802473"
+      },
+      "score": {
+        "score": 300,
+        "base": 500,
+        "on_time_bonus": 150,
+        "commitment_bonus": 30,
+        "late_penalty": 90,
+        "default_penalty": 300,
+        "unresolved_penalty": 0
+      },
+      "limit": "50000000",
+      "available": "50000000",
+      "next_tier_limit": "100000000",
+      "next_promotion_after": "1796997555080842703",
+      "frozen": false
+    },
+    "vault": "0"
+  },
+  "steps": [
+    {
+      "id": "borrow",
+      "title": "The second ME ID borrows a small loan",
+      "hash": "CA61DFC6BAC7F0B0ADF26BFF562A7CD2965BFC00D6D8EF9476AE5C1971C69DDA",
+      "height": 5804173,
+      "refused": false,
+      "signer": "borrower2 (secp256k1)",
+      "result": "loan 24: 0.02 MEC",
+      "loan_id": 24
+    },
+    {
+      "id": "fund",
+      "title": "Inside grace, it puts everything it owes in its repayment vault",
+      "hash": "003B9AB5C30056FF89013E9C67CC7702164D44D61F6EE40FFA6A8095C339EB37",
+      "height": 5804350,
+      "refused": false,
+      "signer": "borrower2 (secp256k1)",
+      "result": "0.0202 MEC in the vault, balance 0.0202 MEC",
+      "owed": "2020000"
+    },
+    {
+      "id": "refused_withdraw",
+      "title": "Past grace, it tries to take part of the vault back",
+      "hash": "41441096CB5EF599F21DE71C23FBE67BFBC8C4D395ABB165B537F97E668CB3C5",
+      "height": 5804361,
+      "refused": true,
+      "signer": "borrower2 (secp256k1)",
+      "result": "refused: loan 24 of this ME ID is past due and grace: repay it first"
+    },
+    {
+      "id": "refused_autorepay",
+      "title": "Past grace, it sends AutoRepay on the loan",
+      "hash": "AB03656DD9AD45EA7527B0FA23E1572063AB3380E7852C1C6211C73E7F9E6CE1",
+      "height": 5804362,
+      "refused": true,
+      "signer": "borrower2 (secp256k1)",
+      "result": "refused: loan 24 of this ME ID is past due and grace: repay it first"
+    },
+    {
+      "id": "mark",
+      "title": "The keeper sends MarkDefault: the vault pays first and covers the loan",
+      "hash": "19E0BAEB4324C2EACD7453C873A8660A38664E332C36C584A403644CE3B2BCE2",
+      "height": 5804363,
+      "refused": false,
+      "signer": "keeper (secp256k1)",
+      "result": "loan 24 closed from the vault instead of defaulting; on time: false, tier 0, score 340"
+    }
+  ],
+  "finished": "2026-12-12T07:15:02.744Z",
+  "after": {
+    "borrower2": {
+      "did": "2612117228666",
+      "record": {
+        "did": "2612117228666",
+        "first_seen": "1797015269245321184",
+        "loans_taken": 5,
+        "active_loans": 0,
+        "repaid_on_time": 2,
+        "repaid_late": 2,
+        "defaults": 1,
+        "unresolved_defaults": 0,
+        "total_borrowed": "40000000",
+        "total_repaid": "40400000",
+        "outstanding": "0",
+        "tier": 0,
+        "last_promoted_at": "1797015352817837619",
+        "cap": "10000000",
+        "commitment_verified": false,
+        "last_activity": "1797059692646610167"
+      },
+      "score": {
+        "score": 340,
+        "base": 500,
+        "on_time_bonus": 50,
+        "commitment_bonus": 0,
+        "late_penalty": 60,
+        "default_penalty": 150,
+        "unresolved_penalty": 0
+      },
+      "limit": "10000000",
+      "available": "10000000",
+      "next_tier_limit": "50000000",
+      "next_promotion_after": "1797015412817837619",
+      "frozen": false
+    },
+    "borrower": {
+      "did": "2612107060538",
+      "record": {
+        "did": "2612107060538",
+        "first_seen": "1796939517893011034",
+        "loans_taken": 19,
+        "active_loans": 0,
+        "repaid_on_time": 6,
+        "repaid_late": 3,
+        "defaults": 2,
+        "unresolved_defaults": 0,
+        "total_borrowed": "173500000",
+        "total_repaid": "175235000",
+        "outstanding": "0",
+        "tier": 2,
+        "last_promoted_at": "1796997495080842703",
+        "cap": null,
+        "commitment_verified": true,
+        "last_activity": "1797021459875802473"
+      },
+      "score": {
+        "score": 300,
+        "base": 500,
+        "on_time_bonus": 150,
+        "commitment_bonus": 30,
+        "late_penalty": 90,
+        "default_penalty": 300,
+        "unresolved_penalty": 0
+      },
+      "limit": "50000000",
+      "available": "50000000",
+      "next_tier_limit": "100000000",
+      "next_promotion_after": "1796997555080842703",
+      "frozen": false
+    },
+    "vault": "0"
+  }
+}

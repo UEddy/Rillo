@@ -9,7 +9,7 @@
 #   optional:  RILLO_MODEL_API_KEY (secret), RILLO_MODEL_PROVIDER and RILLO_MODEL (variables)
 #
 # Cost (agents/RESEARCH.md): free on a public repository. On a private repository on
-# the Free plan, runs draw on the included compute; hourly is about 720 short runs a month.
+# the Free plan, runs draw on the included compute; every 15 minutes is about 2,900 short runs a month.
 # GitHub's shortest schedule is every 5 minutes and scheduled runs can be delayed, so
 # the recorded demo (2-minute auto-repay window) runs its agents from demo/run.mjs instead.
 
@@ -18,7 +18,8 @@ name: agents
 on:
   workflow_dispatch:
   schedule:
-    - cron: "17 * * * *"
+    # every 15 minutes, off the top of the hour, where GitHub delays and drops scheduled runs most
+    - cron: "7,22,37,52 * * * *"
 
 # one run at a time; a new one waits rather than overlapping (agents/keeper/journal.mjs)
 concurrency:

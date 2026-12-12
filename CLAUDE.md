@@ -184,6 +184,10 @@ More rules:
 - **Repaid after grace (0.4.4, Eddy 2026-12-11):** a borrower's repayment that closes a loan after due + grace books
   a default (+1 default, tier 0, not frozen, attribute `default_booked`=`true`). `FundVault` and `VerifyCommitment`
   refuse past grace (`PastGrace`); vault payments by AutoRepay or MarkDefault are unchanged (`tests_after_grace.rs`).
+- **Vault money past grace (0.4.5, judge 13):** what counts is what the vault held when grace ended. `WithdrawVault`
+  refuses past grace, AutoRepay refuses a loan past its own grace (MarkDefault spends the vault first; if it covers the
+  loan it closes late, `instead_of: default`), and the keeper sends MarkDefault then. `next_tier_limit` is the ladder
+  entry above the tier the score allows.
 - **The score caps the tier (0.4.3, Eddy 2026-12-11):** the limit is read from the tier held down to what the
   score allows: tier 2 and up need 400, tier 1 needs 300 (the scale's floor, so it never bites). Eddy, 2026-12-11: keep it that way;
   no real tier-1 floor (a default already resets the tier to 0 and freezes the ME ID, so a second cut would only double-count it).
@@ -564,11 +568,12 @@ separate admin key that can pause (pause blocks new loans only) and migrate.
   through the MCP server; `demo/runs/<contract>.ai.md` puts three sessions of 2026-12-11 together, one with a late repay. `--open` gives the model a shopping list with priorities and no amounts (`.ai-open.md`).
   `demo/freeze.mjs`: the linked EVM wallet defaults, the keeper marks it, the main wallet and the agent are refused,
   repaying thaws it, and two qualifying loans climb back; resumable from its saved `.freeze.json`.
-  `deploy/migrate.mjs` names its record after the version (`.migrate-0.4.0.md`, `.migrate-0.4.1.md`, `.migrate-0.4.2.md`, `.migrate-0.4.3.md`, `.migrate-0.4.4.md`; 0.3.1's is `.migrate.md`).
+  `deploy/migrate.mjs` names its record after the version (`.migrate-0.4.0.md`, `.migrate-0.4.1.md`, `.migrate-0.4.2.md`, `.migrate-0.4.3.md`, `.migrate-0.4.4.md`, `.migrate-0.4.5.md`; 0.3.1's is `.migrate.md`).
   `demo/overdue.mjs`: a second ME ID (2612117228666, `me1wg7g4kckvn6zd2rnqteln2rxstg704cdcrhx2g`, key `borrower2` in the
   throwaway set) lets a loan run past grace on 0.4.3: no free credit, Rillo and the shop refuse, `promotion: overdue`.
   `demo/aftergrace.mjs`: 0.4.4 live: the first borrower's on-time repay reports `promotion: score`, the second's loan runs past grace,
-  the vault is refused, the repay reports `default_booked`.
+  the vault is refused, the repay reports `default_booked`. `demo/vault.mjs`: 0.4.5 live: vault filled just before grace
+  ends, then a refused withdrawal and AutoRepay, and the keeper's MarkDefault closes the loan late from the vault.
   `deploy/verify-runs.mjs` (`npm run judge`) re-checks every record and code hash with no key; the Run screen folds
   every section but the lifecycle.
 - `app/`: the public web app (Vite, Preact, TypeScript; BRAND.md for the brand, Eddy's four design
@@ -603,7 +608,7 @@ separate admin key that can pause (pause blocks new loans only) and migrate.
   quote. `rillo-credit/src/lib.rs` allows the unused entry-point import in library builds. Deployed code rebuilds only
   from the commit that recorded it (panic locations are in the wasm): codes 111/112 from `f7c3f1e`, code 113 (0.4.0,
   `8123f5bb…`) from `04db476`, code 114 (0.4.1, `c8649669…`) from `420b854`, code 120 (0.4.2, `6c9f27b3…`) from the 0.4.2
-  commit (`d2c0bb6`), code 129 (0.4.3, `d7d8561a…`) from `fdaae1b`, code 130 (0.4.4, `6456bbd4…`) from `2716d1b` (DEPLOY.md checksum table). 0.4.2 refuses any borrow on an
+  commit (`d2c0bb6`), code 129 (0.4.3, `d7d8561a…`) from `fdaae1b`, code 130 (0.4.4, `6456bbd4…`) from `2716d1b`, code 131 (0.4.5, `b2649d74…`) from `1510f95` (DEPLOY.md checksum table). 0.4.2 refuses any borrow on an
   ME ID with a loan past due + grace (`PastGrace`), marked or not (`tests_overdue.rs`). 0.4.3 (`tests_score_tier.rs`): the
   score caps the tier (`score.rs` `TIER_MIN_SCORE` [0, 300, 400], Eddy's rule), the credit query shows `available` 0
   while a loan is past grace (its keys never change: deployed readers deny unknown fields), and no promotion meanwhile

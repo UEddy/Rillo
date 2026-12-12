@@ -1,7 +1,7 @@
 import { useEffect, useRef } from "preact/hooks";
 import { api } from "../contract/api";
 import type { AgentLine, Config, CreditResponse, Loan } from "../contract/types";
-import { ladderState, PROMOTION_WORDS, effectiveTier, scoreForNext, pastGraceLoan, TIER_MIN_SCORE } from "../contract/promotion";
+import { ladderState, PROMOTION_WORDS, effectiveTier, scoreForNext, pastGraceLoan, TIER_MIN_SCORE, rawScore } from "../contract/promotion";
 import { Ladder, Locks } from "../components/Ladder";
 import { Addr, Loading, Notice, ReadError, TxLink } from "../components/ui";
 import { Lookup, Tries } from "./Home";
@@ -22,6 +22,8 @@ interface ScoreData {
   line?: AgentLine | null;
   /** Set when the address is an ME ID's EVM sub-account linked to Rillo (0.4.0): its main account. */
   linkedTo?: string;
+  /** Loans whose repayment booked a default (0.4.4). */
+  booked?: number[];
 }
 
 async function load(address: string): Promise<ScoreData> {
@@ -41,12 +43,13 @@ async function load(address: string): Promise<ScoreData> {
   const id = await a.meId(linkedTo ?? address);
   const me = linkedTo ? null : id;
   if (!id) return { me, cfg, loans: [], last: null, line: await a.agentLine(address).catch(() => null) };
-  const [loans, last, byDid] = await Promise.all([
+  const [loans, last, byDid, booked] = await Promise.all([
     a.loansByDid(id.did),
     a.lastPromotion(id.did).catch(() => null),
     a.creditByDid(id.did).catch(() => undefined),
+    a.bookedDefaults(id.did).catch(() => [] as number[]),
   ]);
-  return { me: id, cfg, credit, loans, last, byDid, linkedTo };
+  return { me: id, cfg, credit, loans, last, byDid, linkedTo, booked };
 }
 
 const STATUS: Record<string, [string, string]> = {
@@ -243,7 +246,7 @@ function Body({ d, now, address }: { d: ScoreData; now: number; address: string 
               : credit.frozen
                 ? "Next step"
                 : state.locks.some((l) => l.key === "score")
-                  ? `Next: a score of ${scoreForNext(state.tier, b.score).need}`
+                  ? `Next: a score of ${scoreForNext(state.tier, b.score, rawScore(b)).need}`
                   : `Next tier: ${mecNumber(cfg.limit_ladder[state.tier + 1])} MEC`}
           </h2>
           <Locks state={state} />
@@ -346,7 +349,10 @@ function Body({ d, now, address }: { d: ScoreData; now: number; address: string 
                 .map((l) => {
                   const due = tsToMs(l.due_at);
                   const late = l.status === "repaid" && l.closed_at != null && tsToMs(l.closed_at) > due;
-                  const [word, tone] = late ? ["Repaid late", "warn"] : (STATUS[l.status] ?? [l.status, ""]);
+                  // 0.4.4: repaid by its borrower after due + grace books a default; the repayment says so
+                  // (default_booked). The vault's money, there before grace ended, settles one late instead.
+                  const booked = late && (d.booked ?? []).includes(l.id);
+                  const [word, tone] = booked ? ["Repaid after grace: default booked", "bad"] : late ? ["Repaid late", "warn"] : (STATUS[l.status] ?? [l.status, ""]);
                   return (
                     <li key={l.id}>
                       <span class="k">
