@@ -42,6 +42,8 @@ export interface Api {
   creditByDid(did: string): Promise<CreditResponse>;
   loansByDid(did: string): Promise<Loan[]>;
   lastPromotion(did: string): Promise<LastPromotion | null>;
+  /** Loans of this ME ID whose repayment booked a default (0.4.4: repaid by the borrower after due + grace). */
+  bookedDefaults(did: string): Promise<number[]>;
   lender(address: string): Promise<LenderResponse>;
   vault(did: string): Promise<string>;
   agentLinesByDid(did: string): Promise<AgentLine[]>;
@@ -99,6 +101,7 @@ const mockApi: Api = {
   },
   loansByDid: (d) => delay(M.mockLoans[d] ?? []),
   lastPromotion: (d) => delay(M.mockLastPromotion[d] ?? null),
+  bookedDefaults: () => delay([]),
   lender: (a) =>
     delay(
       M.mockLender[a] ?? { address: a, senior_shares: "0", senior_value: "0", first_loss_shares: "0", first_loss_value: "0", senior_unlocks_at: null, first_loss_unlocks_at: null },
@@ -244,12 +247,17 @@ function liveApi(contract: string): Api {
       const t = txs[0];
       if (!t) return null;
       return {
-        promotion: lcd.wasmAttr(t.events, "promotion") ?? "none",
+        // 0.4.4: a repayment after grace books a default; say that, not the promotion attribute
+        promotion: lcd.wasmAttr(t.events, "default_booked") === "true" ? "default_booked" : (lcd.wasmAttr(t.events, "promotion") ?? "none"),
         timeMs: Date.parse(t.timestamp),
         loanId: Number(lcd.wasmAttr(t.events, "loan_id") ?? 0),
         hash: t.txhash,
       };
     },
+    bookedDefaults: async (d) =>
+      (await lcd.repaymentsFor(contract, d, 50))
+        .filter((t) => lcd.wasmAttr(t.events, "default_booked") === "true")
+        .map((t) => Number(lcd.wasmAttr(t.events, "loan_id") ?? 0)),
     lender: (a) => lcd.smart<LenderResponse>(contract, { lender: { address: a } }),
     vault: (d) => lcd.smart<string>(contract, { vault: { did: d } }),
     agentLinesByDid: async (d) => (await lcd.smart<AgentLinesResponse>(contract, { agent_lines_by_did: { did: d } })).lines,

@@ -3,8 +3,8 @@
 Scope: `contracts/rillo-credit` (CosmWasm, cosmwasm-std 1.5, for ME Hub: wasmd v0.43,
 wasmvm 1.4.1), from main at `9b93f85` to version 0.2.0 on branch `harden-contract`
 (reviewed 2026-12-01), then 0.3.0 on branch `agent-accept-multisig`: the agent's accept
-step and the 2-of-3 multisig admin (reviewed 2026-12-03, §Version 0.3.0), and on through 0.4.4
-(§Version 0.3.1 to §Version 0.4.4).
+step and the 2-of-3 multisig admin (reviewed 2026-12-03, §Version 0.3.0), and on through 0.4.5
+(§Version 0.3.1 to §Version 0.4.5).
 **The contract is unaudited by any third party.** Nothing here is a substitute for a
 professional audit before mainnet money.
 
@@ -390,6 +390,38 @@ active one.
   - The second borrower's small loan ran past grace. The vault top-up was refused, and the repayment
     reported `default_booked: true`.
 
+## Version 0.4.5: vault money stays put once grace is over
+
+**Findings (independent review, judge round 13, 2026-12-12).**
+1. A borrower could withdraw its vault while a loan was past grace. MarkDefault spends the vault before booking a
+   loss, so taking the money out first moved that loss onto first-loss lenders.
+2. Known limit 19 said AutoRepay refuses past grace, but it refused only when a *different* loan of the ME ID was
+   past grace (`defaultable_sibling` skips the loan itself). The judge's case: fund the vault in the last second of
+   grace, then call AutoRepay an hour after grace. The loan closed late.
+3. The credit query's `next_tier_limit` was the ladder entry above the tier held. For a record its score holds
+   down (tier 2, score 300) that is 2 MEC, which the record can't reach before 1 MEC.
+
+**Fixes.** The rule is now one sentence: the vault money that counts is what was there when grace ended.
+1. `WithdrawVault` refuses while any loan of the ME ID is past due + grace (`PastGrace`).
+2. `AutoRepay` refuses a loan past its own grace (`PastGrace`). Past grace, a loan is closed only by the borrower's
+   own repayment, which books a default (0.4.4), or by `MarkDefault`, which spends the vault first. If the vault
+   covers the loan, it closes late (`instead_of: default`). The money was in the contract before grace ended, the
+   same as a repayment inside grace. Nothing can be added (0.4.4) or taken out (0.4.5) after that, so the outcome
+   no longer depends on who acts first.
+3. `next_tier_limit` is the ladder entry above the tier the score allows (`effective_tier`). The response keeps
+   its keys.
+
+The `PastGrace` message no longer says "before borrowing again", since it now also refuses vault and AutoRepay
+calls. The keeper sends `MarkDefault`, never AutoRepay, for a loan past grace.
+
+- **Tests** (`tests_after_grace.rs`; each failed on 0.4.4): `vault_money_stays_put_while_a_loan_is_past_grace`,
+  `auto_repay_leaves_a_loan_past_its_own_grace_to_mark_default`, `the_next_tier_limit_is_the_next_one_the_record_can_reach`.
+  Also the keeper's plan test, past grace with vault money.
+- **On chain.** The demo copy moved from code 130 to code 131 through its multisig
+  (`demo/runs/<contract>.migrate-0.4.5.md`). The second borrower filled its vault just before grace ended. Afterwards
+  a withdrawal and an AutoRepay were both refused, and the keeper's MarkDefault closed the loan late from the vault,
+  with no default (`demo/runs/<contract>.vault.md`).
+
 ## The sample pay-later shop (contracts/rillo-paylater 0.1.0)
 
 Not part of Rillo. It is a sample integration that shows another app deciding with a Rillo record:
@@ -516,12 +548,13 @@ the buyer owes the shop. It holds no Rillo power and sends Rillo nothing; it mak
     against the transaction that made them (`npm run judge`), not against today's state.
 19. **A default is booked only when someone marks it, or the borrower repays it late.** CosmWasm has no
     timers, so a loan past due and grace stays `active` until a `MarkDefault` (anyone may send it; the keeper
-    agent does from `agents.yml`, on since 2026-12-11, hourly when GitHub's scheduler keeps time, which it
-    often doesn't) or, since 0.4.4, the borrower's repayment, which books the default itself, so racing the
-    keeper gains nothing. Until then the loss isn't on the pool's books and the record isn't frozen. What
+    agent does from `agents.yml`, on since 2026-12-11, every 15 minutes when GitHub's scheduler keeps time, which it
+    often doesn't) or, since 0.4.4, the borrower's repayment, which books the default itself. Money already in the
+    vault when grace ended still settles the loan late when MarkDefault spends it, and since 0.4.5 it can't be
+    taken back out, so racing the keeper gains nothing. Until then the loss isn't on the pool's books and the record isn't frozen. What
     still holds without a keeper: since 0.4.2 the ME ID can't borrow again (`PastGrace`), since 0.4.3 the
-    credit query shows it no free credit and its tier can't rise, since 0.4.4 it can't verify a commitment or fund its vault, `AutoRepay`
-    refuses, and a lender's exit prices overdue principal as written down (A3), so leavers don't push the
+    credit query shows it no free credit and its tier can't rise, since 0.4.4 it can't verify a commitment or fund its vault, since 0.4.5 it can't withdraw the vault and
+    `AutoRepay` refuses that loan (before 0.4.5 it refused only for another loan past grace), and a lender's exit prices overdue principal as written down (A3), so leavers don't push the
     unbooked loss onto stayers. A pool with no keeper at all reports its first-loss layer as healthier
     than it is until someone marks the loan.
 
@@ -534,7 +567,9 @@ the buyer owes the shop. It holds no Rillo power and sends Rillo nothing; it mak
   - the deploy and the multisig handover;
   - the 26-step lifecycle (25 sent);
   - six wallet-signed loans;
-  - the 0.3.1, 0.4.0, 0.4.1, 0.4.2, 0.4.3 and 0.4.4 migrations;
+  - the 0.3.1, 0.4.0, 0.4.1, 0.4.2, 0.4.3, 0.4.4 and 0.4.5 migrations;
+  - vault money past grace: a refused withdrawal and AutoRepay, and MarkDefault settling the loan late from the
+    vault (0.4.5);
   - a promotion refused for the score, a vault top-up refused past grace and a repayment after grace
     booked as a default (0.4.4);
   - a loan left past grace, unmarked, by a second ME ID: the credit query's zero, `PastGrace`, the shop's
