@@ -19,10 +19,10 @@ use crate::pool::{
 };
 use crate::score::{available_credit, compute, credit_limit, effective_tier};
 use crate::state::{
-    AgentLine, Commitment, Config, CreditRecord, LineOffer, Loan, LoanStatus, Pool, Tranche, ACTIVE_BY_DUE,
-    CONFIG, JUNIOR, LINES, LINES_BY_DID, LOANS, LOANS_BY_DID, LOAN_SEQ, OFFERS, OFFERS_BY_AGENT,
-    PENDING_ADMIN, POOL, RECORDS, SENIOR, SHARES, TRANCHE_JUNIOR, TRANCHE_SENIOR, UNLOCKS_AT,
-    COMMITMENTS, VAULTS, WALLET_LINKS,
+    AgentLine, Commitment, Config, CreditRecord, LineOffer, Loan, LoanStatus, Pool, Tranche,
+    ACTIVE_BY_DUE, COMMITMENTS, CONFIG, JUNIOR, LINES, LINES_BY_DID, LOANS, LOANS_BY_DID, LOAN_SEQ,
+    OFFERS, OFFERS_BY_AGENT, PENDING_ADMIN, POOL, RECORDS, SENIOR, SHARES, TRANCHE_JUNIOR,
+    TRANCHE_SENIOR, UNLOCKS_AT, VAULTS, WALLET_LINKS,
 };
 
 const CONTRACT_NAME: &str = "crates.io:rillo-credit";
