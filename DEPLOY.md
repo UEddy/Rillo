@@ -44,7 +44,7 @@ cosmwasm-check --available-capabilities \
   `CARGO_HTTP_CAINFO` and `HTTPS_PROXY` on the `docker run`
   (`DOCKER_EXTRA` for `build-multisig.sh`).
 
-Reference builds (`artifacts/checksums.txt`, built 2026-12-03 with `cosmwasm/optimizer:0.16.1` pinned by digest;
+Reference builds (`artifacts/checksums.txt`, each built on the date in its row with `cosmwasm/optimizer:0.16.1` pinned by digest;
 both pass `cosmwasm-check 1.4.1` with the chain's capabilities):
 
 | File | sha256 | Bytes | Source |
@@ -59,7 +59,7 @@ both pass `cosmwasm-check 1.4.1` with the chain's capabilities):
 | `rillo_credit.wasm` 0.3.1 | `ae5897175678034b3ba30f01bc17848a8e1c27c6b01acc2d03befaea6069a22e` | 504,862 (164,721 gzip -9) | commit `f7c3f1e`, 0.3.1: reads ME fixed deposits through med v2.0.20's `FixedDepositForSctPrompt`, code 111 (built 2026-12-10) |
 | `rillo_credit.wasm` 0.3.0 | `4b6ea16d2e347a028fe56c3676f402f3d2cb15e78bf1f74bde87327d247e6401` | 504,342 (164,747 gzip -9) | superseded: its commitment check can't read a fixed deposit on testnet since med v2.0.20 (§6); was testnet code 110 |
 | `rillo_paylater.wasm` 0.1.0 | `61d8a796e9580b8a8e9b831af3bd2c5a05b4b2b86407f7528357433878e4751e` | 266,073 (96,868 gzip -9) | commit `f7c3f1e`, `contracts/rillo-paylater`: the sample shop that reads Rillo, testnet code 112, the live shop (built 2026-12-11) |
-| `rillo_paylater.wasm` 0.1.0, rebuilt | `72dccf4e67477fd4e97adb787d5ba6f6eb7e4dc05a803eeb870b124596ca9d24` | 266,291 (96,922 gzip -9) | this repo: the same shop source, built against this Rillo's crate (one more query variant since 0.3.1, and Rillo's own line numbers), so the bytes differ. Not uploaded: the live shop stays on code 112 and reads Rillo 0.4.2 unchanged |
+| `rillo_paylater.wasm` 0.1.0, rebuilt | `fa8b791cb58928069864ba898fad09d7b4ad9d64c9db52fbf3a112a901976b0f` | 266,501 (96,878 gzip -9) | this repo (`artifacts/rillo_paylater.wasm`): the same shop source, built against this Rillo's crate (two more query variants since 0.3.1, `linked_wallet` and `commitment`, and Rillo's own line numbers), so the bytes differ. Not uploaded: the live shop stays on code 112 and reads Rillo 0.4.6 unchanged |
 | `cw3_fixed_multisig.wasm` v1.1.2 | `abd1ee3b8fd33e4b733841ce3f084f42d99284f32c60d92dbb5018924b512ec2` | 287,172 (101,988 gzip -9) | cw-plus tag `v1.1.2`, unmodified source, lockfile `scripts/cw-plus/v1.1.2.Cargo.lock` (built 2026-12-10) |
 
 A comment edit that adds or removes lines in a contract's source changes its wasm (the build keeps
@@ -214,7 +214,7 @@ phrases. It then sends, in this order (each tx link is printed):
 
     Any mismatch prints `NOT HANDED OVER` and exits 1. `--verify <rillo> admin.<name>.json`
     runs the same check later, read-only, with no keys; the signers' file is required, and
-    Rillo's code must be the recorded 0.3.0 build above (`RILLO_SHA256` in
+    Rillo's code must be the current recorded build above, 0.4.6 (`46286419…`, `RILLO_SHA256` in
     `deploy/multisig.mjs`). A `CODE_ID` or `MULTISIG_CODE_ID` given to skip an upload is
     checked against the same hashes before anything is instantiated.
 
@@ -320,6 +320,6 @@ it to code 111 (0.3.1, sha256 `ae589717…`) through the multisig:
 | Signer 2 votes yes | [5E9F2C15…](https://www.explorer-testnet.me/en-US/transactions/5E9F2C15E56F7C86C4E3AF70D0F7AF016F9DA5392E9604008D0D265AF6302078?netType=hub) |
 | The multisig executes: 0.3.0 -> 0.3.1 | [5D030478…](https://www.explorer-testnet.me/en-US/transactions/5D03047815190A984DEB5D32258F439A71245BE0289CC2DD12C5C28DD59DD635?netType=hub) |
 
-`--verify` now expects 0.3.1's hash. `node deploy/migrate.mjs <rillo> <admin.json> --check` runs
+`--verify` then expected 0.3.1's hash; it now expects 0.4.6's. `node deploy/migrate.mjs <rillo> <admin.json> --check` runs
 the same preflight with no keys.
 
