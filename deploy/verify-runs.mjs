@@ -157,7 +157,7 @@ const EXPECT = [
   [/^sub_account$/, "MsgCreateSubAccount"],
   [/^(gas|fund_lender)$/, "MsgSend"],
   [/^grant_gas$/, "MsgGrantAllowance"],
-  [/^fixed_deposit$/, "MsgDoFixedDepositForSctPrompt"],
+  [/^fixed_deposit(_main)?$/, "MsgDoFixedDepositForSctPrompt"],
   [/^upload$/, "MsgStoreCode"],
   [/^instantiate$/, "MsgInstantiateContract"],
   [/^underwriter_/, "set_cap"],
@@ -171,7 +171,7 @@ const EXPECT = [
   [/^revoke_agent_line$/, "revoke_agent_line"],
   [/^unlink$/, "unlink_wallet"],
   [/^(link|relink|link_stranger)$/, "link_wallet"],
-  [/^(refused_foreign_deposit|verify_commitment)$/, "verify_commitment"],
+  [/^(refused_foreign_deposit|refused_stack|verify_commitment|renew)$/, "verify_commitment"],
   [/^(checkout|checkout_main|refused_(over_limit|no_me_id|open_order|overdue|checkout))$/, "checkout"],
   [/^pay$/, "pay"],
   [/^fund$/, "fund"],
@@ -181,7 +181,7 @@ const EXPECT = [
 ];
 // records whose step ids mean something else: the overdue run's "fund" is the gas money the deployer sends,
 // the vault run's "fund" fills the repayment vault
-const EXPECT_IN = { overdue: { fund: "MsgSend" }, vault: { fund: "fund_vault" } };
+const EXPECT_IN = { overdue: { fund: "MsgSend" }, vault: { fund: "fund_vault" }, renew: { fund: "MsgSend" } };
 const expectedKind = (id, file = "") =>
   EXPECT_IN[file.match(/\.([a-z0-9.-]+)\.json$/)?.[1]]?.[id] ?? EXPECT.find(([re]) => re.test(id ?? ""))?.[1] ?? null;
 /** What a tx sent: each contract message's key and each message's type name. */
@@ -274,7 +274,8 @@ function claimProblems(text, t) {
   const body = text.replace(/\b(me1[0-9a-z]{38,58})\b/g, "").replace(/\bME ID \d+/g, "")
     // "tier 0 → 1" claims the after value; "the 0.25 MEC limit" is context, not something the tx sends
     .replace(/\b(tier|score) \d+ (?:→|->) (\d+)/g, "$1 $2")
-    .replace(/\d+(?:\.\d+)? MEC limit\b|\blimit (?:of )?\d+(?:\.\d+)? MEC\b/g, "").replace(/\d{4}-\d\d-\d\dT[\d:.]+Z/g, "");
+    .replace(/\d+(?:\.\d+)? MEC limit\b|\blimit (?:of )?\d+(?:\.\d+)? MEC\b/g, "").replace(/\d{4}-\d\d-\d\dT[\d:.]+Z/g, "")
+    .replace(/\bsha256 [0-9a-f]{8,64}…?/g, ""); // a code hash, not a figure (46286419… is all digits)
   for (const m of body.matchAll(/(\d+(?:\.\d+)?) MEC\b/g)) {
     const umec = String(Math.round(Number(m[1]) * 1e8));
     if (!has(umec) && !blob.includes(`${m[1]} MEC`)) out.push(`${m[1]} MEC, which ${t.txhash.slice(0, 10)}… doesn't carry`);
@@ -508,7 +509,8 @@ for (const f of readdirSync(runsDir).filter((x) => x.endsWith(".json")).sort()) 
 // 6. explorer links in the Markdown
 say("\nExplorer links in the docs (*.md)");
 const mdFiles = [];
-const skip = new Set(["node_modules", "target", ".git", "dist", "dist-mepass", "release"]);
+// local tool folders (.claude holds worktrees with stale copies) are not the repo (judge 15)
+const skip = new Set(["node_modules", "target", ".git", ".claude", "dist", "dist-mepass", "release"]);
 (function find(dir) {
   for (const e of readdirSync(dir)) {
     if (skip.has(e)) continue;
@@ -557,7 +559,7 @@ function headerRole(label, roles) {
 const headers = [];
 const sender = (t) => {
   const m = t.tx.body.messages[0] ?? {};
-  return m.sender ?? m.from_address ?? m.creator ?? m.granter ?? m.owner ?? m.depositor ?? null;
+  return m.sender ?? m.from_address ?? m.creator ?? m.granter ?? m.owner ?? m.depositor ?? m.account ?? null; // account: x/wstaking fixed deposits
 };
 for (const p of mdFiles.sort()) {
   const roles = rolesFor(p);
@@ -696,7 +698,7 @@ for (const [hash, p] of txCache) {
 say(`  ok   messages: ${[...kinds].sort((a, b) => b[1] - a[1]).map(([k, n]) => `${k} ${n}`).join(", ")}`);
 const firstSender = (t) => {
   const m = t.tx.body.messages[0];
-  return m.sender ?? m.from_address ?? m.creator ?? m.granter ?? m.owner ?? m.depositor ?? null;
+  return m.sender ?? m.from_address ?? m.creator ?? m.granter ?? m.owner ?? m.depositor ?? m.account ?? null; // account: x/wstaking fixed deposits
 };
 const keyType = (t) => t.tx.auth_info.signer_infos[0]?.public_key?.["@type"] ?? "";
 let keyOk = 0;

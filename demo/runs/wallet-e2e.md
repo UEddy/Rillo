@@ -26,6 +26,15 @@ How it ran:
 | 22:46:30 | 5780609 | `rillo app: borrow` | loan #7 opened, 0.1 MEC | [A91357FE…](https://www.explorer-testnet.me/en-US/transactions/A91357FE93C36DA9C96520B51510484B293A2BC1971571AE21E70B2878F01903?netType=hub) |
 | 22:47:24 | 5780620 | `rillo app: repay` | loan #7 repaid on time, `promotion=low_utilization` | [44E10C11…](https://www.explorer-testnet.me/en-US/transactions/44E10C11E4CA7133E8E4A4CA4667894ACB70EBB214D19A75A9B757C77C9A4ECA?netType=hub) |
 
+What the chain can and cannot show. A transaction does not name the wallet that signed it, so the chain
+alone can't prove these six came from Meta Earth Wallet rather than a script holding the same key. Two
+things do differ from the scripted runs, and anyone can check them on the LCD: the memo is the app's
+`rillo app: …`, and the fee is the wallet's own choice: 10,009 to 10,900 umec on about 451,000 to
+455,000 gas. The repo's scripts pay 0.02 umec per unit of gas but never less than the 10,000 umec floor
+(`feeFor` in `deploy/lib.mjs`), which at that gas is exactly 10,000. A script could copy both, so read them
+as a fingerprint, not a proof. `npm run judge` checks these six against the
+chain like every other record.
+
 The app refused two requests before any signature, because the chain's simulation said no. It showed
 the contract's own reason:
 - 0.25 MEC: "requested 25250000 exceeds available credit 25000000". The underwriter's cap from

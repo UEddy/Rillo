@@ -256,6 +256,11 @@ export type QueryMsg =
       linked_wallet: {
         address: string;
       };
+    }
+  | {
+      commitment: {
+        did: string;
+      };
     };
 /**
  * A human readable address.
@@ -277,6 +282,11 @@ export type Addr = string;
 export type Nullable_LineOffer = LineOffer | null;
 /**
  * This interface was referenced by `RilloContract`'s JSON-Schema
+ * via the `definition` "Nullable_Commitment".
+ */
+export type Nullable_Commitment = Commitment | null;
+/**
+ * This interface was referenced by `RilloContract`'s JSON-Schema
  * via the `definition` "Nullable_Addr".
  */
 export type Nullable_Addr = Addr | null;
@@ -294,6 +304,7 @@ export interface RilloContract {
   response_to_agent_line_offer?: Nullable_LineOffer;
   response_to_agent_line_offers?: LineOffersResponse;
   response_to_agent_lines_by_did?: AgentLinesResponse;
+  response_to_commitment?: Nullable_Commitment;
   response_to_config?: Config;
   response_to_credit?: CreditResponse;
   response_to_credit_by_address?: CreditResponse;
@@ -418,6 +429,19 @@ export interface AgentLinesResponse {
    * Offers from this ME ID still waiting for their agent to accept.
    */
   offers: LineOffer[];
+}
+/**
+ * 0.4.6: which fixed deposit backs a commitment bonus, and until when ME holds it.
+ *
+ * This interface was referenced by `RilloContract`'s JSON-Schema
+ * via the `definition` "Commitment".
+ */
+export interface Commitment {
+  /**
+   * 0 for a commitment verified before 0.4.6, which never stored its deposit
+   */
+  fixed_deposit_id: number;
+  locked_until: Timestamp;
 }
 /**
  * This interface was referenced by `RilloContract`'s JSON-Schema

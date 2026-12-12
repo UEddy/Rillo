@@ -17,7 +17,9 @@ export function FaqList() {
         <dt>How does my limit grow?</dt>
         <dd>
           Four tiers: 5, 20, 50 and 150 USDT. You move up one when you repay on time a loan that used half your limit or more and stayed open 7
-          days, at least 7 days after your last step up. A late payment drops a tier; a default sends you back to tier 0. The live testnet demo
+          days, at least 7 days after your last step up, with no other loan past its grace period. Tiers 2 and 3 also need a score of 400:
+          below that your limit stays at tier 1's. A late payment drops a tier; a default sends you back to tier 0, and so does repaying after
+          the 7 days' grace. A locked ME fixed deposit adds 30 to the score while ME holds it. The live testnet demo
           lends test MEC instead: 0.2, 0.5, 1 and 2 MEC, with minutes in place of days, so a whole run fits in half an hour.
         </dd>
       </div>

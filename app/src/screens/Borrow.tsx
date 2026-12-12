@@ -603,10 +603,12 @@ async function sctReadable(id: string): Promise<boolean> {
 
 function CommitPanel({ w, d, address, onDone }: { w: WalletState; d: Account; address: string; onDone: () => void }) {
   const cfg = d.cfg;
-  const used = !!d.credit?.record.commitment_verified;
+  // 0.4.6: the record says whether a commitment counts now; the bonus lasts while ME holds the deposit
+  const counts = !!d.credit?.record.commitment_verified;
+  const held = useAsync(() => (d.credit ? api().commitment(d.credit.did) : Promise.resolve(null)), [d.credit?.did]);
   const deps = useAsync(async (): Promise<FixedDeposit[]> => {
-    // nothing to read once the bonus is used, and mock mode has no deposits
-    if (api().mock || used) return [];
+    // nothing to read while a commitment counts, and mock mode has no deposits
+    if (api().mock || counts) return [];
     // me-hub proto/metaearth/wstaking/query.proto: FixedDepositByAcct, query_type NOT_EXPIRED
     const r = await fetch(`${LCD}/metaearth/wstaking/fixed_deposit_by_acct/${address}/NOT_EXPIRED`);
     if (!r.ok) throw new Error("Couldn't read your fixed deposits from the chain.");
@@ -614,13 +616,21 @@ function CommitPanel({ w, d, address, onDone }: { w: WalletState; d: Account; ad
     return Promise.all(list.map(async (f) => ({ ...f, readable: await sctReadable(f.id).catch(() => false) })));
   }, [address]);
   const [id, setId] = useState<string | null>(null);
-  if (used) return <p>This ME ID already used its commitment bonus (+30 to the score).</p>;
+  const until = held.state === "ok" && held.data ? Number(held.data.locked_until) / 1e6 : null;
+  if (counts)
+    return (
+      <p>
+        Your commitment counts: +30 to the score{until ? ` until ${when(until)}, when ME releases the deposit` : " while ME holds the deposit"}. After
+        that the +30 drops off, and a new locked deposit brings it back.
+      </p>
+    );
   const min = BigInt(cfg.commitment_min_amount);
+  const renewal = held.state === "ok" && !!held.data;
   return (
     <>
       <p>
-        Show an ME fixed deposit of {mecNumber(min)} MEC or more, still locked: +30 score once, and tier 0 becomes tier 1. The contract only
-        reads it.
+        Show an ME fixed deposit of {mecNumber(min)} MEC or more, locked at least one more loan term: +30 score for as long as ME holds it
+        {renewal ? ". Your earlier one has unlocked, so this renews it." : ", and tier 0 becomes tier 1 the first time."} The contract only reads it.
       </p>
       {!api().mock && (
         <p class="small muted">
@@ -674,7 +684,8 @@ function CommitPanel({ w, d, address, onDone }: { w: WalletState; d: Account; ad
               onDone={onDone}
               describe={(ev) => (
                 <P>
-                  Your score becomes {wasmAttr(ev, "score")} and your tier {wasmAttr(ev, "tier")}. The deposit stays where it is.
+                  Your score becomes {wasmAttr(ev, "score")} and your tier {wasmAttr(ev, "tier")}. The +30 counts until{" "}
+                  {when(Number(wasmAttr(ev, "locked_until") ?? "0") * 1000)}. The deposit stays where it is.
                 </P>
               )}
             />
