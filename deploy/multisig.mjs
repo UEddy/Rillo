@@ -121,7 +121,7 @@ export async function migrateThroughMultisig({ rillo, multisig, newCodeId, exec 
 }
 
 /**
- * rillo_credit.wasm 0.4.4 with optimizer 0.16.1 (DEPLOY.md §1); --verify checks the chain's copy.
+ * rillo_credit.wasm 0.4.6 (code 132) with optimizer 0.16.1 (DEPLOY.md §1); --verify checks the chain's copy.
  * 0.3.0 was 4b6ea16d... (code 110), 0.3.1 ae589717... (code 111), 0.4.0 8123f5bb... (code 113),
  * 0.4.1 c8649669... (code 114), 0.4.2 6c9f27b3... (code 120), 0.4.3 d7d8561a... (code 129), 0.4.4 6456bbd4... (code 130), 0.4.5 b2649d74... (code 131).
  */

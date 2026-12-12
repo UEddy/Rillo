@@ -62,6 +62,10 @@ professional audit before mainnet money.
    - an agent line, from open to reuse;
    - the admin side, with a loss that reaches senior and a write-off.
 
+7. **Independent judge rounds.** From 0.4.1 on, the findings came from fresh AI agents judging the whole project
+   against the hackathon rubric, each starting cold. Each version section below names the round that found its
+   issue, and every fix has a test that failed first.
+
 Fix commits on `harden-contract`: **`6dae2dd`** (round 1: F and A) and **`fd2f4db`**
 (round 2: B).
 
@@ -578,8 +582,8 @@ the buyer owes the shop. It holds no Rillo power and sends Rillo nothing; it mak
     against the transaction that made them (`npm run judge`), not against today's state.
 19. **A default is booked only when someone marks it, or the borrower repays it late.** CosmWasm has no
     timers, so a loan past due and grace stays `active` until a `MarkDefault` (anyone may send it; the keeper
-    agent does from `agents.yml`, on since 2026-12-11, every 15 minutes when GitHub's scheduler keeps time, which it
-    often doesn't) or, since 0.4.4, the borrower's repayment, which books the default itself. Money already in the
+    agent does from `agents.yml`, on since 2026-12-11: every 15 minutes when GitHub's scheduler keeps time, which it
+    often doesn't, and on every push to main) or, since 0.4.4, the borrower's repayment, which books the default itself. Money already in the
     vault when grace ended still settles the loan late when MarkDefault spends it, and since 0.4.5 it can't be
     taken back out, so racing the keeper gains nothing. Until then the loss isn't on the pool's books and the record isn't frozen. What
     still holds without a keeper: since 0.4.2 the ME ID can't borrow again (`PastGrace`), since 0.4.3 the
@@ -587,6 +591,10 @@ the buyer owes the shop. It holds no Rillo power and sends Rillo nothing; it mak
     `AutoRepay` refuses that loan (before 0.4.5 it refused only for another loan past grace), and a lender's exit prices overdue principal as written down (A3), so leavers don't push the
     unbooked loss onto stayers. A pool with no keeper at all reports its first-loss layer as healthier
     than it is until someone marks the loan.
+20. **A commitment shows locked money; it doesn't secure the loan.** The ME fixed deposit stays the borrower's,
+    and Rillo can't hold or take it. Since 0.4.6 its +30 counts only while ME keeps the deposit locked, so it
+    measures money set aside now, not a promise. A borrower who defaults keeps the deposit; what the default costs
+    is the record (Version 0.4.6).
 
 ## Not verified
 

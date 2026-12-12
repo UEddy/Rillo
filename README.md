@@ -48,6 +48,7 @@ number of loans its run records show repaid on time: several of them used less t
 4. **Nothing overdue:** no other loan of the ME ID is past due and grace (0.4.3).
 5. **The score allows it:** the new tier's limit is one the score can use, so tier 2 and up need a
    score of 400 (0.4.4). The promotion comes on the repayment that reaches it.
+6. **Not frozen:** no defaulted loan of the ME ID is unpaid. (And the tier isn't already the top one.)
 
 Together these stop bust-out farming, where someone climbs every tier in minutes with
 quick borrow-and-repay rounds and then defaults on the top limit. Reaching the top tier
@@ -56,15 +57,18 @@ takes at least three 7-day loans. Each repayment reports a `promotion` attribute
 `credit` query returns `next_promotion_after`. A late repayment costs one tier. A repayment after due and
 grace is a default (0.4.4): +1 default, which is permanent, and the tier back to 0, whether or not a keeper
 marked it first (`default_booked` on the repayment). Money already in the repayment vault when grace ends still
-settles the loan as late, and from then on it can't be taken back out (0.4.5). A
-verified ME fixed deposit can unlock tier 1 once, and that counts as a promotion for the
-cooldown. Its +30 counts only while the deposit stays locked; when it unlocks the +30 lapses, and a new
-locked deposit renews it without another step up (0.4.6). The deposit must stay locked at least one more loan term (14 days); testnet's only
-fixed-deposit term is 1 day, so on testnet this works on the demo copy only (SECURITY.md Known limit 14).
+settles the loan as late, and from then on it can't be taken back out (0.4.5).
+
+**The commitment bonus.** A borrower can show an ME fixed deposit (ME Hub's own savings product) that stays locked
+at least one more loan term (14 days). It adds +30 to the score, and the first one also lifts tier 0 to 1, once,
+which counts as a promotion for the cooldown. Since 0.4.6 the +30 counts only while the deposit stays locked: when
+it unlocks the +30 lapses on its own, and a new locked deposit renews it without another step up. One counts at a
+time. Testnet's only fixed-deposit term is 1 day, so on testnet this works on the demo copy only (SECURITY.md Known
+limit 14).
 
 **The score.** A transparent 300-850 number computed only from the ME ID's on-chain
 record. It starts at 500:
-- +25 per on-time repayment, up to +300,
+- +25 per on-time repayment that used at least half the limit, up to +300,
 - +30 for the commitment bonus, while its ME fixed deposit is locked (0.4.6),
 - −30 per late repayment,
 - −150 per default, which is permanent,
@@ -163,18 +167,22 @@ can be shown on testnet in about 25 minutes. The product's terms are the real se
   - `contract.rs`: messages and rules.
   - `tests.rs`: the harness: a mock ME Hub that answers the Stargate queries the way the
     chain does, a simulated bank, and every invariant checked after every message.
-  - `tests_attacks.rs`, `tests_audit.rs`, `tests_audit2.rs`: one test per attack and per
-    finding of two hostile reviews by separate AI agents (not a third-party audit; SECURITY.md). `tests_lifecycle.rs`: full lifecycles.
-    `tests_props.rs`: random action sequences (proptest). `tests_link.rs`: linked wallets (0.4.0).
+  - `tests_attacks.rs`, `tests_audit.rs`, `tests_audit2.rs`, `tests_audit3.rs`: one test per attack and per
+    finding of the hostile reviews by separate AI agents (not a third-party audit; SECURITY.md). `tests_lifecycle.rs`: full lifecycles.
+    `tests_props.rs`: random action sequences (proptest). `tests_accept.rs`: agent lines need the agent's acceptance.
+    `tests_link.rs`: linked wallets (0.4.0, 0.4.1). `tests_overdue.rs`, `tests_score_tier.rs`, `tests_after_grace.rs`,
+    `tests_commitment.rs`: the rules of 0.4.2 to 0.4.6. `tests_multisig.rs`: the real cw3 multisig admin in cw-multi-test.
 - [SECURITY.md](SECURITY.md): every finding, its proof test, its fix, and the known limits.
   The contract is unaudited by any third party.
 - `contracts/rillo-paylater/`: a sample shop's pay-later contract that decides with a Rillo record
-  (one `credit_by_address` query, Rillo's own message types). Its 14 tests run it next to the real Rillo
+  (one `credit_by_address` query, Rillo's own message types). Its 15 tests run it next to the real Rillo
   contract in cw-multi-test. SECURITY.md has its rules and limits.
-- `deploy/`: upload and instantiate on testnet (`deploy.mjs <config.json>`), and the two
-  configs. See [DEPLOY.md](DEPLOY.md).
+- `deploy/`: upload and instantiate on testnet (`deploy.mjs <config.json>`), the two configs, upgrades through the
+  multisig (`migrate.mjs`) and the keyless check of every record against the chain (`verify-runs.mjs`, `npm run judge`).
+  See [DEPLOY.md](DEPLOY.md).
 - `demo/run.mjs`: runs the full lifecycle against the demo copy and prints every tx with
-  an explorer link. See [DEMO.md](DEMO.md). `demo/link.mjs` runs the linked-wallet record, with the
+  an explorer link. See [DEMO.md](DEMO.md). The other scripts in `demo/` each make one record in `demo/runs/`, and each
+  record says what made it (a script, `deploy/migrate.mjs`, or the web app with Meta Earth Wallet). `demo/link.mjs` runs the linked-wallet record, with the
   EVM wallet signing through `deploy/ethsign.mjs` (eth_secp256k1 for Cosmos txs, tested against a me-hub vector).
 - `agents/`: the underwriting agent, the keeper and the MCP server that gives an AI agent
   its Rillo line as tools. Only the underwriter uses a model, and only to word its
@@ -229,7 +237,7 @@ The demo copy (shortened terms, DEMO.md) runs on `mechain_400-1`:
   A lender adds 0.85 MEC (first-loss first). Rillo's sponsor key (the deployer key, in this demo) grants the borrower gas through x/feegrant
   (contract calls only, 0.01 MEC cap, 7 days). The borrower borrows half the 0.5 MEC limit and repays on time
   with `fee.granter` set, so the loan cost them the 1% fee and nothing else. That repayment promoted them to
-  tier 2 (1 MEC limit, score 425).
+  tier 2 (1 MEC limit, score 425 at the time; the later runs moved this record, SECURITY.md Known limit 18).
 - **Another app on the same record:** [`demo/runs/me170zs9uj….paylater.md`](demo/runs/me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu.paylater.md).
   A sample shop's pay-later contract (its own code, code 112) fronts a seller from its float and lets the buyer pay
   later. Before each order it makes one `credit_by_address` query: no ME ID, an unpaid Rillo default or a tier under 1
