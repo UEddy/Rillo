@@ -122,6 +122,16 @@ they hold. That makes small, uncollateralised loans possible:
   That is a thin margin, and it is why limits start at 5 USDT and grow only with qualifying
   on-time repayment. A defaulted ME ID can't borrow again anywhere in Rillo until it repays, and
   money repaid after a default refills senior first.
+- **What a bust-out costs, per verified person.** The fastest honest climb to the top limit is three
+  qualifying loans of at least 7 days each: 2.5, 10 and 25 USDT (half of each limit), so about three weeks and
+  0.375 USDT of fees (a fixed deposit can stand in for the first rung). Then one loan of about 148.5 USDT, the most a
+  150 USDT limit covers with its fee, and a default. The prize is capped at that, per ME ID, by the ladder.
+  The price is the ME ID itself: ME issues one per verified person, the default is permanent on the record,
+  and the ME ID is frozen for every wallet it holds in Rillo and in every app that reads it (`frozen: true`
+  and `available: 0` from `credit_by_address`; the sample shop refuses on exactly that). So Rillo's bet is
+  that a verified identity is worth more to its holder than about 150 USDT. It fails if verified identities
+  can be bought for less, so the ladder's top rung should rise only with evidence that they can't. The pool
+  side is the next point: first-loss sized for the largest single loan.
 - **Sizing the pool so one default doesn't pause it.** New loans stop when first-loss falls under
   10% of the pool. A loss L leaves first-loss F at (F − L)/(P − L), so absorbing L without a pause
   needs F ≥ 0.1·P + 0.9·L. Example: a 1,000 USDT pool absorbs one tier-0 default (about 5 USDT)

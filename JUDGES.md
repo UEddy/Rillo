@@ -36,7 +36,7 @@ in DEPLOY.md's checksum table has that table's sha256 on chain (codes 109 to 114
 with no admin; and every recorded transaction exists with its recorded outcome (the ones in the `demo/runs/*.json`
 records also at their recorded height; the Markdown records hold links only). A step recorded as refused must have failed on chain.
 Each recorded step must also send the message its name says (a "borrow" step sends `borrow`), and every
-figure it states must be on that transaction: "0.05 MEC" as 5000000, the loan, order and proposal ids,
+figure its result states must be on that transaction: "0.05 MEC" as 5000000, the loan, order and proposal ids,
 the promotion, tier and score as the contract's own event attributes, "late" or "on time" as the repay's
 `on_time`, which layer took a loss as `first_loss_absorbed` / `senior_absorbed`, and a record's after-snapshot
 (and `record_after`'s tier) as its last repay reported. A "refused: …" reason must be the chain's own words
@@ -51,7 +51,12 @@ end" line (records with two borrowers) must match that ME ID's readings figure b
 late, frozen, next tier limit), and each ME ID's end reading must match the last transaction that reported its tier and
 score; "default booked" must appear exactly where the tx says `default_booked`; a tier, score or promotion stated for a
 successful tx that reports none fails; a "tier N, score M" in a step title must be the tx's own or a reading the record
-holds; and a stated allowance balance must equal the grant less the sponsored fees.
+holds; a step's title is read too: an MEC amount in it must be on the tx, "half the 0.5 MEC limit" means the tx carries
+half of a limit the ladder has, "(limit X MEC)" must be a limit the named tier can have, "for 7 days" on a fee grant
+must be the grant's expiry, and a MarkDefault the vault covered (`instead_of: default`) must be called closed, not a
+default (nor the reverse); the "code N (x.y.z)" in a record's header must be the code Rillo ran at its last step (the
+contract's on-chain code history) and that code's version in DEPLOY.md; and a stated allowance balance must equal the
+grant less the sponsored fees.
 What it doesn't check is prose outside those shapes: a balance a transcript says is owed, a count such as "3 of the
 last 5", a config value quoted in a sentence, the wording of a reason. For those the JSON records and the chain are
 the source; the Run screen shows the chain's own values. Across all transactions: every contract call goes to this Rillo, the shop or the
@@ -81,6 +86,8 @@ Rillo can only exist on ME, because the thing it lends against is the ME ID.
 - **ME fixed deposits as commitment.** It reads `/metaearth.wstaking.Query/FixedDepositForSctPrompt`
   (falling back to `FixedDeposit` for mainnet's version), checks that the deposit is the sender's own
   (ME's query ignores the address), and that it stays locked one more loan term.
+  It is a one-time signal, not a lien: Rillo can't hold ME's deposit, so once its term ends the borrower can withdraw it,
+  and the +30 and the step to tier 1 stay on the record.
   This found a real chain change: testnet's med v2.0.20 swapped the query, and 0.3.1 handles both.
 - **ME sub-accounts (0.4.0).** An ME ID's EVM wallet (x/kyc `MsgCreateSubAccount`) can link itself.
   Rillo asks ME on every use whether the main account still lists it. On chain, it was signed as
@@ -147,7 +154,8 @@ Every ME behaviour cites the me-hub file it was read from (CLAUDE.md, "Verified 
   first one GitHub's scheduler started on its own (https://github.com/UEddy/Rillo/actions/runs/48872748531, 2026-12-11 20:49) lowered a cap on a loan past due
   (`.agents.md`).
   GitHub starts scheduled workflows when it can: from Dec 2 to Dec 11 it started the then-hourly schedule 19 times
-  (all skipped while it was off). The schedule now asks for every 15 minutes (from main, once merged). Still, treat
+  (all skipped while it was off), and after the 20:49 run it started none of the hourly ones for over ten hours. The
+  schedule asks for every 15 minutes since the merge to main (2026-12-12 07:29 UTC). Still, treat
   it as a sweep that can be hours late, not a timer. Anyone can send MarkDefault, and the contract doesn't wait for
   it: past grace the ME ID can't borrow, promote, add to or take from its vault, and its record shows nothing
   available (SECURITY.md Known limit 19).

@@ -75,7 +75,8 @@ windows equal one loan term: 14 days on the real settings, 600 s on the demo cop
 | Agent line strain | a live agent line is 80% or more used, and within one term at least two agent loans were opened, the latest larger than the one before | 75% |
 | Overdue loan | a loan is past due and unpaid now | 50% |
 
-The lowest cap wins. Caps are rounded down to 0.01 of the display unit.
+The lowest cap wins. Caps are rounded down to 0.01 of the display unit. "The ladder limit" is the limit of the tier the
+score allows (score.rs `effective_tier`, 0.4.3), so a record the score holds below its tier is judged on the limit it can use.
 
 **What it can't do, by construction:**
 - **It never raises a limit.** It proposes a cap only if it is strictly below the
