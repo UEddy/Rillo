@@ -3,8 +3,8 @@
 Scope: `contracts/rillo-credit` (CosmWasm, cosmwasm-std 1.5, for ME Hub: wasmd v0.43,
 wasmvm 1.4.1), from main at `9b93f85` to version 0.2.0 on branch `harden-contract`
 (reviewed 2026-12-01), then 0.3.0 on branch `agent-accept-multisig`: the agent's accept
-step and the 2-of-3 multisig admin (reviewed 2026-12-03, §Version 0.3.0), and on through 0.4.5
-(§Version 0.3.1 to §Version 0.4.5).
+step and the 2-of-3 multisig admin (reviewed 2026-12-03, §Version 0.3.0), and on through 0.4.6
+(§Version 0.3.1 to §Version 0.4.6).
 **The contract is unaudited by any third party.** Nothing here is a substitute for a
 professional audit before mainnet money.
 
@@ -61,6 +61,10 @@ professional audit before mainnet money.
      mid-loan, recovery, climbing again;
    - an agent line, from open to reuse;
    - the admin side, with a loss that reaches senior and a write-off.
+
+7. **Independent judge rounds.** From 0.4.1 on, the findings came from fresh AI agents judging the whole project
+   against the hackathon rubric, each starting cold. Each version section below names the round that found its
+   issue, and every fix has a test that failed first.
 
 Fix commits on `harden-contract`: **`6dae2dd`** (round 1: F and A) and **`fd2f4db`**
 (round 2: B).
@@ -422,6 +426,36 @@ calls. The keeper sends `MarkDefault`, never AutoRepay, for a loan past grace.
   a withdrawal and an AutoRepay were both refused, and the keeper's MarkDefault closed the loan late from the vault,
   with no default (`demo/runs/<contract>.vault.md`).
 
+## Version 0.4.6: a commitment counts while its deposit is locked
+
+**Finding (independent review, judge round 14, 2026-12-12).** The commitment bonus was a one-time snapshot. Rillo
+read the ME fixed deposit once, set `commitment_verified` for good and added +30 to the score. After one term the
+borrower could take the deposit back, and the +30 stayed. It was never a lien, and it can't be one: the deposit belongs to
+the borrower's account and only that account acts on it, so Rillo can't hold or seize it. The honest fix is to stop
+counting money that is no longer locked.
+
+**Fix (Eddy's choice, 2026-12-12: "+30 only while locked").**
+1. `VerifyCommitment` stores the deposit's id and its `end_time` per ME ID (`COMMITMENTS`). The +30 counts while
+   `locked_until` is ahead of the block time. When it passes, the bonus lapses on its own, with no transaction: the
+   credit record's `commitment_verified` is computed from the stored date every time it is read.
+2. The first commitment of an ME ID still lifts tier 0 to 1, once, and starts the promotion cooldown. A later one
+   is a renewal (`renewal: true`): it brings the +30 back and changes no tier. So letting a deposit lapse and
+   committing again can't climb a tier, and a renewal never restores a tier lost since.
+3. One commitment counts at a time. `VerifyCommitment` refuses while one still counts ("a commitment already counts
+   for this ME ID until its deposit unlocks"), so two deposits can't stack.
+4. `migrate` from anything before 0.4.6 dates every existing commitment as lapsed at the migration block
+   (`commitments_dated` attribute). Nobody's old snapshot keeps counting; it renews with a new locked deposit.
+5. A new `commitment { did }` query shows the deposit and the date. The credit query keeps its keys: the deployed
+   pay-later shop denies unknown fields.
+
+- **Tests** (`tests_commitment.rs`; four failed on 0.4.5): `the_bonus_counts_only_while_the_deposit_is_locked`,
+  `a_lapsed_commitment_renews_with_a_new_locked_deposit_without_a_second_step`,
+  `a_commitment_that_still_counts_cant_be_stacked`, `a_renewal_never_lifts_a_tier_lost_since`,
+  `migrate_dates_a_commitment_from_before_0_4_6_as_lapsed`.
+- **On chain.** The demo copy moved from code 131 to code 132 through its multisig, dating the one older commitment
+  as lapsed (`demo/runs/<contract>.migrate-0.4.6.md`, `commitments_dated: 1`). Then a first commitment, a refused
+  second one while it was locked, and a renewal that left the tier alone (`demo/runs/<contract>.renew.md`).
+
 ## The sample pay-later shop (contracts/rillo-paylater 0.1.0)
 
 Not part of Rillo. It is a sample integration that shows another app deciding with a Rillo record:
@@ -548,8 +582,8 @@ the buyer owes the shop. It holds no Rillo power and sends Rillo nothing; it mak
     against the transaction that made them (`npm run judge`), not against today's state.
 19. **A default is booked only when someone marks it, or the borrower repays it late.** CosmWasm has no
     timers, so a loan past due and grace stays `active` until a `MarkDefault` (anyone may send it; the keeper
-    agent does from `agents.yml`, on since 2026-12-11, every 15 minutes when GitHub's scheduler keeps time, which it
-    often doesn't) or, since 0.4.4, the borrower's repayment, which books the default itself. Money already in the
+    agent does from `agents.yml`, on since 2026-12-11: every 15 minutes when GitHub's scheduler keeps time, which it
+    often doesn't, and on every push to main) or, since 0.4.4, the borrower's repayment, which books the default itself. Money already in the
     vault when grace ended still settles the loan late when MarkDefault spends it, and since 0.4.5 it can't be
     taken back out, so racing the keeper gains nothing. Until then the loss isn't on the pool's books and the record isn't frozen. What
     still holds without a keeper: since 0.4.2 the ME ID can't borrow again (`PastGrace`), since 0.4.3 the
@@ -557,6 +591,10 @@ the buyer owes the shop. It holds no Rillo power and sends Rillo nothing; it mak
     `AutoRepay` refuses that loan (before 0.4.5 it refused only for another loan past grace), and a lender's exit prices overdue principal as written down (A3), so leavers don't push the
     unbooked loss onto stayers. A pool with no keeper at all reports its first-loss layer as healthier
     than it is until someone marks the loan.
+20. **A commitment shows locked money; it doesn't secure the loan.** The ME fixed deposit stays the borrower's,
+    and Rillo can't hold or take it. Since 0.4.6 its +30 counts only while ME keeps the deposit locked, so it
+    measures money set aside now, not a promise. A borrower who defaults keeps the deposit; what the default costs
+    is the record (Version 0.4.6).
 
 ## Not verified
 
@@ -567,7 +605,8 @@ the buyer owes the shop. It holds no Rillo power and sends Rillo nothing; it mak
   - the deploy and the multisig handover;
   - the 26-step lifecycle (25 sent);
   - six wallet-signed loans;
-  - the 0.3.1, 0.4.0, 0.4.1, 0.4.2, 0.4.3, 0.4.4 and 0.4.5 migrations;
+  - the 0.3.1, 0.4.0, 0.4.1, 0.4.2, 0.4.3, 0.4.4, 0.4.5 and 0.4.6 migrations;
+  - a first commitment, a refused second one while it is locked, and a renewal of a lapsed one (0.4.6);
   - vault money past grace: a refused withdrawal and AutoRepay, and MarkDefault settling the loan late from the
     vault (0.4.5);
   - a promotion refused for the score, a vault top-up refused past grace and a repayment after grace

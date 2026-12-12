@@ -7,7 +7,8 @@ Finished: 2026-12-12T07:15:02.744Z
 
 Run by `node demo/vault.mjs`. In contract 0.4.5 the vault money that counts is what was there when grace ended. After
 that nothing goes in (0.4.4) and nothing comes out, AutoRepay leaves the loan alone, and MarkDefault spends the vault
-first: if it covers the loan, the loan closes late and nobody loses anything. Refused steps were simulated first, then
+first: if it covers the loan, the loan closes late and nobody loses anything. Every step is sent by `demo/vault.mjs`, step 5 with the keeper's key (the
+scheduled keeper would send the same message). Refused steps were simulated first, then
 sent so the refusal is on chain. The demo copy's 10-minute term and 5-minute grace apply.
 
 | # | Step | Signed by | Result | Tx |

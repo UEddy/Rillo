@@ -212,7 +212,7 @@ const FIXES: [RegExp, (m: RegExpMatchArray) => string][] = [
   [/this layer has unrecovered losses/, () => "This layer took a loss that hasn't been repaid yet, so it takes no new money until it is. The other layer may be open."],
   [/of the same ME ID is past its grace period: it gets the vault first/, () => "An older loan of this ME ID is past its grace period. The vault pays that one first."],
   [/would take the first-loss layer below its minimum ratio/, () => "The senior layer is full for now: first-loss has to grow before it takes more. Deposit less, or into first-loss."],
-  [/commitment bonus already used/, () => "Each ME ID can use the commitment bonus once."],
+  [/commitment already counts|commitment bonus already used/, () => "A commitment already counts for this ME ID. Once its deposit unlocks, a new one renews it."],
   [/Insufficient funds|insufficient funds/i, () => "There isn't enough MEC in this address. Get test MEC from ME's faucet page."],
 ];
 export function explain(reason: string): string | undefined {

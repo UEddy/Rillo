@@ -193,6 +193,11 @@ More rules:
   no real tier-1 floor (a default already resets the tier to 0 and freezes the ME ID, so a second cut would only double-count it).
 - **Commitment bonus:** it lifts tier 0 to 1 once, and counts as a promotion for the
   cooldown. The fixed deposit must stay locked at least one more loan term.
+- **Commitment while locked (0.4.6, judge 14, Eddy 2026-12-12 "+30 only while locked"):** `COMMITMENTS` stores the
+  deposit id and `locked_until` (its end_time) per ME ID; `commitment_verified` is computed from it on every read, so
+  the +30 lapses on its own. A later commitment is a renewal (`renewal` attribute): +30 back, no tier change. One
+  counts at a time (`BoostUsed`). Migrating from before 0.4.6 dates old commitments as lapsed (`commitments_dated`).
+  Query `commitment { did }` (`tests_commitment.rs`).
 - **Real settings:** reaching tier 3 takes at least three 7-day loans.
 - **Tests:** `bust_out_farming_stays_at_tier_zero`,
   `bust_out_farming_cannot_pass_tier_one_within_the_cooldown`,
@@ -203,7 +208,7 @@ More rules:
 
 ## Security (SECURITY.md, contract 0.3.0)
 
-Two independent hostile audits plus an attack list; every finding has a test that failed
+Three hostile reviews by separate AI agents plus an attack list, then independent AI judge rounds (0.4.1 to 0.4.6); every finding has a test that failed
 first. Rules the code now enforces (don't undo them):
 - The Did answer counts only if `info.address` equals the queried address: me-hub keeps an
   old address's entry after ME re-binds an ME ID (A7).
@@ -220,7 +225,7 @@ first. Rules the code now enforces (don't undo them):
   min_promotion_age_secs`; admin, underwriter and treasury distinct from each other's
   roles and from the contract. Unknown KYC numbers fail closed.
 - `migrate` refuses foreign state, downgrades and anything older than 0.3.0.
-- Tests: `cargo test` runs about 140 tests, including random action sequences
+- Tests: `cargo test` runs 190 tests (175 in rillo-credit, 15 in rillo-paylater), including random action sequences
   (`PROPTEST_CASES` for more); the harness checks every invariant after every message.
 
 ## Open questions (answer from sources before building on them)
@@ -568,12 +573,14 @@ separate admin key that can pause (pause blocks new loans only) and migrate.
   through the MCP server; `demo/runs/<contract>.ai.md` puts three sessions of 2026-12-11 together, one with a late repay. `--open` gives the model a shopping list with priorities and no amounts (`.ai-open.md`).
   `demo/freeze.mjs`: the linked EVM wallet defaults, the keeper marks it, the main wallet and the agent are refused,
   repaying thaws it, and two qualifying loans climb back; resumable from its saved `.freeze.json`.
-  `deploy/migrate.mjs` names its record after the version (`.migrate-0.4.0.md`, `.migrate-0.4.1.md`, `.migrate-0.4.2.md`, `.migrate-0.4.3.md`, `.migrate-0.4.4.md`, `.migrate-0.4.5.md`; 0.3.1's is `.migrate.md`).
+  `deploy/migrate.mjs` names its record after the version (`.migrate-0.4.0.md`, `.migrate-0.4.1.md`, `.migrate-0.4.2.md`, `.migrate-0.4.3.md`, `.migrate-0.4.4.md`, `.migrate-0.4.5.md`, `.migrate-0.4.6.md`; 0.3.1's is `.migrate.md`).
   `demo/overdue.mjs`: a second ME ID (2612117228666, `me1wg7g4kckvn6zd2rnqteln2rxstg704cdcrhx2g`, key `borrower2` in the
   throwaway set) lets a loan run past grace on 0.4.3: no free credit, Rillo and the shop refuse, `promotion: overdue`.
   `demo/aftergrace.mjs`: 0.4.4 live: the first borrower's on-time repay reports `promotion: score`, the second's loan runs past grace,
   the vault is refused, the repay reports `default_booked`. `demo/vault.mjs`: 0.4.5 live: vault filled just before grace
   ends, then a refused withdrawal and AutoRepay, and the keeper's MarkDefault closes the loan late from the vault.
+  `demo/renew.mjs`: 0.4.6 live: borrower2's first commitment (tier 0 to 1), a refused second one while it is locked,
+  and borrower 1's renewal of the commitment the upgrade dated as lapsed (1-day deposits 26 and 27, to 2026-12-13).
   `deploy/verify-runs.mjs` (`npm run judge`) re-checks every record and code hash with no key; the Run screen folds
   every section but the lifecycle.
 - `app/`: the public web app (Vite, Preact, TypeScript; BRAND.md for the brand, Eddy's four design
@@ -602,13 +609,13 @@ separate admin key that can pause (pause blocks new loans only) and migrate.
   variable `RILLO_AGENTS_ENABLED` is true (on since 2026-12-11; first run 48847943538, first scheduled run 48872748531, which lowered a cap). The underwriter's reason
   checker also checks each figure's role (`rolesFor`); `ERRATA` in app/src/contract/run.ts corrects a reason on chain.
 - `contracts/rillo-paylater`: a sample shop's pay-later contract that decides with a Rillo record (one
-  `credit_by_address` query; depends on `rillo-credit` with feature `library`). 14 cw-multi-test tests next to the
+  `credit_by_address` query; depends on `rillo-credit` with feature `library`). 15 cw-multi-test tests next to the
   real Rillo contract. Testnet code 112, shop `me1q8afd22a4xc8cquen7zlzpuy8tqw0h63d0r38j45w5q5yl5wd09s3gtnmp` (no wasm
   admin); `demo/paylater.mjs` runs it (record `demo/runs/<contract>.paylater.md`); the Score screen shows its live
   quote. `rillo-credit/src/lib.rs` allows the unused entry-point import in library builds. Deployed code rebuilds only
   from the commit that recorded it (panic locations are in the wasm): codes 111/112 from `f7c3f1e`, code 113 (0.4.0,
   `8123f5bb…`) from `04db476`, code 114 (0.4.1, `c8649669…`) from `420b854`, code 120 (0.4.2, `6c9f27b3…`) from the 0.4.2
-  commit (`d2c0bb6`), code 129 (0.4.3, `d7d8561a…`) from `fdaae1b`, code 130 (0.4.4, `6456bbd4…`) from `2716d1b`, code 131 (0.4.5, `b2649d74…`) from `1510f95` (DEPLOY.md checksum table). 0.4.2 refuses any borrow on an
+  commit (`d2c0bb6`), code 129 (0.4.3, `d7d8561a…`) from `fdaae1b`, code 130 (0.4.4, `6456bbd4…`) from `2716d1b`, code 131 (0.4.5, `b2649d74…`) from `1510f95`, code 132 (0.4.6, `46286419…`) from `daeed1b` (DEPLOY.md checksum table). 0.4.2 refuses any borrow on an
   ME ID with a loan past due + grace (`PastGrace`), marked or not (`tests_overdue.rs`). 0.4.3 (`tests_score_tier.rs`): the
   score caps the tier (`score.rs` `TIER_MIN_SCORE` [0, 300, 400], Eddy's rule), the credit query shows `available` 0
   while a loan is past grace (its keys never change: deployed readers deny unknown fields), and no promotion meanwhile
@@ -616,7 +623,8 @@ separate admin key that can pause (pause blocks new loans only) and migrate.
 - `contracts/rillo-credit`: the contract. `meid.rs` (ME queries), `pool.rs`
   (senior/first-loss accounting), `score.rs` (score and limits), `contract.rs`. Tests:
   `tests.rs` (harness: mock ME Hub, simulated bank, invariants), `tests_attacks.rs`,
-  `tests_audit.rs`, `tests_audit2.rs`, `tests_lifecycle.rs`, `tests_props.rs` (proptest),
-  `tests_accept.rs` (agent acceptance), `tests_link.rs` (linked wallets, 0.4.0/0.4.1), `tests_multisig.rs` (cw-multi-test 0.20.1 with the real
+  `tests_audit.rs`, `tests_audit2.rs`, `tests_audit3.rs`, `tests_lifecycle.rs`, `tests_props.rs` (proptest),
+  `tests_accept.rs` (agent acceptance), `tests_link.rs` (linked wallets, 0.4.0/0.4.1), `tests_overdue.rs` (0.4.2),
+  `tests_score_tier.rs` (0.4.3), `tests_after_grace.rs` (0.4.4/0.4.5), `tests_commitment.rs` (0.4.6), `tests_multisig.rs` (cw-multi-test 0.20.1 with the real
   cw3-fixed-multisig).
   SECURITY.md has every finding, its test and its fix.

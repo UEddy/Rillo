@@ -37,7 +37,7 @@ pub enum ContractError {
     #[error("credit is frozen for this ME ID until defaulted debt is repaid")]
     Frozen {},
 
-    #[error("loan {id} of this ME ID is past due and grace: repay it first")]
+    #[error("loan {id} of this ME ID is past due and grace")]
     PastGrace { id: u64 },
 
     #[error("amount must be greater than zero")]
@@ -103,7 +103,7 @@ pub enum ContractError {
     #[error("fixed deposit is expired or too small")]
     DepositNotEligible {},
 
-    #[error("commitment bonus already used for this ME ID")]
+    #[error("a commitment already counts for this ME ID until its deposit unlocks")]
     BoostUsed {},
 
     #[error("invalid config: {reason}")]
