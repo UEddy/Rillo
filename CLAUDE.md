@@ -591,8 +591,9 @@ separate admin key that can pause (pause blocks new loans only) and migrate.
   term, 7 days' grace, 7-day hold and cooldown, from the contract's defaults); the demo's shortened
   terms appear only on the run page and in the FAQ. It reads the
   testnet LCD in the browser (tx searches page through `pagedTxs` in `app/src/lib/lcd.ts`: the LCD returns at most 100 a page); the contract address is the one setting in `app/src/config.ts`
-  (empty = labelled sample data). Hosting is Eddy's call: GitHub Pages needs a public repo on
-  the free plan (`.github/workflows/app.yml` deploys only then).
+  (empty = labelled sample data). Hosting is Eddy's call: the experience link is https://tryrillo.vercel.app/
+  (Vercel Hobby, set up by Eddy 2026-12-12); GitHub Pages mirrors it at https://ueddy.github.io/Rillo/ (needs a
+  public repo on the free plan; `.github/workflows/app.yml` deploys only then).
 - `app/MINIAPP.md` and `app/src/mepass/`: the ME Pass mini-app build of the same app
   (`npm run build:mepass` packs `app/release/rillo-mepass-<version>.zip`). It is read-only:
   `getUserInfo` gives the address and status (nothing else is kept), and the same address's testnet
