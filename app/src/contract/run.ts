@@ -5,7 +5,7 @@
 export type Actor = "lender" | "borrower" | "agent" | "keeper" | "underwriter" | "signer" | "second" | "deployer" | "shop" | "outsider" | "sub" | "newcomer";
 
 /** Which record a step belongs to; the Run screen shows each as its own section. */
-export type Phase = "deploy" | "run" | "app" | "migrate" | "commitment" | "agents" | "growth" | "paylater" | "link" | "overdue" | "aftergrace" | "vault";
+export type Phase = "deploy" | "run" | "app" | "migrate" | "commitment" | "agents" | "growth" | "paylater" | "link" | "overdue" | "aftergrace" | "vault" | "renew";
 
 export interface StepDef {
   id: string;
@@ -116,6 +116,12 @@ export const STEPS: StepDef[] = [
   { id: "vault_refused_withdraw", phase: "vault", actor: "newcomer", title: "Past grace, the vault money can't come back out", why: "It is the lenders' cover now: the keeper's MarkDefault spends it first.", refused: true },
   { id: "vault_refused_autorepay", phase: "vault", actor: "newcomer", title: "Past grace, AutoRepay leaves the loan alone", why: "Past its own grace a loan is closed by the borrower's own repayment (a default) or by MarkDefault.", refused: true },
   { id: "vault_mark", phase: "vault", actor: "keeper", title: "The keeper marks it: the vault pays first and covers it", why: "Closed late from the vault instead of defaulting, so no default joins the record." },
+  { id: "renew_fund", phase: "renew", actor: "deployer", title: "The deployer sends the first borrower the rest of its deposit money", why: "" },
+  { id: "renew_fixed_deposit", phase: "renew", actor: "newcomer", title: "The second ME ID locks MEC in an ME fixed deposit", why: "One day: ME's shortest term in its region." },
+  { id: "renew_verify_commitment", phase: "renew", actor: "newcomer", title: "It proves the deposit: a first commitment", why: "The +30 counts until the deposit unlocks. A first commitment also lifts tier 0 to 1, once." },
+  { id: "renew_refused_stack", phase: "renew", actor: "newcomer", title: "While it is locked, it tries again", why: "One commitment counts at a time, so two deposits can't stack.", refused: true },
+  { id: "renew_fixed_deposit_main", phase: "renew", actor: "borrower", title: "The first borrower, whose old commitment lapsed, locks a new deposit", why: "The 0.4.6 upgrade dated every older commitment as lapsed." },
+  { id: "renew_renew", phase: "renew", actor: "borrower", title: "It proves the new deposit: a renewal", why: "The +30 is back while the deposit is locked. The tier stays: the step up came once." },
   { id: "freeze_sub_borrow", phase: "link", actor: "sub", title: "The linked EVM wallet borrows and doesn't pay it back", why: "" },
   { id: "freeze_refused_frozen", phase: "link", actor: "borrower", title: "After the keeper marks it defaulted, the main wallet tries to borrow", why: "The default is on the ME ID, so every wallet of that person is frozen.", refused: true },
   { id: "freeze_refused_frozen_agent", phase: "link", actor: "agent", title: "The ME ID's AI agent tries to borrow on its line", why: "An agent borrows on its owner's record, so it is frozen too.", refused: true },
@@ -153,7 +159,7 @@ export const PHASES: { phase: Phase; title: string; lead: string; record: string
   { phase: "deploy", title: "Deploy and hand-over", lead: "Both admin powers move from the deployer to the 2-of-3 multisig.", record: "DEPLOY.md" },
   { phase: "run", title: "The lifecycle", lead: "One borrower, start to finish, on a shortened copy: 10-minute loans instead of 14 days.", record: "demo/runs" },
   { phase: "app", title: "In the web app, with Meta Earth Wallet", lead: "The same borrower, signing in ME's own wallet extension.", record: "demo/runs/wallet-e2e.md" },
-  { phase: "migrate", title: "Upgrades, two of three signers each time", lead: "0.3.1 followed ME Hub testnet to med v2.0.20. 0.4.0 added linked wallets; 0.4.1 closed a gap in them; 0.4.2 stops borrowing once a loan is past grace, marked or not; 0.4.3 lets the score cap the tier, and shows a loan past grace to every app reading the record; 0.4.4 makes a promotion need the score, and a repayment after grace a default; 0.4.5 keeps vault money in place once grace is over. Same address, same state.", record: "SECURITY.md" },
+  { phase: "migrate", title: "Upgrades, two of three signers each time", lead: "0.3.1 followed ME Hub testnet to med v2.0.20. 0.4.0 added linked wallets; 0.4.1 closed a gap in them; 0.4.2 stops borrowing once a loan is past grace, marked or not; 0.4.3 lets the score cap the tier, and shows a loan past grace to every app reading the record; 0.4.4 makes a promotion need the score, and a repayment after grace a default; 0.4.5 keeps vault money in place once grace is over; 0.4.6 counts a commitment only while its deposit is locked. Same address, same state.", record: "SECURITY.md" },
   { phase: "commitment", title: "ME fixed deposit: the commitment bonus", lead: "A locked ME Hub fixed deposit, read by the contract through ME's own query.", record: "demo/runs" },
   { phase: "growth", title: "A bigger pool, tier 2, and gas paid by Rillo", lead: "More money in both layers, then a second promotion, with the borrower's gas paid through an ME Hub fee grant.", record: "demo/runs" },
   { phase: "paylater", title: "Another app on the same record: pay later", lead: "A sample shop's own contract asks Rillo about the buyer before it fronts the money. One query; Rillo's record decides.", record: "demo/runs" },
@@ -161,6 +167,7 @@ export const PHASES: { phase: Phase; title: string; lead: string; record: string
   { phase: "overdue", title: "A loan past grace stops the ME ID", lead: "A second person, with a new testnet ME ID, lets a small loan run past due and grace. Before anyone marks it, the record shows nothing available, Rillo and the pay-later shop both refuse, and an on-time repayment earns no tier.", record: "demo/runs" },
   { phase: "aftergrace", title: "A promotion needs the score; late after grace is a default", lead: "Contract 0.4.4 on chain. The lifecycle's borrower, held down by its score, repays a qualifying loan on time and gets no promotion it couldn't use. The second ME ID leaves a loan past grace, is refused a vault deposit, and repays it itself: the contract books a default.", record: "demo/runs" },
   { phase: "vault", title: "Vault money past grace stays put", lead: "Contract 0.4.5 on chain. The second ME ID fills its vault just before grace ends. Afterwards it can't take the money back and AutoRepay won't touch the loan; the keeper's MarkDefault spends the vault first, and since it covers the loan, the loan closes late and no default is booked.", record: "demo/runs" },
+  { phase: "renew", title: "A commitment counts while its deposit is locked", lead: "Contract 0.4.6 on chain. The second ME ID commits for the first time and steps up to tier 1; a second commitment while the first is locked is refused. The first borrower's commitment from 0.3.1 lapsed at the upgrade; a new locked deposit renews the +30 and leaves the tier alone. When the deposits unlock, the +30 lapses with no transaction.", record: "demo/runs" },
   { phase: "agents", title: "The agents, on their own runs", lead: "Started by hand with their own keys, outside the scripted run: each acts only when its rules say so. An AI model ran the agent's line through the MCP server, and one of its repayments came late (demo/runs, .ai.md). The demo agent's line stays open.", record: "demo/runs" },
 ];
 
@@ -223,6 +230,8 @@ export const memoStepId = (memo: string): string | null => {
   if (aftergrace) return `aftergrace_${aftergrace[1]}`;
   const vault = memo.match(/^rillo vault: ([a-z_]+)$/);
   if (vault) return `vault_${vault[1]}`;
+  const renew = memo.match(/^rillo renew: ([a-z_]+)$/);
+  if (renew) return `renew_${renew[1]}`;
   const overdue = memo.match(/^rillo overdue: ([a-z_]+)$/);
   if (overdue) return `overdue_${overdue[1]}`;
   if (memo === "rillo mcp: agent_borrow") return "ai_borrow";

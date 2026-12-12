@@ -58,13 +58,14 @@ grace is a default (0.4.4): +1 default, which is permanent, and the tier back to
 marked it first (`default_booked` on the repayment). Money already in the repayment vault when grace ends still
 settles the loan as late, and from then on it can't be taken back out (0.4.5). A
 verified ME fixed deposit can unlock tier 1 once, and that counts as a promotion for the
-cooldown. The deposit must stay locked at least one more loan term (14 days); testnet's only
+cooldown. Its +30 counts only while the deposit stays locked; when it unlocks the +30 lapses, and a new
+locked deposit renews it without another step up (0.4.6). The deposit must stay locked at least one more loan term (14 days); testnet's only
 fixed-deposit term is 1 day, so on testnet this works on the demo copy only (SECURITY.md Known limit 14).
 
 **The score.** A transparent 300-850 number computed only from the ME ID's on-chain
 record. It starts at 500:
 - +25 per on-time repayment, up to +300,
-- +30 for the commitment bonus,
+- +30 for the commitment bonus, while its ME fixed deposit is locked (0.4.6),
 - −30 per late repayment,
 - −150 per default, which is permanent,
 - −100 while a default is unpaid.
@@ -203,7 +204,7 @@ The demo copy (shortened terms, DEMO.md) runs on `mechain_400-1`:
 
 | What | Address / code | |
 |---|---|---|
-| Rillo contract 0.4.5 | `me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu` (code 131; 0.3.0 was code 110, 0.3.1 code 111, 0.4.0 code 113, 0.4.1 code 114, 0.4.2 code 120, 0.4.3 code 129, 0.4.4 code 130) | [explorer](https://www.explorer-testnet.me/en-US/accountDetails/me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu?netType=hub) |
+| Rillo contract 0.4.6 | `me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu` (code 132; 0.3.0 was code 110, 0.3.1 code 111, 0.4.0 code 113, 0.4.1 code 114, 0.4.2 code 120, 0.4.3 code 129, 0.4.4 code 130, 0.4.5 code 131) | [explorer](https://www.explorer-testnet.me/en-US/accountDetails/me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu?netType=hub) |
 | Sample shop: pay-later contract that reads Rillo (`contracts/rillo-paylater`) | `me1q8afd22a4xc8cquen7zlzpuy8tqw0h63d0r38j45w5q5yl5wd09s3gtnmp` (code 112, no wasm admin) | [explorer](https://www.explorer-testnet.me/en-US/accountDetails/me1q8afd22a4xc8cquen7zlzpuy8tqw0h63d0r38j45w5q5yl5wd09s3gtnmp?netType=hub) |
 | Admin: 2-of-3 multisig, cw3-fixed-multisig v1.1.2 | `me1j9l4pdzxc76luadt9wu7neywt4x22jadw75dczjd83ums35nejqsyweqzt` (code 109) | [explorer](https://www.explorer-testnet.me/en-US/accountDetails/me1j9l4pdzxc76luadt9wu7neywt4x22jadw75dczjd83ums35nejqsyweqzt?netType=hub) |
 
@@ -256,7 +257,9 @@ The demo copy (shortened terms, DEMO.md) runs on `mechain_400-1`:
   [`….migrate-0.4.4.md`](demo/runs/me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu.migrate-0.4.4.md)
   (0.4.3 to 0.4.4: a promotion needs the score; a repayment after grace is a default) and
   [`….migrate-0.4.5.md`](demo/runs/me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu.migrate-0.4.5.md)
-  (0.4.4 to 0.4.5: vault money stays put once grace is over). Each time two of the three signers moved the
+  (0.4.4 to 0.4.5: vault money stays put once grace is over) and
+  [`….migrate-0.4.6.md`](demo/runs/me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu.migrate-0.4.6.md)
+  (0.4.5 to 0.4.6: a commitment counts only while its deposit is locked). Each time two of the three signers moved the
   live copy; same address, same state.
 - **A loan past grace, a second person:** [`….overdue.md`](demo/runs/me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu.overdue.md). A new testnet ME ID from
   ME's faucet page reaches tier 1, then lets a small loan run past due and grace. Before anyone marks it, the credit
@@ -268,6 +271,10 @@ The demo copy (shortened terms, DEMO.md) runs on `mechain_400-1`:
 - **Vault money past grace, on 0.4.5:** [`….vault.md`](demo/runs/me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu.vault.md). The second borrower fills its
   vault just before grace ends. Afterwards a withdrawal and an AutoRepay are refused, and the keeper's MarkDefault
   spends the vault first: it covers the loan, so the loan closes late and no default is booked.
+- **A commitment while its deposit is locked, on 0.4.6:** [`….renew.md`](demo/runs/me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu.renew.md). The second
+  borrower commits for the first time (tier 0 to 1, +30), and a second commitment while that deposit is locked is
+  refused. The first borrower's commitment from 0.3.1 lapsed at the upgrade; a new locked deposit renews the +30 and
+  leaves the tier alone. Both deposits run one day; then the +30 lapses with no transaction.
 - **A live agent line:** [`….agentline.md`](demo/runs/me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu.agentline.md). On 0.4.1 the
   borrower's main account is refused an agent line to its own unlinked EVM wallet; then it offers the demo agent a
   0.1 MEC line, the agent accepts with its own key, and the line stays open, so anyone can read it with the keyless
@@ -293,9 +300,9 @@ The demo copy (shortened terms, DEMO.md) runs on `mechain_400-1`:
   or lender read-only, and each action is simulated on chain as that address, with nothing signed. The Score screen
   reads the record both by address and by ME ID alone, to show it lives under the ME ID. The Pool screen has a
   calculator for the real terms. The Run screen lists every
-  transaction (136 in twelve sections on 2026-12-12; the agents' section grows as they run) (on a phone it opens on their index), and a mistyped address is caught by its bech32 checksum before the chain is asked.
+  transaction (145 in thirteen sections on 2026-12-12; the agents' section grows when an agent acts) (on a phone it opens on their index), and a mistyped address is caught by its bech32 checksum before the chain is asked.
 - **Check everything, no keys:** `cd deploy && npm ci && npm run judge` re-reads every transaction in the run records and
-  every explorer link in the docs (outcome, height, which contract it called and with which kind of key), the code hashes in DEPLOY.md and both admins (CI runs it daily, `onchain.yml`).
+  every explorer link in the docs (outcome, height, which contract it called and with which kind of key), the code hashes in DEPLOY.md and both admins (CI runs it on every push, `onchain.yml`).
 - **Check the admins only:** `node deploy/deploy.mjs --verify me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu deploy/admin.demo.json`.
   It reads both admin powers back and checks the code hashes against the pinned builds.
 
