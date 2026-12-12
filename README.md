@@ -64,7 +64,8 @@ at least one more loan term (14 days). It adds +30 to the score, and the first o
 which counts as a promotion for the cooldown. Since 0.4.6 the +30 counts only while the deposit stays locked: when
 it unlocks the +30 lapses on its own, and a new locked deposit renews it without another step up. One counts at a
 time. Testnet's only fixed-deposit term is 1 day, so on testnet this works on the demo copy only (SECURITY.md Known
-limit 14).
+limit 14). The first step works after a repaid default too, as one qualifying on-time loan would: a default already
+costs the tier, the score and the freeze until it is repaid, and nothing lifts a frozen record (SECURITY.md Known limit 20).
 
 **The score.** A transparent 300-850 number computed only from the ME ID's on-chain
 record. It starts at 500:

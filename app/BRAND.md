@@ -216,7 +216,7 @@ contract's defaults):
 - a 1% fee;
 - a 14-day term and 7 days' grace.
 
-The demo's shortened terms appear only on the run page and in the FAQ.
+The landing page notes the demo's shortened terms in one line; their details are on the run page and in the FAQ.
 
 ## Motion
 
