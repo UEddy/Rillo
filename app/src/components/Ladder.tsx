@@ -1,5 +1,5 @@
 import type { Config, CreditResponse } from "../contract/types";
-import type { LadderState, Lock } from "../contract/promotion";
+import { effectiveTier, type LadderState, type Lock } from "../contract/promotion";
 import { mecNumber } from "../lib/format";
 
 /** One plain word for where a record stands. */
@@ -41,6 +41,8 @@ interface StairProps {
   build?: boolean;
   /** a wider drawing for a wide frame, so full width doesn't mean full height */
   wide?: boolean;
+  /** the tier whose limit applies: the tier held down by the score (0.4.3). Treads above it, up to the tier, are "held". */
+  usable?: number;
 }
 
 /**
@@ -48,7 +50,7 @@ interface StairProps {
  * the person stands on it; the next one is dashed and carries the contract's
  * three conditions for moving up.
  */
-export function Staircase({ limits, tier, frozen = false, locks, build = false, wide = false }: StairProps) {
+export function Staircase({ limits, tier, frozen = false, locks, build = false, wide = false, usable }: StairProps) {
   const n = limits.length;
   const W = wide ? 480 : 320;
   const gap = 8;
@@ -57,13 +59,15 @@ export function Staircase({ limits, tier, frozen = false, locks, build = false, 
   const first = 40;
   const rise = 38;
   const H = base + 40;
-  const here = tier ?? 0;
+  // the person stands on the tread whose limit they can use; a tier the score holds back is drawn as held
+  const here = tier === null ? 0 : Math.min(usable ?? tier, tier);
+  const held = tier !== null && here < tier;
   const label =
     tier === null
       ? `Limits from ${mecNumber(limits[0])} to ${mecNumber(limits[n - 1])} MEC. Everyone starts on tier 0.`
       : frozen
         ? `Tier ${tier} of ${n - 1}, frozen.`
-        : `Tier ${tier} of ${n - 1}, limit ${mecNumber(limits[tier])} MEC.${tier < n - 1 && locks ? ` Next tier ${mecNumber(limits[tier + 1])} MEC: ${locks.filter((l) => l.state === "open").length} of 3 conditions met.` : ""}`;
+        : `Tier ${tier} of ${n - 1}, limit ${mecNumber(limits[here])} MEC${held ? `: the score holds it at tier ${here}'s limit` : ""}.${tier < n - 1 && locks ? ` Next tier ${mecNumber(limits[tier + 1])} MEC: ${locks.filter((l) => l.state === "open").length} of 3 conditions met.` : ""}`;
   const hx = here * (colW + gap) + colW / 2;
   const hy = base - (first + rise * here);
   return (
@@ -85,9 +89,11 @@ export function Staircase({ limits, tier, frozen = false, locks, build = false, 
                 : "t-here"
               : i < here
                 ? "t-below"
-                : !frozen && i === here + 1
-                  ? "t-next"
-                  : "t-above";
+                : !frozen && held && i <= tier
+                  ? "t-held"
+                  : !frozen && i === (tier ?? 0) + 1
+                    ? "t-next"
+                    : "t-above";
         return (
           <g class={`tread-g ${cls}`} style={{ "--i": i } as never}>
             <rect x={x + 0.5} y={y + 0.5} width={colW - 1} height={h} rx="3" class="tread" />
@@ -97,6 +103,11 @@ export function Staircase({ limits, tier, frozen = false, locks, build = false, 
             {isHere && tier !== null && (
               <text x={x + colW / 2} y={base + 34} class="tier you">
                 {frozen ? "frozen" : "you"}
+              </text>
+            )}
+            {cls === "t-held" && (
+              <text x={x + colW / 2} y={base + 34} class="tier">
+                held
               </text>
             )}
             <text x={x + colW / 2} y={y + 20} class="lim">
@@ -164,7 +175,7 @@ export function Ladder({ cfg, credit, state, build = false, heading = false }: {
         {st.word}
       </p>
       <div style={{ marginTop: 24 }}>
-        <Staircase limits={cfg.limit_ladder} tier={state.tier} frozen={state.frozen} locks={state.locks} build={build} />
+        <Staircase limits={cfg.limit_ladder} tier={state.tier} usable={effectiveTier(state.tier, credit.score.score)} frozen={state.frozen} locks={state.locks} build={build} />
       </div>
     </div>
   );

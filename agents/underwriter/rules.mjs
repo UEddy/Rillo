@@ -57,6 +57,15 @@ export function ladderLimit(cfg, tier) {
   return BigInt(l[Math.min(Number(tier), l.length - 1)]);
 }
 
+/** The lowest score each tier needs (score.rs TIER_MIN_SCORE): tier 1 300, tier 2 and up 400. */
+export const TIER_MIN_SCORE = [0, 300, 400];
+/** score.rs effective_tier: the tier held down to what the score allows (0.4.3); the limit is read from it. */
+export function effectiveTier(tier, score) {
+  let t = Number(tier);
+  while (t > 0 && Number(score) < TIER_MIN_SCORE[Math.min(t, TIER_MIN_SCORE.length - 1)]) t--;
+  return t;
+}
+
 /**
  * Evaluate one ME ID.
  * @param {object} x
@@ -74,7 +83,9 @@ export function evaluate({ cfg, credit, loans, lines, now, me, lastSetCap }) {
   const rec = credit.record;
   const did = credit.did;
   const current = BigInt(credit.limit);
-  const ladder = ladderLimit(cfg, rec.tier);
+  // the ladder limit the record can use: the tier held down by the score (0.4.3), so a record whose score holds it
+  // at a lower rung is judged against that rung's limit, not the one its tier names (judge 14)
+  const ladder = ladderLimit(cfg, effectiveTier(rec.tier, credit.score?.score ?? 850));
   const base = { did, current: current.toString(), ladder: ladder.toString(), triggers: [] };
 
   if (credit.frozen) return { ...base, action: "none", why: "frozen: an unpaid default already holds the limit at 0" };
