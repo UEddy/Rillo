@@ -28,12 +28,12 @@ second.
 
 The demo copy `me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu` ran the whole plan on 2026-12-10, from 21:51 to 22:17 UTC. Every hash and
 explorer link is in [`demo/runs/me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu.md`](demo/runs/me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu.md). The web app's Run screen rebuilds the
-same list straight from the chain, from the transaction memos, refused steps included. On 2026-12-12 it showed 136 transactions in twelve
-sections: the deploy hand-over (4), the lifecycle (25), the wallet-signed web-app transactions (6), the seven upgrades (21), the
+same list straight from the chain, from the transaction memos, refused steps included. On 2026-12-12 it showed 145 transactions in thirteen
+sections: the deploy hand-over (4), the lifecycle (25), the wallet-signed web-app transactions (6), the eight upgrades (24), the
 fixed deposit (3), the growth run (6, `demo/runs/<contract>.growth.md`), the sample shop's pay-later run
 (9, `demo/runs/<contract>.paylater.md`), the linked wallet (21: 10 in `demo/runs/<contract>.link.md`, 3 in `demo/runs/<contract>.agentline.md`,
 8 in `demo/runs/<contract>.freeze.md`), the loan past grace (9, `demo/runs/<contract>.overdue.md`), the after-grace run (6, `demo/runs/<contract>.aftergrace.md`), the vault run
-(5, `demo/runs/<contract>.vault.md`) and the agents (21: 3 in `demo/runs/<contract>.agents.md`, two of them from GitHub Actions, the line offer and acceptance in `.agentline.md`, 10 in `.ai.md`, 5 in `.ai-open.md`, the
+(5, `demo/runs/<contract>.vault.md`), the commitment renewal (6, `demo/runs/<contract>.renew.md`) and the agents (21: 3 in `demo/runs/<contract>.agents.md`, two of them from GitHub Actions, the line offer and acceptance in `.agentline.md`, 10 in `.ai.md`, 5 in `.ai-open.md`, the
 keeper's default in `.freeze.md`). The agents' section
 keeps growing while they run on their own, so the total on the page is higher later. The same borrower then
 borrowed and repaid in the web app with ME's Meta Earth Wallet:
@@ -50,7 +50,8 @@ lifecycle steps.
   `node demo/commitment.mjs <contract>`):
   - the borrower locks 0.05 MEC in an ME Hub fixed deposit for a day;
   - Rillo refuses another person's deposit, because ME's query ignores the address, so Rillo checks the owner itself;
-  - Rillo verifies the borrower's own deposit: +30 to the score, once per ME ID.
+  - Rillo verifies the borrower's own deposit: +30 to the score. On 0.3.1 it counted for good; since 0.4.6 it counts
+    only while the deposit is locked, and this one lapsed at the upgrade (the renewal record below).
 - **The growth run** ([`….growth.md`](demo/runs/me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu.growth.md),
   `node demo/growth.mjs <contract>`):
   - a lender adds 0.15 MEC first-loss, then 0.7 MEC senior (first-loss first, so the ratio holds);
@@ -87,6 +88,9 @@ lifecycle steps.
 - **The 0.4.5 upgrade** ([`….migrate-0.4.5.md`](demo/runs/me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu.migrate-0.4.5.md)): code 130 to code 131. Past
   grace the vault can't be withdrawn and AutoRepay leaves the loan to MarkDefault, which spends the vault first; the
   credit query's next tier limit is one the record can reach (SECURITY.md "Version 0.4.5").
+- **The 0.4.6 upgrade** ([`….migrate-0.4.6.md`](demo/runs/me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu.migrate-0.4.6.md)): code 131 to code 132. A
+  commitment's +30 counts only while its ME fixed deposit is locked; a new locked deposit renews it without a second
+  step up; the upgrade dated the one older commitment as lapsed (`commitments_dated: 1`) (SECURITY.md "Version 0.4.6").
 - **A loan past grace, a second person** ([`….overdue.md`](demo/runs/me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu.overdue.md)): `node demo/overdue.mjs <rillo>
   <shop>`. A new testnet ME ID reaches tier 1, leaves a small loan unpaid past due and grace, and is refused by Rillo
   and by the shop before anyone marks it; an on-time repayment meanwhile reports `promotion: overdue`.
@@ -97,6 +101,10 @@ lifecycle steps.
 - **Vault money past grace, on 0.4.5** ([`….vault.md`](demo/runs/me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu.vault.md)): `node demo/vault.mjs <rillo>`;
   the second borrower's and the keeper's keys at hidden prompts. The vault is filled just before grace ends; afterwards
   a withdrawal and an AutoRepay are refused, and MarkDefault closes the loan late from the vault (`instead_of: default`).
+- **A commitment while its deposit is locked, on 0.4.6** ([`….renew.md`](demo/runs/me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu.renew.md)): `node demo/renew.mjs <rillo>`;
+  both borrowers' keys and the deployer's at hidden prompts. The second borrower commits for the first time and a
+  second commitment is refused while the first is locked; the first borrower renews its lapsed one (`renewal: true`,
+  tier unchanged).
 - **0.4.1 on chain, and a live agent line** ([`….agentline.md`](demo/runs/me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu.agentline.md),
   `node demo/agentline.mjs <contract>`; the borrower's and agent's keys at hidden prompts):
   - the EVM wallet unlinks; the main account offers it an agent line and is refused ("an agent cannot be its owner");
@@ -370,13 +378,15 @@ default events (`score.rs`, `contract.rs` in `apply_payment`, `promotion_check` 
    - the loan used at least 50% of the limit,
    - it was outstanding for at least `min_promotion_age_secs` (demo 60 s, real 7 days),
    - the last promotion was at least `promotion_cooldown_secs` ago (demo 60 s, real 7
-     days).
+     days),
+   - no other loan of the ME ID is past due and grace (0.4.3), and no defaulted loan is unpaid,
+   - the score allows the new tier's limit: tier 2 and up need 400 (0.4.4).
 
    Earlier repayments still count as on time and still raise the score, if the loan used
    at least half the limit; a smaller loan repaid on time adds nothing to the score. The
    repayment's `promotion` attribute says what happened: `promoted`, `too_young`,
-   `cooldown`, `low_utilization`, `top_tier`, or `frozen` (a defaulted loan is still
-   unpaid). This stops bust-out farming, where someone climbs
+   `cooldown`, `low_utilization`, `top_tier`, `frozen` (a defaulted loan is still
+   unpaid), `overdue` (another loan is past grace), `score` (the score can't use the next tier) or `none`. This stops bust-out farming, where someone climbs
    all four tiers in minutes and then defaults on the top limit. With the real settings,
    reaching tier 3 takes at least three 7-day loans, about 21 days. The tests
    `bust_out_farming_stays_at_tier_zero` and
@@ -397,5 +407,7 @@ default events (`score.rs`, `contract.rs` in `apply_payment`, `promotion_check` 
    The runner waits on chain time and refuses to act outside a window.
 5. **The commitment bonus runs after the run** (`demo/commitment.mjs`, its own record). The demo
    minimum (0.04 MEC) is above ME's own fixed-deposit minimum of 0.01 MEC
-   (me-hub `x/wstaking/keeper/msg_server_fixed_deposit.go`, `minDepositAmount`). The bonus counts as a promotion: it starts the cooldown, so it can't be stacked with
-   an immediate loan promotion (test `commitment_bonus_starts_the_cooldown`).
+   (me-hub `x/wstaking/keeper/msg_server_fixed_deposit.go`, `minDepositAmount`). A first commitment's step from tier 0
+   to 1 counts as a promotion: it starts the cooldown, so it can't be stacked with an immediate loan promotion (test
+   `commitment_bonus_starts_the_cooldown`). Since 0.4.6 the +30 lasts only while the deposit is locked; the testnet's
+   1-day deposits outlast the demo's 600 s term, so `demo/renew.mjs` shows a renewal the same day.

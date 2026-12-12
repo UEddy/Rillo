@@ -157,7 +157,7 @@ const EXPECT = [
   [/^sub_account$/, "MsgCreateSubAccount"],
   [/^(gas|fund_lender)$/, "MsgSend"],
   [/^grant_gas$/, "MsgGrantAllowance"],
-  [/^fixed_deposit$/, "MsgDoFixedDepositForSctPrompt"],
+  [/^fixed_deposit(_main)?$/, "MsgDoFixedDepositForSctPrompt"],
   [/^upload$/, "MsgStoreCode"],
   [/^instantiate$/, "MsgInstantiateContract"],
   [/^underwriter_/, "set_cap"],
@@ -171,7 +171,7 @@ const EXPECT = [
   [/^revoke_agent_line$/, "revoke_agent_line"],
   [/^unlink$/, "unlink_wallet"],
   [/^(link|relink|link_stranger)$/, "link_wallet"],
-  [/^(refused_foreign_deposit|verify_commitment)$/, "verify_commitment"],
+  [/^(refused_foreign_deposit|refused_stack|verify_commitment|renew)$/, "verify_commitment"],
   [/^(checkout|checkout_main|refused_(over_limit|no_me_id|open_order|overdue|checkout))$/, "checkout"],
   [/^pay$/, "pay"],
   [/^fund$/, "fund"],
@@ -181,7 +181,7 @@ const EXPECT = [
 ];
 // records whose step ids mean something else: the overdue run's "fund" is the gas money the deployer sends,
 // the vault run's "fund" fills the repayment vault
-const EXPECT_IN = { overdue: { fund: "MsgSend" }, vault: { fund: "fund_vault" } };
+const EXPECT_IN = { overdue: { fund: "MsgSend" }, vault: { fund: "fund_vault" }, renew: { fund: "MsgSend" } };
 const expectedKind = (id, file = "") =>
   EXPECT_IN[file.match(/\.([a-z0-9.-]+)\.json$/)?.[1]]?.[id] ?? EXPECT.find(([re]) => re.test(id ?? ""))?.[1] ?? null;
 /** What a tx sent: each contract message's key and each message's type name. */
@@ -215,6 +215,53 @@ function gasProblems(text, t) {
   }
   return out;
 }
+/**
+ * A step's title is context, but the figures and outcomes it states must be real too (judge 14):
+ * "half the 0.5 MEC limit" means the tx carries half of a limit the ladder has; "(limit 0.2 MEC)" beside "tier N" is a
+ * limit that tier can have; any other "X MEC" is an amount the tx carries; "for N days" on a fee grant is the grant's
+ * expiry; and a MarkDefault that the vault covered (instead_of=default) can't be called a default, nor the reverse.
+ */
+const SHARE = { all: 1, half: 0.5, quarter: 0.25, "a quarter": 0.25 };
+function titleProblems(title, t, result = "") {
+  const out = [];
+  if (!t) return out;
+  const blob = JSON.stringify([t.tx.body.messages, t.events, t.raw_log]);
+  const has = (n) => new RegExp(`(^|[^0-9.])${n}([^0-9.]|$)`).test(blob);
+  const umec = (x) => Math.round(Number(x) * 1e8);
+  const short = `${t.txhash.slice(0, 10)}…`;
+  let rest = (title ?? "").replace(/\b(me1[0-9a-z]{38,58})\b/g, "");
+  for (const m of rest.matchAll(/\b(all|half|a quarter|quarter)(?: of)? the (\d+(?:\.\d+)?) MEC limit\b/gi)) {
+    const want = umec(Number(m[2]) * SHARE[m[1].toLowerCase()]);
+    if (!DEMO_LADDER.includes(umec(m[2]))) out.push(`"${m[0]}", but no tier has a ${m[2]} MEC limit`);
+    else if (!has(want)) out.push(`"${m[0]}", but ${short} carries no ${want / 1e8} MEC`);
+  }
+  rest = rest.replace(/\b(all|half|a quarter|quarter)(?: of)? the (\d+(?:\.\d+)?) MEC limit\b/gi, "");
+  const tiers = [...rest.matchAll(/\btier (?:\d+ (?:->|→) )?(\d+)/gi)].map((x) => Number(x[1]));
+  for (const m of rest.matchAll(/\(limit (\d+(?:\.\d+)?) MEC\)/gi)) {
+    const top = tiers.length ? tiers.at(-1) : DEMO_LADDER.length - 1;
+    if (!DEMO_LADDER.slice(0, top + 1).includes(umec(m[1]))) out.push(`"${m[0]}", which no tier up to ${top} has`);
+  }
+  rest = rest.replace(/\(limit (\d+(?:\.\d+)?) MEC\)/gi, "");
+  for (const m of rest.matchAll(/(\d+(?:\.\d+)?) MEC\b/g))
+    if (!has(String(umec(m[1]))) && !blob.includes(`${m[1]} MEC`)) out.push(`${m[1]} MEC, which ${short} doesn't carry`);
+  // "for 7 days" on a fee grant: the allowance's expiry, counted from the block that granted it
+  const days = rest.match(/\bfor (\d+) days?\b/i);
+  if (days) {
+    const exp = JSON.stringify(t.tx.body.messages).match(/"expiration":"([^"]+)"/)?.[1];
+    const got = exp ? (Date.parse(exp) - Date.parse(t.timestamp)) / 86400e3 : NaN;
+    if (!(Math.abs(got - Number(days[1])) < 0.05)) out.push(`"${days[0]}", but ${short} ${exp ? `expires after ${got.toFixed(2)} days` : "sets no expiry"}`);
+  }
+  // MarkDefault: closed from the vault (instead_of=default) or a default, and the words must say which
+  if (t.code === 0 && kindsOf(t).has("mark_default")) {
+    const text = `${title} ${result}`;
+    const covered = attrsOf(t).instead_of === "default";
+    const saysClosed = /\b(closed|closes|instead of default(?:ing)?)\b/i.test(text);
+    const saysDefault = /\b(defaulted|defaults|marks? (?:it|the loan) default(?:ed)?|frozen)\b/i.test(text.replace(/\binstead of default(?:ing)?\b/gi, ""));
+    if (covered && (saysDefault || !saysClosed)) out.push(`a default, but ${short} closed the loan from the vault (instead_of=default)`);
+    if (!covered && saysClosed) out.push(`the loan closed, but ${short} booked a default`);
+  }
+  return out;
+}
 function claimProblems(text, t) {
   if (!text || !t) return [];
   const blob = JSON.stringify([t.tx.body.messages, t.events, t.raw_log]);
@@ -227,7 +274,8 @@ function claimProblems(text, t) {
   const body = text.replace(/\b(me1[0-9a-z]{38,58})\b/g, "").replace(/\bME ID \d+/g, "")
     // "tier 0 → 1" claims the after value; "the 0.25 MEC limit" is context, not something the tx sends
     .replace(/\b(tier|score) \d+ (?:→|->) (\d+)/g, "$1 $2")
-    .replace(/\d+(?:\.\d+)? MEC limit\b|\blimit (?:of )?\d+(?:\.\d+)? MEC\b/g, "").replace(/\d{4}-\d\d-\d\dT[\d:.]+Z/g, "");
+    .replace(/\d+(?:\.\d+)? MEC limit\b|\blimit (?:of )?\d+(?:\.\d+)? MEC\b/g, "").replace(/\d{4}-\d\d-\d\dT[\d:.]+Z/g, "")
+    .replace(/\bsha256 [0-9a-f]{8,64}…?/g, ""); // a code hash, not a figure (46286419… is all digits)
   for (const m of body.matchAll(/(\d+(?:\.\d+)?) MEC\b/g)) {
     const umec = String(Math.round(Number(m[1]) * 1e8));
     if (!has(umec) && !blob.includes(`${m[1]} MEC`)) out.push(`${m[1]} MEC, which ${t.txhash.slice(0, 10)}… doesn't carry`);
@@ -320,6 +368,7 @@ for (const f of readdirSync(runsDir).filter((x) => x.endsWith(".json")).sort()) 
     else tied++;
     // what the step says: every amount, loan, order, proposal, code, promotion, tier and score it states
     for (const c of claimProblems(s.text, t)) bad.push(`${f} ${s.path}: says ${c}`);
+    for (const c of titleProblems(s.title, t, s.text)) bad.push(`${f} ${s.path}: the title says ${c}`);
     // a title is context, but a tier and score it states must be real: the tx's own, or a reading in this record
     for (const m of s.title.matchAll(/\btier (\d+), score (\d+)/gi)) {
       const a = t.code === 0 ? attrsOf(t) : {};
@@ -460,7 +509,8 @@ for (const f of readdirSync(runsDir).filter((x) => x.endsWith(".json")).sort()) 
 // 6. explorer links in the Markdown
 say("\nExplorer links in the docs (*.md)");
 const mdFiles = [];
-const skip = new Set(["node_modules", "target", ".git", "dist", "dist-mepass", "release"]);
+// local tool folders (.claude holds worktrees with stale copies) are not the repo (judge 15)
+const skip = new Set(["node_modules", "target", ".git", ".claude", "dist", "dist-mepass", "release"]);
 (function find(dir) {
   for (const e of readdirSync(dir)) {
     if (skip.has(e)) continue;
@@ -509,7 +559,7 @@ function headerRole(label, roles) {
 const headers = [];
 const sender = (t) => {
   const m = t.tx.body.messages[0] ?? {};
-  return m.sender ?? m.from_address ?? m.creator ?? m.granter ?? m.owner ?? m.depositor ?? null;
+  return m.sender ?? m.from_address ?? m.creator ?? m.granter ?? m.owner ?? m.depositor ?? m.account ?? null; // account: x/wstaking fixed deposits
 };
 for (const p of mdFiles.sort()) {
   const roles = rolesFor(p);
@@ -561,6 +611,7 @@ await pool(links, 6, async (l) => {
     if (l.role && !l.roleAddr) r.bad.push(`${l.file}:${l.line}: says signed by "${l.role}", a role this record doesn't name an address for`);
     if (l.roleAddr && sender(t) !== l.roleAddr) r.bad.push(`${l.file}:${l.line}: says signed by ${l.role} (${l.roleAddr}), but ${sender(t)} signed it`);
     if (l.actorAddr && sender(t) !== l.actorAddr) r.bad.push(`${l.file}:${l.line}: says the ${l.actor} acts (${l.actorAddr}), but ${sender(t)} signed it`);
+    if (l.result !== null) for (const c of titleProblems(l.title, t, l.result)) r.bad.push(`${l.file}:${l.line}: says ${c}`);
     if (l.title) {
       const a = t.code === 0 ? attrsOf(t) : {};
       const saysLate = /\b(late|overdue)\b/i.test(l.title), saysOnTime = /\bon time\b/i.test(l.title);
@@ -588,6 +639,25 @@ for (const h of headers) {
   else if (h.did && (await get(`/metaearth/did/did?address=${h.addr}`))?.info?.did !== h.did) fail(`${where}: says ME ID ${h.did} for ${h.addr}, but ME's Did query disagrees`);
   else headersChecked++;
 }
+// "Rillo: [me1…], code 131 (0.4.5)": the code the contract ran at the record's last step (its on-chain code history),
+// and the version DEPLOY.md's checksum table gives that code (judge 14)
+const history = ((await get(`/cosmwasm/wasm/v1/contract/${RILLO}/history`))?.entries ?? []).map((e) => ({ code: Number(e.code_id), at: Number(e.updated?.block_height ?? 0) }));
+const codeAt = (h) => history.filter((e) => e.at <= h).at(-1)?.code;
+let codesChecked = 0;
+for (const p of mdFiles.filter((x) => relative(ROOT, x).startsWith("demo/runs/"))) {
+  const file = relative(ROOT, p);
+  const m = readFileSync(p, "utf8").split("\n").slice(0, 12).join("\n").match(/^Rillo:.*?\bcode (\d+)(?: \((\d+\.\d+\.\d+)\))?/m);
+  if (!m) continue;
+  const heights = (await Promise.all(links.filter((l) => l.file === file && l.result !== null).map((l) => tx(l.hash)))).filter(Boolean).map((t) => Number(t.height));
+  const where = file.replace(RILLO, "<rillo>");
+  if (!heights.length) { fail(`${where}: the header says code ${m[1]}, but the record has no step to date it by`); continue; }
+  const ran = codeAt(Math.max(...heights));
+  const version = pinned.find((x) => x.code === Number(m[1]))?.name.match(/(\d+\.\d+\.\d+)/)?.[1];
+  if (ran !== Number(m[1])) fail(`${where}: the header says code ${m[1]}, but Rillo ran code ${ran} at the record's last step`);
+  else if (m[2] && version !== m[2]) fail(`${where}: the header says code ${m[1]} is ${m[2]}, but DEPLOY.md's checksum table gives ${version ?? "no version"}`);
+  else codesChecked++;
+}
+say(`  ok   ${codesChecked} run-record headers name the code Rillo ran at their last step (its on-chain code history) and that code's version in DEPLOY.md`);
 say(`  ok   ${headersChecked} addresses in run-record headers are the record's own (agent, keeper, sponsor, borrower, ...); every ME ID beside one is ME's answer for it`);
 say(`  ok   ${rolesChecked} "Signed by" roles and ${actorsChecked} step titles naming the keeper or underwriter name the address that signed; ${titlesTimed} titles calling a repayment late or on time agree with the chain`);
 
@@ -628,7 +698,7 @@ for (const [hash, p] of txCache) {
 say(`  ok   messages: ${[...kinds].sort((a, b) => b[1] - a[1]).map(([k, n]) => `${k} ${n}`).join(", ")}`);
 const firstSender = (t) => {
   const m = t.tx.body.messages[0];
-  return m.sender ?? m.from_address ?? m.creator ?? m.granter ?? m.owner ?? m.depositor ?? null;
+  return m.sender ?? m.from_address ?? m.creator ?? m.granter ?? m.owner ?? m.depositor ?? m.account ?? null; // account: x/wstaking fixed deposits
 };
 const keyType = (t) => t.tx.auth_info.signer_infos[0]?.public_key?.["@type"] ?? "";
 let keyOk = 0;
