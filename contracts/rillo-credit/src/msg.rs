@@ -221,6 +221,10 @@ pub enum QueryMsg {
     /// ME still lists the wallet as that ME ID's sub-account.
     #[returns(Option<Addr>)]
     LinkedWallet { address: String },
+    /// 0.4.6: the fixed deposit behind this ME ID's commitment bonus and until when it counts
+    /// (null if it never verified one).
+    #[returns(Option<crate::state::Commitment>)]
+    Commitment { did: String },
 }
 
 #[cw_serde]
