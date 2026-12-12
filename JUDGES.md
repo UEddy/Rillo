@@ -9,7 +9,7 @@ credit to an AI agent, and any ME app can read the record.
 
 ## Minute 0 to 2: see it working
 
-1. Open the experience link, https://ueddy.github.io/Rillo/ (GitHub Pages, deployed from `main`), or run the app
+1. Open the experience link, https://tryrillo.vercel.app/ (Vercel; the same build is on GitHub Pages at https://ueddy.github.io/Rillo/, deployed from `main`), or run the app
    locally: `cd app && npm ci && npm run dev`.
    It reads ME Hub testnet straight from your browser; there is no backend.
 2. **Run** (`?v=run`) lists every transaction (145 in thirteen sections on 2026-12-12; the agents' section grows when an agent acts), rebuilt live from the chain by their memos,
