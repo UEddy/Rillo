@@ -31,7 +31,13 @@ fn deposit(t: &mut T, id: u64, owner: &str, end: &str) {
 }
 
 fn verify(t: &mut T, id: u64) -> Result<cosmwasm_std::Response, ContractError> {
-    t.exec("alice", 0, ExecuteMsg::VerifyCommitment { fixed_deposit_id: id })
+    t.exec(
+        "alice",
+        0,
+        ExecuteMsg::VerifyCommitment {
+            fixed_deposit_id: id,
+        },
+    )
 }
 
 fn t() -> T {
@@ -46,7 +52,10 @@ fn the_bonus_counts_only_while_the_deposit_is_locked() {
     deposit(&mut t, 9, "alice", ENDS);
     verify(&mut t, 9).unwrap();
     let c = t.credit("did:me:alice");
-    assert_eq!((c.record.tier, c.score.commitment_bonus, c.score.score), (1, 30, 530));
+    assert_eq!(
+        (c.record.tier, c.score.commitment_bonus, c.score.score),
+        (1, 30, 530)
+    );
     assert!(c.record.commitment_verified);
 
     // the second before ME releases the deposit it still counts; from then on it doesn't
@@ -55,7 +64,10 @@ fn the_bonus_counts_only_while_the_deposit_is_locked() {
     t.env.block.time = Timestamp::from_seconds(ENDS_SECS);
     let c = t.credit("did:me:alice");
     assert_eq!((c.score.commitment_bonus, c.score.score), (0, 500));
-    assert!(!c.record.commitment_verified, "the record says whether the bonus counts now");
+    assert!(
+        !c.record.commitment_verified,
+        "the record says whether the bonus counts now"
+    );
     // the step up it gave stays: it was earned once
     assert_eq!(c.record.tier, 1);
 }
@@ -69,14 +81,29 @@ fn a_lapsed_commitment_renews_with_a_new_locked_deposit_without_a_second_step() 
     t.env.block.time = Timestamp::from_seconds(ENDS_SECS + DAY);
 
     // the old deposit has unlocked, so it can't renew anything
-    assert_eq!(verify(&mut t, 9).unwrap_err(), ContractError::DepositNotEligible {});
+    assert_eq!(
+        verify(&mut t, 9).unwrap_err(),
+        ContractError::DepositNotEligible {}
+    );
     deposit(&mut t, 10, "alice", LATER);
     verify(&mut t, 10).unwrap();
     let c = t.credit("did:me:alice");
-    assert_eq!((c.record.tier, c.score.commitment_bonus), (1, 30), "the +30 is back, the tier stays 1");
-    assert_eq!(c.record.last_promoted_at, promoted, "a renewal is not a promotion");
-    let held: Option<Commitment> = t.q(QueryMsg::Commitment { did: "did:me:alice".into() });
-    assert_eq!(held.map(|h| (h.fixed_deposit_id, h.locked_until)), Some((10, Timestamp::from_seconds(1_819_756_800))));
+    assert_eq!(
+        (c.record.tier, c.score.commitment_bonus),
+        (1, 30),
+        "the +30 is back, the tier stays 1"
+    );
+    assert_eq!(
+        c.record.last_promoted_at, promoted,
+        "a renewal is not a promotion"
+    );
+    let held: Option<Commitment> = t.q(QueryMsg::Commitment {
+        did: "did:me:alice".into(),
+    });
+    assert_eq!(
+        held.map(|h| (h.fixed_deposit_id, h.locked_until)),
+        Some((10, Timestamp::from_seconds(1_819_756_800)))
+    );
 }
 
 #[test]
@@ -103,7 +130,11 @@ fn a_renewal_never_lifts_a_tier_lost_since() {
     deposit(&mut t, 10, "alice", LATER);
     verify(&mut t, 10).unwrap();
     let c = t.credit("did:me:alice");
-    assert_eq!((c.record.tier, c.score.commitment_bonus), (0, 30), "the one step up was used");
+    assert_eq!(
+        (c.record.tier, c.score.commitment_bonus),
+        (0, 30),
+        "the one step up was used"
+    );
 }
 
 #[test]
@@ -127,7 +158,10 @@ fn migrate_dates_a_commitment_from_before_0_4_6_as_lapsed() {
         .unwrap();
     cw2::set_contract_version(t.deps.as_mut().storage, "crates.io:rillo-credit", "0.4.5").unwrap();
     let r = migrate(t.deps.as_mut(), t.env.clone(), cosmwasm_std::Empty {}).unwrap();
-    assert!(r.attributes.iter().any(|a| a.key == "commitments_dated" && a.value == "1"));
+    assert!(r
+        .attributes
+        .iter()
+        .any(|a| a.key == "commitments_dated" && a.value == "1"));
     let c = t.credit("did:me:alice");
     assert_eq!((c.record.tier, c.score.commitment_bonus), (1, 0));
     // a locked deposit renews it, without a second step up
