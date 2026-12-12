@@ -2394,3 +2394,6 @@ details.run-phase > summary:focus-visible {
   outline: 2px solid var(--ink);
   outline-offset: 4px;
 }
+
+/* keeps a label and its figure on one line */
+.nowrap { white-space: nowrap; }
