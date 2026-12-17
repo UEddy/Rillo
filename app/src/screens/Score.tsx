@@ -211,7 +211,7 @@ function Body({ d, now, address }: { d: ScoreData; now: number; address: string 
           </div>
         </div>
         <p class="small muted" style={{ marginTop: 8 }}>
-          In MEC, on testnet's shortened demo copy: limits {cfg.limit_ladder.map(mecNumber).join(" / ")} MEC and{" "}
+          In MEC, on testnet's shortened demo copy: limits {cfg.limit_ladder.map((u) => mecNumber(u)).join(" / ")} MEC and{" "}
           {Math.round(cfg.loan_term_secs / 60)}-minute loans, so a whole cycle fits in minutes. The product lends {TERMS.limits.join(" / ")}{" "}
           {TERMS.asset} over {TERMS.termDays} days. ME ID {me!.did}, {canBorrow ? "advanced" : `level ${me!.level}, needs level ${cfg.min_kyc_level} to borrow`}. A loan uses its{" "}
           {cfg.fee_bps / 100}% fee from the free credit too, and can't be more than the pool has free; Borrow shows the exact most.

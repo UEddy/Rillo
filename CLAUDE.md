@@ -584,6 +584,8 @@ separate admin key that can pause (pause blocks new loans only) and migrate.
   ends, then a refused withdrawal and AutoRepay, and the keeper's MarkDefault closes the loan late from the vault.
   `demo/renew.mjs`: 0.4.6 live: borrower2's first commitment (tier 0 to 1), a refused second one while it is locked,
   and borrower 1's renewal of the commitment the upgrade dated as lapsed (1-day deposits 26 and 27, to 2026-12-13).
+  `demo/climb.mjs`: a third ME ID (2612174701863, `me1gsajfkrm52esqky8n38rf5le5kj8puzsaklt73`, key `borrower3`) with no
+  history climbs tier 0 to 3 in three on-time loans at 60% of each limit on 0.4.7 (`.climb.md`, 2026-12-17; JUDGES.md step 2).
   `deploy/verify-runs.mjs` (`npm run judge`) re-checks every record and code hash with no key; the Run screen folds
   every section but the lifecycle.
 - `app/`: the public web app (Vite, Preact, TypeScript; BRAND.md for the brand, Eddy's four design

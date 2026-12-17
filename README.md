@@ -295,6 +295,9 @@ The demo copy (shortened terms, DEMO.md) runs on `mechain_400-1`:
   borrower commits for the first time (tier 0 to 1, +30), and a second commitment while that deposit is locked is
   refused. The first borrower's commitment from 0.3.1 lapsed at the upgrade; a new locked deposit renews the +30 and
   leaves the tier alone. Both deposits run one day; then the +30 lapses with no transaction.
+- **A clean record climbs to the top tier, on 0.4.7:** [`….climb.md`](demo/runs/me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu.climb.md). A third person's
+  new advanced ME ID takes three loans, each using 60% of its limit, and repays each on time: tier 0 to 3, limit
+  0.2 to 2 MEC, score 500 to 575, no defaults.
 - **A live agent line:** [`….agentline.md`](demo/runs/me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu.agentline.md). On 0.4.1 the
   borrower's main account is refused an agent line to its own unlinked EVM wallet; then it offers the demo agent a
   0.1 MEC line, the agent accepts with its own key, and the line stays open, so anyone can read it with the keyless

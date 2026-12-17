@@ -108,6 +108,10 @@ lifecycle steps.
   both borrowers' keys and the deployer's at hidden prompts. The second borrower commits for the first time and a
   second commitment is refused while the first is locked; the first borrower renews its lapsed one (`renewal: true`,
   tier unchanged).
+- **A clean record climbs to the top tier, on 0.4.7** ([`….climb.md`](demo/runs/me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu.climb.md)): `node demo/climb.mjs <rillo>`;
+  the new borrower's key and the deployer's at hidden prompts (the deployer sends gas money only if the borrower is short).
+  A third ME ID with no history borrows 60% of each limit, waits out the hold and the cooldown on chain time, and repays
+  on time: every repayment reports `promotion: promoted`, tier 0 to 3, limit 0.2 to 2 MEC.
 - **0.4.1 on chain, and a live agent line** ([`….agentline.md`](demo/runs/me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu.agentline.md),
   `node demo/agentline.mjs <contract>`; the borrower's and agent's keys at hidden prompts):
   - the EVM wallet unlinks; the main account offers it an agent line and is refused ("an agent cannot be its owner");
