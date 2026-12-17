@@ -173,7 +173,7 @@ test("rule 4: a loan past due and unpaid lowers the cap to half the ladder limit
   assert.equal(ev({ loans: [loan({ opened: NOW - 500, status: "active" })], credit: credit({ limit: "50000000" }, { tier: 1 }) }).action, "none", "not before it is due");
 });
 
-test("clear: never while a loan is overdue, even after a quiet term (judge 9)", () => {
+test("clear: never while a loan is overdue, even after a quiet term", () => {
   // what happened on 2026-12-11: the cap set at 10:16 was cleared at 10:27 while loans 12 and 13 were overdue
   const capped = credit({ limit: "25000000" }, { tier: 1, cap: "25000000" });
   const overdue = [loan({ opened: NOW - 700, status: "active" })];
@@ -193,7 +193,7 @@ test("lastSetCapFrom reads the newest set_cap for the ME ID from tx search", () 
   assert.equal(lastSetCapFrom([tx(DID, ME, "1", 10)], "me1other", DID), null);
 });
 
-test("a record the score holds below its tier is judged on the limit it can use (judge 14)", () => {
+test("a record the score holds below its tier is judged on the limit it can use", () => {
   // the live borrower: tier 2, score 300, so its limit is tier 1's 0.5 MEC, not tier 2's 1 MEC
   const loans = [loan({ opened: NOW - 5000, closed: NOW - 4300 }), loan({ opened: NOW - 4000, closed: NOW - 3300 })];
   const held = credit({ limit: "50000000", score: { ...mockCredit[MOCK.borrower].score, score: 300 } }, { tier: 2 });

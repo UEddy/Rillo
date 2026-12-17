@@ -184,7 +184,7 @@ More rules:
 - **Repaid after grace (0.4.4, Eddy 2026-12-11):** a borrower's repayment that closes a loan after due + grace books
   a default (+1 default, tier 0, not frozen, attribute `default_booked`=`true`). `FundVault` and `VerifyCommitment`
   refuse past grace (`PastGrace`); vault payments by AutoRepay or MarkDefault are unchanged (`tests_after_grace.rs`).
-- **Vault money past grace (0.4.5, judge 13):** what counts is what the vault held when grace ended. `WithdrawVault`
+- **Vault money past grace (0.4.5):** what counts is what the vault held when grace ended. `WithdrawVault`
   refuses past grace, AutoRepay refuses a loan past its own grace (MarkDefault spends the vault first; if it covers the
   loan it closes late, `instead_of: default`), and the keeper sends MarkDefault then. `next_tier_limit` is the ladder
   entry above the tier the score allows.
@@ -193,7 +193,7 @@ More rules:
   no real tier-1 floor (a default already resets the tier to 0 and freezes the ME ID, so a second cut would only double-count it).
 - **Commitment bonus:** it lifts tier 0 to 1 once, and counts as a promotion for the
   cooldown. The fixed deposit must stay locked at least one more loan term.
-- **Commitment while locked (0.4.6, judge 14, Eddy 2026-12-12 "+30 only while locked"):** `COMMITMENTS` stores the
+- **Commitment while locked (0.4.6, Eddy 2026-12-12 "+30 only while locked"):** `COMMITMENTS` stores the
   deposit id and `locked_until` (its end_time) per ME ID; `commitment_verified` is computed from it on every read, so
   the +30 lapses on its own. A later commitment is a renewal (`renewal` attribute): +30 back, no tier change. One
   counts at a time (`BoostUsed`). Migrating from before 0.4.6 dates old commitments as lapsed (`commitments_dated`).
@@ -208,7 +208,7 @@ More rules:
 
 ## Security (SECURITY.md, contract 0.3.0)
 
-Three hostile reviews by separate AI agents plus an attack list, then independent AI judge rounds (0.4.1 to 0.4.6); every finding has a test that failed
+Three hostile reviews by separate AI agents plus an attack list, then independent AI reviews (0.4.1 to 0.4.6); every finding has a test that failed
 first. Rules the code now enforces (don't undo them):
 - The Did answer counts only if `info.address` equals the queried address: me-hub keeps an
   old address's entry after ME re-binds an ME ID (A7).

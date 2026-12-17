@@ -302,7 +302,7 @@ fn migrates_from_0_3_1() {
     );
 }
 
-/// Judge 7: the SelfAgent rule leaned on a stored link, so an owner could offer a line to the
+/// 0.4.1: the SelfAgent rule leaned on a stored link, so an owner could offer a line to the
 /// sub-account ME lists for its own ME ID before that wallet linked, or have it accept later.
 /// An offer only: the harness would otherwise have the agent accept it at once.
 fn offer_line(
