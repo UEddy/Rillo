@@ -91,6 +91,9 @@ lifecycle steps.
 - **The 0.4.6 upgrade** ([`….migrate-0.4.6.md`](demo/runs/me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu.migrate-0.4.6.md)): code 131 to code 132. A
   commitment's +30 counts only while its ME fixed deposit is locked; a new locked deposit renews it without a second
   step up; the upgrade dated the one older commitment as lapsed (`commitments_dated: 1`) (SECURITY.md "Version 0.4.6").
+- **The 0.4.7 upgrade** ([`….migrate-0.4.7.md`](demo/runs/me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu.migrate-0.4.7.md)): code 132 to code 187. Only ME's
+  "DID not found" means an address has no ME ID; any other failed lookup is refused as `MeIdLookupFailed`
+  (SECURITY.md "Version 0.4.7").
 - **A loan past grace, a second person** ([`….overdue.md`](demo/runs/me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu.overdue.md)): `node demo/overdue.mjs <rillo>
   <shop>`. A new testnet ME ID reaches tier 1, leaves a small loan unpaid past due and grace, and is refused by Rillo
   and by the shop before anyone marks it; an on-time repayment meanwhile reports `promotion: overdue`.

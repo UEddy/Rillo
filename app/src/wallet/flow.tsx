@@ -188,6 +188,7 @@ export function WhoBar({ w, extra }: { w: WalletState; extra?: ComponentChildren
 const umec = (s: string) => `${mecNumber(s)} MEC`;
 const FIXES: [RegExp, (m: RegExpMatchArray) => string][] = [
   [/this address has no ME ID/, () => "Rillo lends only to verified people. Get a free testnet ME ID from ME's faucet page, then try again."],
+  [/ME's ID lookup failed/, () => "ME didn't confirm this ME ID just now, so nothing was sent. Try again in a moment."],
   [/ME ID is not active/, () => "This ME ID has been deactivated by ME. Credit can't be used until ME reactivates it."],
   [/verification level (\d+) is below the required level (\d+)/, (m) => `Apply for Advanced Verification (level ${m[2]}) on ME's faucet page, in the Testnet ME ID tab.`],
   [/borrowing is paused/, () => "The admin has paused new loans. Repaying and withdrawing still work."],

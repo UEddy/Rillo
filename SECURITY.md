@@ -3,8 +3,8 @@
 Scope: `contracts/rillo-credit` (CosmWasm, cosmwasm-std 1.5, for ME Hub: wasmd v0.43,
 wasmvm 1.4.1), from main at `9b93f85` to version 0.2.0 on branch `harden-contract`
 (reviewed 2026-12-01), then 0.3.0 on branch `agent-accept-multisig`: the agent's accept
-step and the 2-of-3 multisig admin (reviewed 2026-12-03, §Version 0.3.0), and on through 0.4.6
-(§Version 0.3.1 to §Version 0.4.6).
+step and the 2-of-3 multisig admin (reviewed 2026-12-03, §Version 0.3.0), and on through 0.4.7
+(§Version 0.3.1 to §Version 0.4.7).
 **The contract is unaudited by any third party.** Nothing here is a substitute for a
 professional audit before mainnet money.
 
@@ -455,6 +455,26 @@ counting money that is no longer locked.
   as lapsed (`demo/runs/<contract>.migrate-0.4.6.md`, `commitments_dated: 1`). Then a first commitment, a refused
   second one while it was locked, and a renewal that left the tier alone (`demo/runs/<contract>.renew.md`).
 
+## Version 0.4.7: a failed ME ID lookup is not called "no ME ID"
+
+**Finding (internal review, 2026-12-17).** `query_identity` (`meid.rs`) turned every failed Did query into
+`NoMeId`: an outage, an unsupported query or a module error all read "this address has no ME ID". That was safe,
+because every failure refused, but the message was wrong, and an app reading the record couldn't tell a person
+without an ME ID from a lookup that didn't work.
+
+**Fix.** me-hub's Did query answers an address with no ME ID with x/did's `ErrDidNotFound`
+(`x/did/keeper/grpc_query.go`, codespace `did`, code 111), and wasmd 0.43 hands a contract a failed query as its
+codespace and code only (`redactError`, `x/wasm/keeper/msg_dispatcher.go`). So a contract sees exactly
+`codespace: did, code: 111`, which is deterministic. 0.4.7 maps only that answer to `NoMeId`. Any other failure
+(another code, another module, a system error) is `MeIdLookupFailed`, which refuses too. A linked wallet still
+resolves: ME answers "DID not found" for a sub-account, so the link lookup that follows `NoMeId` runs as before.
+
+- **Test** (`tests_attacks.rs`, failed on 0.4.6): `a_failed_lookup_is_not_reported_as_no_me_id`. The mock ME Hub now
+  answers an unknown address with the chain's exact text, and `bad_chain_answers_never_grant_credit` still holds.
+- **On chain.** The demo copy moved from code 132 to code 187 through its multisig
+  (`demo/runs/<contract>.migrate-0.4.7.md`). Read back from 0.4.7: an address with no ME ID still gets "this
+  address has no ME ID", and the main wallet and the linked EVM wallet still resolve to the same record.
+
 ## The sample pay-later shop (contracts/rillo-paylater 0.1.0)
 
 Not part of Rillo. It is a sample integration that shows another app deciding with a Rillo record:
@@ -607,7 +627,7 @@ the buyer owes the shop. It holds no Rillo power and sends Rillo nothing; it mak
   - the deploy and the multisig handover;
   - the 26-step lifecycle (25 sent);
   - three wallet-signed loans, borrowed and repaid (six transactions);
-  - the 0.3.1, 0.4.0, 0.4.1, 0.4.2, 0.4.3, 0.4.4, 0.4.5 and 0.4.6 migrations;
+  - the 0.3.1, 0.4.0, 0.4.1, 0.4.2, 0.4.3, 0.4.4, 0.4.5, 0.4.6 and 0.4.7 migrations;
   - a first commitment, a refused second one while it is locked, and a renewal of a lapsed one (0.4.6);
   - vault money past grace: a refused withdrawal and AutoRepay, and MarkDefault settling the loan late from the
     vault (0.4.5);
