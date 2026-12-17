@@ -35,7 +35,7 @@ impl Stargate for MeHub {
         let did = self
             .0
             .get(&addr)
-            .ok_or_else(|| anyhow::anyhow!("did not found"))?;
+            .ok_or_else(|| anyhow::anyhow!(crate::meid::DID_NOT_FOUND))?;
         Ok(Binary::from(
             format!(r#"{{"info":{{"did":"{did}","address":"{addr}","pubkey":"","status":"DID_STATUS_ACTIVE","regionId":"","kycLevel":"KYC_LEVEL_TWO","sub_account":""}}}}"#)
                 .into_bytes(),
