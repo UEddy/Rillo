@@ -11,7 +11,9 @@ use cosmwasm_std::{
 
 use crate::contract::{execute, instantiate, query};
 use crate::error::ContractError;
-use crate::meid::{DID_QUERY_PATH, FIXED_DEPOSIT_QUERY_PATH, FIXED_DEPOSIT_SCT_QUERY_PATH};
+use crate::meid::{
+    DID_NOT_FOUND, DID_QUERY_PATH, FIXED_DEPOSIT_QUERY_PATH, FIXED_DEPOSIT_SCT_QUERY_PATH,
+};
 use crate::msg::{
     AgentLinesResponse, ConfigUpdate, CreditResponse, ExecuteMsg, InstantiateMsg, LenderResponse,
     LoansResponse, PoolResponse, QueryMsg, TrancheKind,
@@ -112,8 +114,9 @@ impl Querier for MeHub {
                         .into_bytes()
                         .into(),
                     )),
-                    // the real chain returns ErrDidNotFound
-                    None => SystemResult::Ok(ContractResult::Err("did not found".into())),
+                    // the real chain fails with x/did's ErrDidNotFound, which wasmd 0.43 hands a
+                    // contract as its codespace and code only
+                    None => SystemResult::Ok(ContractResult::Err(DID_NOT_FOUND.into())),
                 }
             }
             QueryRequest::Stargate { path, data }
