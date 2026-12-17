@@ -74,7 +74,7 @@ lifecycle steps.
 - **The 0.4.0 upgrade** ([`….migrate-0.4.0.md`](demo/runs/me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu.migrate-0.4.0.md)):
   the same three multisig steps moved the copy from code 111 to code 113 (linked wallets).
 - **The 0.4.1 upgrade** ([`….migrate-0.4.1.md`](demo/runs/me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu.migrate-0.4.1.md)):
-  code 113 to code 114. An independent review found that 0.4.0 refused an owner's own wallet as its agent only
+  code 113 to code 114. A review found that 0.4.0 refused an owner's own wallet as its agent only
   once that wallet had linked itself; 0.4.1 also refuses the sub-account ME lists before it links (SECURITY.md).
 - **The 0.4.2 upgrade** ([`….migrate-0.4.2.md`](demo/runs/me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu.migrate-0.4.2.md)):
   code 114 to code 120. A default exists only once a keeper marks it; 0.4.2 stops new borrowing on an ME ID as soon
@@ -91,6 +91,9 @@ lifecycle steps.
 - **The 0.4.6 upgrade** ([`….migrate-0.4.6.md`](demo/runs/me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu.migrate-0.4.6.md)): code 131 to code 132. A
   commitment's +30 counts only while its ME fixed deposit is locked; a new locked deposit renews it without a second
   step up; the upgrade dated the one older commitment as lapsed (`commitments_dated: 1`) (SECURITY.md "Version 0.4.6").
+- **The 0.4.7 upgrade** ([`….migrate-0.4.7.md`](demo/runs/me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu.migrate-0.4.7.md)): code 132 to code 187. Only ME's
+  "DID not found" means an address has no ME ID; any other failed lookup is refused as `MeIdLookupFailed`
+  (SECURITY.md "Version 0.4.7").
 - **A loan past grace, a second person** ([`….overdue.md`](demo/runs/me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu.overdue.md)): `node demo/overdue.mjs <rillo>
   <shop>`. A new testnet ME ID reaches tier 1, leaves a small loan unpaid past due and grace, and is refused by Rillo
   and by the shop before anyone marks it; an on-time repayment meanwhile reports `promotion: overdue`.
@@ -105,6 +108,10 @@ lifecycle steps.
   both borrowers' keys and the deployer's at hidden prompts. The second borrower commits for the first time and a
   second commitment is refused while the first is locked; the first borrower renews its lapsed one (`renewal: true`,
   tier unchanged).
+- **A clean record climbs to the top tier, on 0.4.7** ([`….climb.md`](demo/runs/me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu.climb.md)): `node demo/climb.mjs <rillo>`;
+  the new borrower's key and the deployer's at hidden prompts (the deployer sends gas money only if the borrower is short).
+  A third ME ID with no history borrows 60% of each limit, waits out the hold and the cooldown on chain time, and repays
+  on time: every repayment reports `promotion: promoted`, tier 0 to 3, limit 0.2 to 2 MEC.
 - **0.4.1 on chain, and a live agent line** ([`….agentline.md`](demo/runs/me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu.agentline.md),
   `node demo/agentline.mjs <contract>`; the borrower's and agent's keys at hidden prompts):
   - the EVM wallet unlinks; the main account offers it an agent line and is refused ("an agent cannot be its owner");

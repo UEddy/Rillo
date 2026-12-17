@@ -4,7 +4,7 @@
 //   node demo/agentline.mjs <rillo contract> <agent address>
 //
 // 0.4.0 refused an owner's own wallet as its agent only once that wallet had linked itself to Rillo.
-// 0.4.1 also refuses the sub-account ME lists for the owner's ME ID before it links (judge 7). This run
+// 0.4.1 also refuses the sub-account ME lists for the owner's ME ID before it links. This run
 // shows it on mechain_400-1, then opens a small line to the demo agent and leaves it open:
 //   1. the EVM sub-account unlinks itself (signed as eth_secp256k1);
 //   2. the main account offers that unlinked EVM wallet an agent line: refused, "an agent cannot be its owner";

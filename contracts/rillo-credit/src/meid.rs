@@ -181,8 +181,14 @@ pub fn parse_fixed_deposit_response(bz: &[u8]) -> Result<FixedDeposit, ContractE
     })
 }
 
-/// Resolve an address to its ME ID. Any failure (no ME ID, chain error)
-/// is treated as "not a verified human".
+/// Resolve an address to its ME ID. ME's "DID not found" is `NoMeId`; any other failure is
+/// `MeIdLookupFailed` (0.4.7). Both refuse: a lookup that didn't work never grants credit.
+/// How a contract sees me-hub's `ErrDidNotFound` (x/did/types/errors.go: codespace `did`, code
+/// 111), the Did query's answer for an address with no ME ID (x/did/keeper/grpc_query.go). wasmd
+/// 0.43 hands a contract a failed query as its codespace and code only (`redactError` in
+/// x/wasm/keeper/msg_dispatcher.go), so this exact text is deterministic.
+pub const DID_NOT_FOUND: &str = "codespace: did, code: 111";
+
 pub fn query_identity(querier: &QuerierWrapper, addr: &Addr) -> Result<MeIdentity, ContractError> {
     let req: QueryRequest<cosmwasm_std::Empty> = QueryRequest::Stargate {
         path: DID_QUERY_PATH.to_string(),
@@ -191,7 +197,19 @@ pub fn query_identity(querier: &QuerierWrapper, addr: &Addr) -> Result<MeIdentit
     let raw = cosmwasm_std::to_json_vec(&req)?;
     let bz = match querier.raw_query(&raw) {
         cosmwasm_std::SystemResult::Ok(cosmwasm_std::ContractResult::Ok(bz)) => bz,
-        _ => return Err(ContractError::NoMeId {}),
+        cosmwasm_std::SystemResult::Ok(cosmwasm_std::ContractResult::Err(e))
+            if e == DID_NOT_FOUND =>
+        {
+            return Err(ContractError::NoMeId {})
+        }
+        cosmwasm_std::SystemResult::Ok(cosmwasm_std::ContractResult::Err(e)) => {
+            return Err(ContractError::MeIdLookupFailed { reason: e })
+        }
+        cosmwasm_std::SystemResult::Err(e) => {
+            return Err(ContractError::MeIdLookupFailed {
+                reason: e.to_string(),
+            })
+        }
     };
     parse_did_response(bz.as_slice(), addr.as_str())
 }

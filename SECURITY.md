@@ -3,8 +3,8 @@
 Scope: `contracts/rillo-credit` (CosmWasm, cosmwasm-std 1.5, for ME Hub: wasmd v0.43,
 wasmvm 1.4.1), from main at `9b93f85` to version 0.2.0 on branch `harden-contract`
 (reviewed 2026-12-01), then 0.3.0 on branch `agent-accept-multisig`: the agent's accept
-step and the 2-of-3 multisig admin (reviewed 2026-12-03, §Version 0.3.0), and on through 0.4.6
-(§Version 0.3.1 to §Version 0.4.6).
+step and the 2-of-3 multisig admin (reviewed 2026-12-03, §Version 0.3.0), and on through 0.4.7
+(§Version 0.3.1 to §Version 0.4.7).
 **The contract is unaudited by any third party.** Nothing here is a substitute for a
 professional audit before mainnet money.
 
@@ -62,9 +62,8 @@ professional audit before mainnet money.
    - an agent line, from open to reuse;
    - the admin side, with a loss that reaches senior and a write-off.
 
-7. **Independent judge rounds.** From 0.4.1 on, the findings came from fresh AI agents judging the whole project
-   against the hackathon rubric, each starting cold. Each version section below names the round that found its
-   issue, and every fix has a test that failed first.
+7. **Internal reviews.** From 0.4.1 on, each version fixes issues found in internal reviews of the whole
+   project. Every fix has a test that failed first.
 
 Fix commits on `harden-contract`: **`6dae2dd`** (round 1: F and A) and **`fd2f4db`**
 (round 2: B).
@@ -279,7 +278,7 @@ Neither message takes funds.
 
 ## Version 0.4.1: an owner's own sub-account can't be its agent, linked or not
 
-**Finding (independent review of 0.4.0, 2026-12-11).** 0.4.0 refused `SelfAgent` by resolving the agent
+**Finding (internal review of 0.4.0, 2026-12-11).** 0.4.0 refused `SelfAgent` by resolving the agent
 address through `resolve_identity`. That only knows the EVM sub-account once it has linked itself. So an
 owner could offer a line to its own sub-account *before* linking it, accept it with that wallet (whose
 key the owner holds), and present the person's own borrowing as an "agent's". The debt still landed on
@@ -303,7 +302,7 @@ line that was live before ME listed the wallet). Each refuses with `SelfAgent`.
 
 ## Version 0.4.2: no new loan while one is past grace, marked or not
 
-**Finding (independent review, judge round 9, 2026-12-11).** A default exists on chain only once
+**Finding (internal review, 2026-12-11).** A default exists on chain only once
 someone sends `MarkDefault` (anyone may, and the keeper agent does). Until then the ME ID's record has
 `unresolved_defaults = 0`, so `open_loan` didn't freeze it: a borrower whose loan was past due and grace
 could keep borrowing, on its own wallet, a linked wallet or an agent line, up to its limit, until a keeper
@@ -326,7 +325,7 @@ active one.
 
 ## Version 0.4.3: the score caps the tier; a loan past grace shows to readers and blocks promotion
 
-**Findings (independent review, judge round 11, 2026-12-11).**
+**Findings (internal review, 2026-12-11).**
 1. The score moved nothing: the demo ME ID sat at the 300 floor (2 defaults, 3 late) and kept tier 2's
    limit, and the pay-later shop would still front it money.
 2. 0.4.2's block was invisible to readers: the credit query still showed free credit for an ME ID that
@@ -361,7 +360,7 @@ active one.
 
 ## Version 0.4.4: a promotion needs the score; a repayment after grace is a default
 
-**Findings (independent review, judge round 12, 2026-12-11).**
+**Findings (internal review, 2026-12-11).**
 1. A promotion ignored the score. Since 0.4.3 the score caps the limit, but the tier still rose: a record at
    score 300 could climb to tier 3 and hold it, waiting to be released the moment its score reached 400.
 2. The commitment bonus ignored past grace. A borrower with a loan past due + grace could still verify a
@@ -396,11 +395,11 @@ active one.
 
 ## Version 0.4.5: vault money stays put once grace is over
 
-**Findings (independent review, judge round 13, 2026-12-12).**
+**Findings (internal review, 2026-12-12).**
 1. A borrower could withdraw its vault while a loan was past grace. MarkDefault spends the vault before booking a
    loss, so taking the money out first moved that loss onto first-loss lenders.
 2. Known limit 19 said AutoRepay refuses past grace, but it refused only when a *different* loan of the ME ID was
-   past grace (`defaultable_sibling` skips the loan itself). The judge's case: fund the vault in the last second of
+   past grace (`defaultable_sibling` skips the loan itself). The reviewer's case: fund the vault in the last second of
    grace, then call AutoRepay an hour after grace. The loan closed late.
 3. The credit query's `next_tier_limit` was the ladder entry above the tier held. For a record its score holds
    down (tier 2, score 300) that is 2 MEC, which the record can't reach before 1 MEC.
@@ -428,7 +427,7 @@ calls. The keeper sends `MarkDefault`, never AutoRepay, for a loan past grace.
 
 ## Version 0.4.6: a commitment counts while its deposit is locked
 
-**Finding (independent review, judge round 14, 2026-12-12).** The commitment bonus was a one-time snapshot. Rillo
+**Finding (internal review, 2026-12-12).** The commitment bonus was a one-time snapshot. Rillo
 read the ME fixed deposit once, set `commitment_verified` for good and added +30 to the score. After one term the
 borrower could take the deposit back, and the +30 stayed. It was never a lien, and it can't be one: the deposit belongs to
 the borrower's account and only that account acts on it, so Rillo can't hold or seize it. The honest fix is to stop
@@ -455,6 +454,26 @@ counting money that is no longer locked.
 - **On chain.** The demo copy moved from code 131 to code 132 through its multisig, dating the one older commitment
   as lapsed (`demo/runs/<contract>.migrate-0.4.6.md`, `commitments_dated: 1`). Then a first commitment, a refused
   second one while it was locked, and a renewal that left the tier alone (`demo/runs/<contract>.renew.md`).
+
+## Version 0.4.7: a failed ME ID lookup is not called "no ME ID"
+
+**Finding (internal review, 2026-12-17).** `query_identity` (`meid.rs`) turned every failed Did query into
+`NoMeId`: an outage, an unsupported query or a module error all read "this address has no ME ID". That was safe,
+because every failure refused, but the message was wrong, and an app reading the record couldn't tell a person
+without an ME ID from a lookup that didn't work.
+
+**Fix.** me-hub's Did query answers an address with no ME ID with x/did's `ErrDidNotFound`
+(`x/did/keeper/grpc_query.go`, codespace `did`, code 111), and wasmd 0.43 hands a contract a failed query as its
+codespace and code only (`redactError`, `x/wasm/keeper/msg_dispatcher.go`). So a contract sees exactly
+`codespace: did, code: 111`, which is deterministic. 0.4.7 maps only that answer to `NoMeId`. Any other failure
+(another code, another module, a system error) is `MeIdLookupFailed`, which refuses too. A linked wallet still
+resolves: ME answers "DID not found" for a sub-account, so the link lookup that follows `NoMeId` runs as before.
+
+- **Test** (`tests_attacks.rs`, failed on 0.4.6): `a_failed_lookup_is_not_reported_as_no_me_id`. The mock ME Hub now
+  answers an unknown address with the chain's exact text, and `bad_chain_answers_never_grant_credit` still holds.
+- **On chain.** The demo copy moved from code 132 to code 187 through its multisig
+  (`demo/runs/<contract>.migrate-0.4.7.md`). Read back from 0.4.7: an address with no ME ID still gets "this
+  address has no ME ID", and the main wallet and the linked EVM wallet still resolve to the same record.
 
 ## The sample pay-later shop (contracts/rillo-paylater 0.1.0)
 
@@ -608,7 +627,7 @@ the buyer owes the shop. It holds no Rillo power and sends Rillo nothing; it mak
   - the deploy and the multisig handover;
   - the 26-step lifecycle (25 sent);
   - three wallet-signed loans, borrowed and repaid (six transactions);
-  - the 0.3.1, 0.4.0, 0.4.1, 0.4.2, 0.4.3, 0.4.4, 0.4.5 and 0.4.6 migrations;
+  - the 0.3.1, 0.4.0, 0.4.1, 0.4.2, 0.4.3, 0.4.4, 0.4.5, 0.4.6 and 0.4.7 migrations;
   - a first commitment, a refused second one while it is locked, and a renewal of a lapsed one (0.4.6);
   - vault money past grace: a refused withdrawal and AutoRepay, and MarkDefault settling the loan late from the
     vault (0.4.5);

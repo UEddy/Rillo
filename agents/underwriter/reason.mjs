@@ -143,7 +143,7 @@ export function validateReason(reason, facts, roles) {
     if (!factText.includes(w.toLowerCase())) return `the number word "${w}" is not in the facts`;
   }
   // a whole sentence: a model that ran out of tokens can stop after one word ("The"), and that must
-  // never reach the chain as the reason (judge 8, live run on gemini-3.5-flash)
+  // never reach the chain as the reason (live run on gemini-3.5-flash)
   if ((r.match(/[A-Za-z]+/g) ?? []).length < 4) return "not a full sentence (fewer than four words)";
   if (!/[.!]$/.test(r)) return "not a full sentence (it doesn't end with a full stop)";
   return roles ? roleProblem(r, roles) : null;

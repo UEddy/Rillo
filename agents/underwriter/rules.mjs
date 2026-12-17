@@ -84,7 +84,7 @@ export function evaluate({ cfg, credit, loans, lines, now, me, lastSetCap }) {
   const did = credit.did;
   const current = BigInt(credit.limit);
   // the ladder limit the record can use: the tier held down by the score (0.4.3), so a record whose score holds it
-  // at a lower rung is judged against that rung's limit, not the one its tier names (judge 14)
+  // at a lower rung is judged against that rung's limit, not the one its tier names
   const ladder = ladderLimit(cfg, effectiveTier(rec.tier, credit.score?.score ?? 850));
   const base = { did, current: current.toString(), ladder: ladder.toString(), triggers: [] };
 
@@ -141,7 +141,7 @@ export function evaluate({ cfg, credit, loans, lines, now, me, lastSetCap }) {
   }
 
   // 4. a loan in arrears now: past due and not repaid. It holds the cap down for as long as it
-  //    lasts, so a cap is never cleared while the ME ID owes overdue money (judge 9: a cap was
+  //    lasts, so a cap is never cleared while the ME ID owes overdue money (a review found a cap
   //    cleared while two loans were overdue).
   const overdue = loans.filter((l) => l.status === "active" && secs(l.due_at) < now);
   if (overdue.length) {

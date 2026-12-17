@@ -19,6 +19,11 @@ pub enum ContractError {
     #[error("this address has no ME ID")]
     NoMeId {},
 
+    #[error(
+        "ME's ID lookup failed ({reason}), so the ME ID can't be confirmed right now; try again"
+    )]
+    MeIdLookupFailed { reason: String },
+
     #[error("ME ID is not active")]
     MeIdInactive {},
 

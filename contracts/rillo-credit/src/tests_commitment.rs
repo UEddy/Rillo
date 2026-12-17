@@ -1,4 +1,4 @@
-//! Contract 0.4.6 (judge round 14, Eddy's choice of 2026-12-12): the commitment bonus lasts while ME
+//! Contract 0.4.6 (Eddy's choice of 2026-12-12): the commitment bonus lasts while ME
 //! still holds the deposit.
 //! 1. The +30 counts only until the fixed deposit's `end_time`. Rillo can't hold ME's deposit, so
 //!    once the deposit can be withdrawn the bonus stops. In 0.4.5 it stayed on the record forever.

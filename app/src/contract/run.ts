@@ -2,10 +2,10 @@
 // each transaction's memo, so the app can rebuild the recorded run straight
 // from the chain. Keep these ids in sync with STEPS in demo/run.mjs.
 
-export type Actor = "lender" | "borrower" | "agent" | "keeper" | "underwriter" | "signer" | "second" | "deployer" | "shop" | "outsider" | "sub" | "newcomer";
+export type Actor = "lender" | "borrower" | "agent" | "keeper" | "underwriter" | "signer" | "second" | "deployer" | "shop" | "outsider" | "sub" | "newcomer" | "climber";
 
 /** Which record a step belongs to; the Run screen shows each as its own section. */
-export type Phase = "deploy" | "run" | "app" | "migrate" | "commitment" | "agents" | "growth" | "paylater" | "link" | "overdue" | "aftergrace" | "vault" | "renew";
+export type Phase = "deploy" | "run" | "app" | "migrate" | "commitment" | "agents" | "growth" | "paylater" | "link" | "overdue" | "aftergrace" | "vault" | "renew" | "climb";
 
 export interface StepDef {
   id: string;
@@ -116,6 +116,13 @@ export const STEPS: StepDef[] = [
   { id: "vault_refused_withdraw", phase: "vault", actor: "newcomer", title: "Past grace, the vault money can't come back out", why: "It is the lenders' cover now: the keeper's MarkDefault spends it first.", refused: true },
   { id: "vault_refused_autorepay", phase: "vault", actor: "newcomer", title: "Past grace, AutoRepay leaves the loan alone", why: "Past its own grace a loan is closed by the borrower's own repayment (a default) or by MarkDefault.", refused: true },
   { id: "vault_mark", phase: "vault", actor: "keeper", title: "The keeper marks it: the vault pays first and covers it", why: "Closed late from the vault instead of defaulting, so no default joins the record." },
+  { id: "climb_gas", phase: "climb", actor: "deployer", title: "The deployer sends the third ME ID gas money", why: "" },
+  { id: "climb_borrow_1", phase: "climb", actor: "climber", title: "A new ME ID, tier 0: it borrows 60% of its limit", why: "A step up needs a loan that used at least half the limit, so small loans can't farm it." },
+  { id: "climb_repay_1", phase: "climb", actor: "climber", title: "Repaid on time after the hold: tier 0 to 1", why: "The loan was out at least the hold, and there was no step up before it." },
+  { id: "climb_borrow_2", phase: "climb", actor: "climber", title: "Tier 1: it borrows 60% of the new limit", why: "" },
+  { id: "climb_repay_2", phase: "climb", actor: "climber", title: "Repaid on time after the cooldown: tier 1 to 2", why: "One step up per cooldown, so a burst of loans can't race to the top." },
+  { id: "climb_borrow_3", phase: "climb", actor: "climber", title: "Tier 2: it borrows 60% of the new limit", why: "" },
+  { id: "climb_repay_3", phase: "climb", actor: "climber", title: "Repaid on time: tier 2 to 3, the top", why: "Three qualifying loans, no default, a score that allows the top limit." },
   { id: "renew_fund", phase: "renew", actor: "deployer", title: "The deployer sends the first borrower the rest of its deposit money", why: "" },
   { id: "renew_fixed_deposit", phase: "renew", actor: "newcomer", title: "The second ME ID locks MEC in an ME fixed deposit", why: "One day: ME's shortest term in its region." },
   { id: "renew_verify_commitment", phase: "renew", actor: "newcomer", title: "It proves the deposit: a first commitment", why: "The +30 counts until the deposit unlocks. A first commitment also lifts tier 0 to 1, once." },
@@ -153,13 +160,15 @@ export const ACTOR_LABEL: Record<Actor, string> = {
   outsider: "No ME ID",
   sub: "EVM wallet",
   newcomer: "New borrower",
+  climber: "Third ME ID",
 };
 
 export const PHASES: { phase: Phase; title: string; lead: string; record: string }[] = [
   { phase: "deploy", title: "Deploy and hand-over", lead: "Both admin powers move from the deployer to the 2-of-3 multisig.", record: "DEPLOY.md" },
   { phase: "run", title: "The lifecycle", lead: "One borrower, start to finish, on a shortened copy: 10-minute loans instead of 14 days.", record: "demo/runs" },
+  { phase: "climb", title: "A clean record climbs to the top tier", lead: "A third person with a new advanced testnet ME ID and no history. Three loans, each using more than half its limit and repaid on time once the hold had passed: tier 0 to 3, limit 0.2 to 2 MEC. The demo copy's hold and cooldown are 60 seconds; the product's are 7 days each, so the same climb takes at least three weeks there.", record: "demo/runs" },
   { phase: "app", title: "In the web app, with Meta Earth Wallet", lead: "The same borrower, signing in ME's own wallet extension.", record: "demo/runs/wallet-e2e.md" },
-  { phase: "migrate", title: "Upgrades, two of three signers each time", lead: "0.3.1 followed ME Hub testnet to med v2.0.20. 0.4.0 added linked wallets; 0.4.1 closed a gap in them; 0.4.2 stops borrowing once a loan is past grace, marked or not; 0.4.3 lets the score cap the tier, and shows a loan past grace to every app reading the record; 0.4.4 makes a promotion need the score, and a repayment after grace a default; 0.4.5 keeps vault money in place once grace is over; 0.4.6 counts a commitment only while its deposit is locked. Same address, same state.", record: "SECURITY.md" },
+  { phase: "migrate", title: "Upgrades, two of three signers each time", lead: "0.3.1 followed ME Hub testnet to med v2.0.20. 0.4.0 added linked wallets; 0.4.1 closed a gap in them; 0.4.2 stops borrowing once a loan is past grace, marked or not; 0.4.3 lets the score cap the tier, and shows a loan past grace to every app reading the record; 0.4.4 makes a promotion need the score, and a repayment after grace a default; 0.4.5 keeps vault money in place once grace is over; 0.4.6 counts a commitment only while its deposit is locked; 0.4.7 tells an address with no ME ID from a lookup that failed. Same address, same state.", record: "SECURITY.md" },
   { phase: "commitment", title: "ME fixed deposit: the commitment bonus", lead: "A locked ME Hub fixed deposit, read by the contract through ME's own query.", record: "demo/runs" },
   { phase: "growth", title: "A bigger pool, tier 2, and gas paid by Rillo", lead: "More money in both layers, then a second promotion, with the borrower's gas paid through an ME Hub fee grant.", record: "demo/runs" },
   { phase: "paylater", title: "Another app on the same record: pay later", lead: "A sample shop's own contract asks Rillo about the buyer before it fronts the money. One query; Rillo's record decides.", record: "demo/runs" },
@@ -230,6 +239,8 @@ export const memoStepId = (memo: string): string | null => {
   if (aftergrace) return `aftergrace_${aftergrace[1]}`;
   const vault = memo.match(/^rillo vault: ([a-z_]+)$/);
   if (vault) return `vault_${vault[1]}`;
+  const climb = memo.match(/^rillo climb: ([a-z_0-9]+)$/);
+  if (climb) return `climb_${climb[1]}`;
   const renew = memo.match(/^rillo renew: ([a-z_]+)$/);
   if (renew) return `renew_${renew[1]}`;
   const overdue = memo.match(/^rillo overdue: ([a-z_]+)$/);
