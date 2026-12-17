@@ -75,9 +75,9 @@ deployed as code 132.
 | 190 Rust tests: a mock ME Hub answering the exact Stargate queries, a simulated bank, every invariant after every message, random action sequences (proptest), the real cw3 multisig in cw-multi-test | `cargo test --locked` |
 | The built wasm run in the chain's own VM (cosmwasm-vm 1.4.1) | `tools/vm-smoke`, in CI |
 | Every security finding with the test that failed first, and every accepted limit | [SECURITY.md](SECURITY.md) |
-| Migrations through the multisig, same address and state: 0.3.0 to 0.3.1 (ME changed a query), 0.3.1 to 0.4.0 (linked wallets), 0.4.0 to 0.4.1 (closed a gap an independent review found), 0.4.1 to 0.4.2 (no borrowing past grace, marked or not), 0.4.2 to 0.4.3 (the score caps the tier; past grace shows to readers and blocks promotion), 0.4.3 to 0.4.4 (a promotion needs the score; a repayment after grace is a default), 0.4.4 to 0.4.5 (vault money stays put once grace is over), 0.4.5 to 0.4.6 (a commitment counts only while its deposit is locked) | `demo/runs/*.migrate*.md` |
+| Migrations through the multisig, same address and state: 0.3.0 to 0.3.1 (ME changed a query), 0.3.1 to 0.4.0 (linked wallets), 0.4.0 to 0.4.1 (closed a gap a review found), 0.4.1 to 0.4.2 (no borrowing past grace, marked or not), 0.4.2 to 0.4.3 (the score caps the tier; past grace shows to readers and blocks promotion), 0.4.3 to 0.4.4 (a promotion needs the score; a repayment after grace is a default), 0.4.4 to 0.4.5 (vault money stays put once grace is over), 0.4.5 to 0.4.6 (a commitment counts only while its deposit is locked) | `demo/runs/*.migrate*.md` |
 
-Three hostile reviews were done by separate AI agents, and later independent AI reviews found the issues 0.4.1 to
+Three hostile reviews were done by separate AI agents, and later internal reviews found the issues 0.4.1 to
 0.4.6 fixed (SECURITY.md names each). There has been no third-party audit.
 
 ## Minute 4 to 6: why it needs ME (ME application, 25)

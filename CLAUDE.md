@@ -208,7 +208,7 @@ More rules:
 
 ## Security (SECURITY.md, contract 0.3.0)
 
-Three hostile reviews by separate AI agents plus an attack list, then independent AI reviews (0.4.1 to 0.4.6); every finding has a test that failed
+Three hostile reviews by separate AI agents plus an attack list, then internal reviews (0.4.1 to 0.4.6); every finding has a test that failed
 first. Rules the code now enforces (don't undo them):
 - The Did answer counts only if `info.address` equals the queried address: me-hub keeps an
   old address's entry after ME re-binds an ME ID (A7).
