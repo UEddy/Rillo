@@ -92,20 +92,22 @@ function Signed({ w, address }: { w: WalletState; address: string }) {
 
       {d.me && d.credit && (
         <>
-          <div class="figs" style={{ "--n": 3, marginTop: 24 } as never}>
+          <div class="figs flush" style={{ "--n": 3, marginTop: 8 } as never}>
             <div>
               <span class="label">
                 Limit, tier {effectiveTier(d.credit.record.tier, d.credit.score.score)}
                 {effectiveTier(d.credit.record.tier, d.credit.score.score) < d.credit.record.tier ? " (held by the score)" : ""}
               </span>
-              <b>{mecNumber(d.credit.limit)}</b>
+              <b>
+                {mecNumber(d.credit.limit)} <span class="unit">MEC</span>
+              </b>
             </div>
             <div>
               <span class="label">You can borrow</span>
               <b class={d.credit.frozen ? "bad" : ""}>
                 {d.credit.frozen
                   ? "Frozen"
-                  : mecNumber(d.idle !== null && d.idle < BigInt(d.credit.available) ? d.idle : BigInt(d.credit.available))}
+                  : [mecNumber(d.idle !== null && d.idle < BigInt(d.credit.available) ? d.idle : BigInt(d.credit.available)), " ", <span class="unit">MEC</span>]}
               </b>
               {!d.credit.frozen && d.idle !== null && d.idle < BigInt(d.credit.available) && (
                 <span class="small muted">the pool has only this much free now</span>
@@ -113,7 +115,7 @@ function Signed({ w, address }: { w: WalletState; address: string }) {
             </div>
             <div>
               <span class="label">Owed</span>
-              <b class={active.length && tsToMs(active[0].due_at) < Date.now() ? "bad" : ""}>{mecNumber(d.credit.record.outstanding)}</b>
+              <b class={active.length && tsToMs(active[0].due_at) < Date.now() ? "bad" : ""}>{mecNumber(d.credit.record.outstanding)} <span class="unit">MEC</span></b>
               {active.length > 0 && (
                 <span class="small muted">
                   {tsToMs(active[0].due_at) < Date.now() ? "was due" : "due"} {relative(tsToMs(active[0].due_at))}
@@ -185,13 +187,18 @@ const fee = (cfg: Config, principal: bigint) => (principal * BigInt(cfg.fee_bps)
 // ---------- borrow ----------
 
 function BorrowPanel({ w, d, onDone }: { w: WalletState; d: Account; onDone: () => void }) {
-  const [v, setV] = useState("");
   const cfg = d.cfg;
   const avail = BigInt(d.credit!.available);
   // the limit covers principal + fee; the pool can only lend what it holds idle
   const byCredit = (avail * 10_000n) / (10_000n + BigInt(cfg.fee_bps));
   const poolBound = d.idle !== null && d.idle < byCredit;
   const maxPrincipal = poolBound ? d.idle! : byCredit;
+  // looking without a wallet: start at half the most, rounded up to 0.01 MEC, so one tap shows the chain's answer
+  const [v, setV] = useState(() => {
+    if (w.signer || maxPrincipal <= 0n) return "";
+    const half = ((maxPrincipal / 2n + 999_999n) / 1_000_000n) * 1_000_000n;
+    return mecNumber(half > maxPrincipal ? maxPrincipal : half, 8).replace(/,/g, "");
+  });
   const build = (): Built | { invalid: string } => {
     const u = parseMec(v);
     if (u === null || u <= 0n) return { invalid: "Enter an amount, like 0.1." };

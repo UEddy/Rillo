@@ -403,7 +403,11 @@ main {
   color: var(--slate);
   white-space: nowrap;
 }
+.status-more {
+  font-variant-numeric: tabular-nums;
+}
 .status .dot {
+  transition: background-color 600ms var(--ease);
   width: 8px;
   height: 8px;
   border-radius: 50%;
@@ -2096,9 +2100,8 @@ details summary {
   fill: var(--st-text);
 }
 .loss-steps .ls-stop rect {
-  fill: var(--amarillo);
-  stroke: var(--y-edge);
-  stroke-width: 1;
+  /* losses are never yellow (BRAND.md): the marker is ink, like the text beside it */
+  fill: var(--st-text);
 }
 .loss-steps .ls-stop text {
   font: 700 20px var(--font);
@@ -2221,6 +2224,10 @@ html:not(.lit) .nav.tone .btn.primary {
 }
 html:not(.lit) .nav.tone .brand .dot {
   fill: #6b7078;
+}
+html:not(.lit) .nav.tone .status.live .dot {
+  background: #6b7078;
+  box-shadow: none;
 }
 .nav.tone .btn.primary,
 .nav.tone .brand .dot {
@@ -2354,35 +2361,7 @@ html:not(.lit) .nav.tone .brand .dot {
   }
 }
 
-/* Run screen: an index of the sections, and sections that fold (the lifecycle starts open). */
-.run-index {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-top: 16px;
-}
-.run-index a {
-  font-size: 0.875rem;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  min-height: var(--tap);
-  padding: 0 14px;
-  border: 1px solid var(--rule-2);
-  border-radius: 999px;
-  text-decoration: none;
-  color: inherit;
-}
-.run-index a:hover,
-.run-index a:focus-visible {
-  border-color: var(--ink);
-}
-@media (max-width: 599px) {
-  /* on a phone the folded sections are the index; the chips would list them twice */
-  .run-index {
-    display: none;
-  }
-}
+/* Run screen: sections that fold (the lifecycle starts open). */
 details.run-phase {
   scroll-margin-top: 88px; /* clear the sticky header */
   margin-top: 32px;
@@ -2416,3 +2395,117 @@ details.run-phase > summary:focus-visible {
 
 /* keeps a label and its figure on one line */
 .nowrap { white-space: nowrap; }
+
+/* Score: an address with no ME ID. The Before's grey wallet on an unlit step, no ring. */
+.nomeid {
+  display: grid;
+  grid-template-columns: minmax(0, 220px) minmax(0, 1fr);
+  gap: 32px;
+  align-items: center;
+  margin-top: 8px;
+}
+.nomeid .actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 24px;
+  align-items: center;
+}
+.nomeid-scene {
+  width: 100%;
+  height: auto;
+}
+.nomeid-scene .wallet .p-disc {
+  fill: var(--slate);
+  stroke: none;
+}
+@media (max-width: 639px) {
+  .nomeid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+  }
+  .nomeid-scene {
+    max-width: 180px;
+  }
+}
+.figs .unit {
+  font-size: 0.6em;
+  font-weight: 500;
+  color: var(--slate);
+  letter-spacing: 0;
+}
+.more-loans {
+  margin-top: 12px;
+  min-height: 44px;
+}
+.mcp-setup > summary {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--tap);
+  font-weight: 500;
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+  text-decoration-color: var(--rule-2);
+}
+.mcp-setup > summary:hover {
+  text-decoration-color: currentColor;
+}
+/* Run: the multisig's pause and unpause, folded into one row of the lifecycle */
+.timeline > li.fold {
+  display: block;
+  padding: 0;
+}
+.timeline > li.fold > details > summary {
+  display: grid;
+  grid-template-columns: 88px 1fr auto;
+  gap: 16px;
+  align-items: baseline;
+  padding: 14px 0;
+  list-style: none;
+}
+.timeline > li.fold > details > summary::-webkit-details-marker {
+  display: none;
+}
+.timeline > li.fold > details > summary b::after {
+  content: " +";
+  color: var(--slate);
+  font-weight: 400;
+}
+.timeline > li.fold > details[open] > summary b::after {
+  content: " −";
+}
+.timeline > li.fold .timeline {
+  margin: 0 0 8px;
+  padding-left: 16px;
+  border-left: 2px solid var(--rule);
+}
+.timeline > li.fold .timeline > li:last-child {
+  border-bottom: 0;
+}
+@media (max-width: 639px) {
+  .timeline > li.fold > details > summary {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 4px;
+  }
+}
+/* an explorer or "View" link stands alone in a row: give it a 44 px hit area without moving the text */
+.txlink {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: var(--tap);
+  margin: -12px 0;
+}
+/* the hero's second link underlines like every other link, in the dark scene's grey */
+.hero-live .link {
+  text-decoration-color: rgba(163, 168, 176, 0.5);
+}
+/* the ink outline disappears on the dark header and the dark scenes: there the dark theme's ink carries it */
+html:not(.lit) .nav.tone :focus-visible,
+.hero-scene.before :focus-visible {
+  outline-color: #ecedef;
+}
+/* figures right under the account bar: the bar's rule is enough */
+.figs.flush {
+  border-top: 0;
+}

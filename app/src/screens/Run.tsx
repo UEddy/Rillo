@@ -50,10 +50,12 @@ export function Run() {
   );
 }
 
+/** The lifecycle opens with the admin pausing and unpausing through the multisig: one folded row, so the loans come first. */
+const ADMIN_STEPS = new Set(["ms_pause_propose", "ms_pause_vote", "ms_pause_execute", "refused_paused", "ms_unpause_propose", "refused_single_signer", "ms_unpause_vote", "ms_unpause_execute"]);
+
 function Timeline({ entries }: { entries: RunEntry[] }) {
-  // Every section folds; on a wider screen the lifecycle starts open. On a phone the page opens on the
-  // index of sections, so it stays short. A link to one section (?v=run#paylater) opens it and scrolls to it.
-  const [open, setOpen] = useState<Set<string>>(() => new Set([window.matchMedia?.("(min-width: 600px)").matches ? "run" : "", window.location.hash.slice(1)]));
+  // Every section folds; the lifecycle starts open, on a phone too, so the first screen shows transactions. A link to one section (?v=run#paylater) opens it and scrolls to it.
+  const [open, setOpen] = useState<Set<string>>(() => new Set(["run", window.location.hash.slice(1)]));
   useEffect(() => {
     const go = () => {
       const id = window.location.hash.slice(1);
@@ -106,20 +108,9 @@ function Timeline({ entries }: { entries: RunEntry[] }) {
       <p class="label">
         {mock ? `${total} steps` : `${total} transactions`} over {duration(span)}, from {when(entries[0].timeMs)}
       </p>
-      {groups.length > 1 && (
-        <nav aria-label="Sections of the run" class="run-index">
-          {groups.map((g) => (
-            <a href={`#${g.phase}`}>
-              {g.title} <span class="num muted">{g.list.length}</span>
-            </a>
-          ))}
-        </nav>
-      )}
       {groups.map((g) => {
         const t0 = g.list[0].timeMs;
-        const list = (
-          <ol class="timeline" style={{ marginTop: 16 }}>
-            {g.list.map((e) => {
+        const row = (e: RunEntry) => {
               const key = e.step ? KEY[e.step.id] : undefined;
               return (
                 <li class={`${key ? `key ${key}` : ""} ${!e.ok ? "refused" : ""}`}>
@@ -157,6 +148,35 @@ function Timeline({ entries }: { entries: RunEntry[] }) {
                       <TxLink hash={e.hash}>Explorer</TxLink>
                     </span>
                   )}
+                </li>
+              );
+        };
+        const admin = g.list.filter((e) => e.step && ADMIN_STEPS.has(e.step.id));
+        const list = (
+          <ol class="timeline" style={{ marginTop: 16 }}>
+            {g.list.map((e) => {
+              if (admin.length < 2 || !admin.includes(e)) return row(e);
+              if (e !== admin[0]) return null;
+              const refused = admin.filter((x) => !x.ok).length;
+              return (
+                <li class="fold">
+                  <details>
+                    <summary>
+                      <span class="when num">
+                        +{clock((e.timeMs - t0) / 1000)}
+                        <br />
+                        Multisig
+                      </span>
+                      <b>
+                        <span class="mark" aria-hidden="true" />
+                        Paused and unpaused by the 2-of-3 multisig
+                      </b>
+                      <span class="small muted">
+                        {admin.length} tx{refused ? `, ${refused} refused` : ""}
+                      </span>
+                    </summary>
+                    <ol class="timeline">{admin.map(row)}</ol>
+                  </details>
                 </li>
               );
             })}

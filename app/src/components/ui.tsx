@@ -103,7 +103,7 @@ export function Addr({ value, link = true, head = 8, tail = 6 }: { value: string
 export function TxLink({ hash, mock, children }: { hash: string; mock?: boolean; children?: ComponentChildren }) {
   if (mock) return <span class="muted small">mock, no transaction</span>;
   return (
-    <a href={txLink(hash)} target="_blank" rel="noopener" class="small" style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
+    <a href={txLink(hash)} target="_blank" rel="noopener" class="small txlink">
       {children ?? <span class="mono">{hash.slice(0, 10)}…</span>}
       <span style={{ width: 14, height: 14, display: "inline-block" }}>
         <IExternal />

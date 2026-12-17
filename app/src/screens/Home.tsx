@@ -8,7 +8,7 @@ import { PoolScene } from "../components/PoolScene";
 import { ScorePath } from "../components/ScorePath";
 import { AgentLine } from "../components/AgentLine";
 import { TERMS, APR_PCT } from "../contract/terms";
-import { CLIMB_BORROWER, RUN_BORROWER } from "../config";
+import { CLIMB_BORROWER, RUN_BORROWER, RUN_LENDER } from "../config";
 import type { RunEntry } from "../contract/run";
 
 export function Lookup({ initial = "", autoFocus = false, id = "lookup" }: { initial?: string; autoFocus?: boolean; id?: string }) {
@@ -55,7 +55,7 @@ export function Lookup({ initial = "", autoFocus = false, id = "lookup" }: { ini
   );
 }
 
-/** Addresses to try: the samples, or the recorded run's borrower on the live chain. */
+/** Addresses to try: the samples, or three live records that show the idea side by side. */
 export function Tries({ run }: { run?: RunEntry[] }) {
   const a = api();
   const borrower = run?.find((e) => e.step?.id === "borrow_on_time")?.signer ?? (RUN_BORROWER || undefined);
@@ -65,9 +65,11 @@ export function Tries({ run }: { run?: RunEntry[] }) {
         ["Frozen", MOCK.frozen],
         ["New", MOCK.newcomer],
       ]
-    : borrower
-      ? [["The run's borrower", borrower]]
-      : [];
+    : [
+        ...(CLIMB_BORROWER ? [["A clean climb to the top", CLIMB_BORROWER]] : []),
+        ...(borrower ? [["Rebuilding after a default", borrower]] : []),
+        ...(RUN_LENDER ? [["A wallet with no ME ID", RUN_LENDER]] : []),
+      ];
   if (!items.length) return null;
   return (
     <p class="tries">
@@ -110,7 +112,7 @@ function Before({ tall }: { tall: boolean }) {
                   See a live credit record <span class="arrow" aria-hidden="true">→</span>
                 </a>
                 <a class="link" href={href({ name: "run" })}>
-                  The testnet run, step by step
+                  The testnet run, step by step <span aria-hidden="true">→</span>
                 </a>
               </p>
             )}
@@ -148,7 +150,11 @@ function Shift({ run, tall }: { run?: RunEntry[]; tall: boolean }) {
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
-    const io = new IntersectionObserver((es) => es.some((e) => e.isIntersecting) && document.documentElement.classList.add("lit"), { threshold: 0.7 });
+    // also once the shift is already above the viewport (End key, a fast fling, scroll restored on reload)
+    const io = new IntersectionObserver(
+      (es) => es.some((e) => e.isIntersecting || e.boundingClientRect.bottom < 0) && document.documentElement.classList.add("lit"),
+      { threshold: 0.7 },
+    );
     io.observe(el.querySelector(".blocks")!);
     return () => {
       io.disconnect();
@@ -230,8 +236,9 @@ function AgentProof() {
           Read its reasons in the recorded run
         </a>
       </div>
-      <div class="onchain">
-        <p class="label">Use your line from Claude Code: add this to .mcp.json. Both values come from your shell.</p>
+      <details class="onchain mcp-setup">
+        <summary>Use your own line from Claude Code</summary>
+        <p class="small muted" style={{ marginTop: 8 }}>Add this to .mcp.json. Both values come from your shell.</p>
         <pre class="snippet" tabIndex={0} aria-label="Claude Code configuration for the Rillo MCP server">
           <code>{`"rillo": {
   "command": "node",
@@ -245,7 +252,7 @@ function AgentProof() {
 }`}</code>
         </pre>
         <p class="small muted">Use an agent-only testnet key here, never a wallet you hold money in: the agent's key can only draw on the line its owner offered.</p>
-      </div>
+      </details>
     </>
   );
 }
