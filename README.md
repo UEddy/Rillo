@@ -8,6 +8,15 @@ Finance and Trading track. Judges: start with [JUDGES.md](JUDGES.md).
 
 **Try it, no wallet or signup:** https://tryrillo.vercel.app/ (reads the live testnet contract in your browser; the same build is mirrored at https://ueddy.github.io/Rillo/).
 
+## Team
+
+HARBOR teams have 2 to 5 members, and every member completes ME ID advanced verification.
+
+| Member | Role | ME ID | ME ID verification |
+|---|---|---|---|
+| Eddy ([@UEddy](https://github.com/UEddy)) | Captain | 24656178984 | Advanced |
+<!-- TEAM: add each other member as a row before submitting (name or handle, role, ME ID, Advanced). -->
+
 ## How it works
 
 **Who can borrow.** Only an address with an active ME ID at KYC level 2 (advanced
@@ -213,7 +222,7 @@ The demo copy (shortened terms, DEMO.md) runs on `mechain_400-1`:
 
 | What | Address / code | |
 |---|---|---|
-| Rillo contract 0.4.6 | `me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu` (code 132; 0.3.0 was code 110, 0.3.1 code 111, 0.4.0 code 113, 0.4.1 code 114, 0.4.2 code 120, 0.4.3 code 129, 0.4.4 code 130, 0.4.5 code 131) | [explorer](https://www.explorer-testnet.me/en-US/accountDetails/me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu?netType=hub) |
+| Rillo contract 0.4.7 | `me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu` (code 187; 0.3.0 was code 110, 0.3.1 code 111, 0.4.0 code 113, 0.4.1 code 114, 0.4.2 code 120, 0.4.3 code 129, 0.4.4 code 130, 0.4.5 code 131, 0.4.6 code 132) | [explorer](https://www.explorer-testnet.me/en-US/accountDetails/me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu?netType=hub) |
 | Sample shop: pay-later contract that reads Rillo (`contracts/rillo-paylater`) | `me1q8afd22a4xc8cquen7zlzpuy8tqw0h63d0r38j45w5q5yl5wd09s3gtnmp` (code 112, no wasm admin) | [explorer](https://www.explorer-testnet.me/en-US/accountDetails/me1q8afd22a4xc8cquen7zlzpuy8tqw0h63d0r38j45w5q5yl5wd09s3gtnmp?netType=hub) |
 | Admin: 2-of-3 multisig, cw3-fixed-multisig v1.1.2 | `me1j9l4pdzxc76luadt9wu7neywt4x22jadw75dczjd83ums35nejqsyweqzt` (code 109) | [explorer](https://www.explorer-testnet.me/en-US/accountDetails/me1j9l4pdzxc76luadt9wu7neywt4x22jadw75dczjd83ums35nejqsyweqzt?netType=hub) |
 
@@ -268,7 +277,9 @@ The demo copy (shortened terms, DEMO.md) runs on `mechain_400-1`:
   [`….migrate-0.4.5.md`](demo/runs/me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu.migrate-0.4.5.md)
   (0.4.4 to 0.4.5: vault money stays put once grace is over) and
   [`….migrate-0.4.6.md`](demo/runs/me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu.migrate-0.4.6.md)
-  (0.4.5 to 0.4.6: a commitment counts only while its deposit is locked). Each time two of the three signers moved the
+  (0.4.5 to 0.4.6: a commitment counts only while its deposit is locked) and
+  [`….migrate-0.4.7.md`](demo/runs/me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu.migrate-0.4.7.md)
+  (0.4.6 to 0.4.7: a failed ME ID lookup is refused as such, not called "no ME ID"). Each time two of the three signers moved the
   live copy; same address, same state.
 - **A loan past grace, a second person:** [`….overdue.md`](demo/runs/me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu.overdue.md). A new testnet ME ID from
   ME's faucet page reaches tier 1, then lets a small loan run past due and grace. Before anyone marks it, the credit

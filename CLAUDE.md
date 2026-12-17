@@ -74,6 +74,9 @@ Target: first prize. Every judging criterion should land at 9+ out of 10.
   the ethermint fork moved to `e99aa438e131`). Requests are protobuf; responses are proto
   JSON with original field names (`kycLevel`, `status`, `sub_account`), enums as names,
   and 64-bit integers as strings.
+- A contract sees the Did query's answer for an address with no ME ID as exactly `codespace: did, code: 111`
+  (x/did `ErrDidNotFound`, redacted by wasmd 0.43 `redactError`). Contract 0.4.7 maps only that to `NoMeId`; any other
+  failure is `MeIdLookupFailed` (SECURITY.md "Version 0.4.7"; verified live on code 187).
 - The Did query resolves an address to its ME ID. ME can move an ME ID to a new address,
   and sub-accounts do not resolve through this query. So credit is keyed by ME ID, never
   by address.
@@ -208,7 +211,7 @@ More rules:
 
 ## Security (SECURITY.md, contract 0.3.0)
 
-Three hostile reviews by separate AI agents plus an attack list, then internal reviews (0.4.1 to 0.4.6); every finding has a test that failed
+Three hostile reviews by separate AI agents plus an attack list, then internal reviews (0.4.1 to 0.4.7); every finding has a test that failed
 first. Rules the code now enforces (don't undo them):
 - The Did answer counts only if `info.address` equals the queried address: me-hub keeps an
   old address's entry after ME re-binds an ME ID (A7).
@@ -225,7 +228,7 @@ first. Rules the code now enforces (don't undo them):
   min_promotion_age_secs`; admin, underwriter and treasury distinct from each other's
   roles and from the contract. Unknown KYC numbers fail closed.
 - `migrate` refuses foreign state, downgrades and anything older than 0.3.0.
-- Tests: `cargo test` runs 190 tests (175 in rillo-credit, 15 in rillo-paylater), including random action sequences
+- Tests: `cargo test` runs 191 tests (176 in rillo-credit, 15 in rillo-paylater), including random action sequences
   (`PROPTEST_CASES` for more); the harness checks every invariant after every message.
 
 ## Open questions (answer from sources before building on them)
@@ -573,7 +576,7 @@ separate admin key that can pause (pause blocks new loans only) and migrate.
   through the MCP server; `demo/runs/<contract>.ai.md` puts three sessions of 2026-12-11 together, one with a late repay. `--open` gives the model a shopping list with priorities and no amounts (`.ai-open.md`).
   `demo/freeze.mjs`: the linked EVM wallet defaults, the keeper marks it, the main wallet and the agent are refused,
   repaying thaws it, and two qualifying loans climb back; resumable from its saved `.freeze.json`.
-  `deploy/migrate.mjs` names its record after the version (`.migrate-0.4.0.md`, `.migrate-0.4.1.md`, `.migrate-0.4.2.md`, `.migrate-0.4.3.md`, `.migrate-0.4.4.md`, `.migrate-0.4.5.md`, `.migrate-0.4.6.md`; 0.3.1's is `.migrate.md`).
+  `deploy/migrate.mjs` names its record after the version (`.migrate-0.4.0.md`, `.migrate-0.4.1.md`, `.migrate-0.4.2.md`, `.migrate-0.4.3.md`, `.migrate-0.4.4.md`, `.migrate-0.4.5.md`, `.migrate-0.4.6.md`, `.migrate-0.4.7.md`; 0.3.1's is `.migrate.md`).
   `demo/overdue.mjs`: a second ME ID (2612117228666, `me1wg7g4kckvn6zd2rnqteln2rxstg704cdcrhx2g`, key `borrower2` in the
   throwaway set) lets a loan run past grace on 0.4.3: no free credit, Rillo and the shop refuse, `promotion: overdue`.
   `demo/aftergrace.mjs`: 0.4.4 live: the first borrower's on-time repay reports `promotion: score`, the second's loan runs past grace,
@@ -616,7 +619,7 @@ separate admin key that can pause (pause blocks new loans only) and migrate.
   quote. `rillo-credit/src/lib.rs` allows the unused entry-point import in library builds. Deployed code rebuilds only
   from the commit that recorded it (panic locations are in the wasm): codes 111/112 from `f7c3f1e`, code 113 (0.4.0,
   `8123f5bb…`) from `04db476`, code 114 (0.4.1, `c8649669…`) from `420b854`, code 120 (0.4.2, `6c9f27b3…`) from the 0.4.2
-  commit (`d2c0bb6`), code 129 (0.4.3, `d7d8561a…`) from `fdaae1b`, code 130 (0.4.4, `6456bbd4…`) from `2716d1b`, code 131 (0.4.5, `b2649d74…`) from `1510f95`, code 132 (0.4.6, `46286419…`) from `daeed1b` (DEPLOY.md checksum table). 0.4.2 refuses any borrow on an
+  commit (`d2c0bb6`), code 129 (0.4.3, `d7d8561a…`) from `fdaae1b`, code 130 (0.4.4, `6456bbd4…`) from `2716d1b`, code 131 (0.4.5, `b2649d74…`) from `1510f95`, code 132 (0.4.6, `46286419…`) from `daeed1b`, code 187 (0.4.7, `007fa657…`) from `f11e60e` (DEPLOY.md checksum table). 0.4.2 refuses any borrow on an
   ME ID with a loan past due + grace (`PastGrace`), marked or not (`tests_overdue.rs`). 0.4.3 (`tests_score_tier.rs`): the
   score caps the tier (`score.rs` `TIER_MIN_SCORE` [0, 300, 400], Eddy's rule), the credit query shows `available` 0
   while a loan is past grace (its keys never change: deployed readers deny unknown fields), and no promotion meanwhile

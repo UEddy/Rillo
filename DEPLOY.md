@@ -49,6 +49,7 @@ both pass `cosmwasm-check 1.4.1` with the chain's capabilities):
 
 | File | sha256 | Bytes | Source |
 |---|---|---|---|
+| `rillo_credit.wasm` 0.4.7 | `007fa657d266197a02ae9453b7424198161c0f59e5693ff38fa05f005a56c99f` | 536,625 (174,011 gzip -9) | commit `f11e60e`, 0.4.7: only ME's "DID not found" means no ME ID; any other failed lookup is refused as `MeIdLookupFailed`, not reported as no ME ID, testnet code 187 (built 2026-12-17) |
 | `rillo_credit.wasm` 0.4.6 | `462864198ae2a56643d01560f325b56b6e304d115dd48310e6202abcb21049f1` | 534,138 (172,778 gzip -9) | commit `daeed1b`, 0.4.6: the commitment's +30 counts only while its ME fixed deposit is locked, a new locked deposit renews it without a second step up, one commitment at a time, older commitments dated as lapsed at the migration (Eddy's choice), testnet code 132 (built 2026-12-12) |
 | `rillo_credit.wasm` 0.4.5 | `b2649d74edafa81ca92a82a9c8bc1af3ad6da3fba68343738a691015345bda2e` | 523,600 (170,647 gzip -9) | commit `1510f95`, 0.4.5: no vault withdrawal and no AutoRepay of a loan past its grace (MarkDefault spends the vault first), the credit query's next tier limit is one the score lets the record reach, testnet code 131 (built 2026-12-12) |
 | `rillo_credit.wasm` 0.4.4 | `6456bbd4e974b9cc647d9344ffae94ea3d910848e3d3d0566d68388e3a8ce0fc` | 522,586 (170,694 gzip -9) | commit `2716d1b`, 0.4.4: a promotion needs the score for the new tier, no commitment bonus or vault deposit while a loan is past grace, a repayment after grace books a default (Eddy), testnet code 130 (built 2026-12-11) |
@@ -214,7 +215,7 @@ phrases. It then sends, in this order (each tx link is printed):
 
     Any mismatch prints `NOT HANDED OVER` and exits 1. `--verify <rillo> admin.<name>.json`
     runs the same check later, read-only, with no keys; the signers' file is required, and
-    Rillo's code must be the current recorded build above, 0.4.6 (`46286419…`, `RILLO_SHA256` in
+    Rillo's code must be the current recorded build above, 0.4.7 (`007fa657…`, `RILLO_SHA256` in
     `deploy/multisig.mjs`). A `CODE_ID` or `MULTISIG_CODE_ID` given to skip an upload is
     checked against the same hashes before anything is instantiated.
 
