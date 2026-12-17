@@ -617,6 +617,13 @@ the buyer owes the shop. It holds no Rillo power and sends Rillo nothing; it mak
     qualifying on-time loan can; while the default is unpaid it can't (`unresolved_defaults` must be 0). The minimum
     deposit is a config value in MEC (`commitment_min_amount`, 1 MEC in `instantiate.testnet.json`), because ME's fixed
     deposits hold MEC only, while limits are in the lent denom.
+21. **While ME's ID lookup is failing, `link_wallet` gives the wrong reason.** A wallet may link only if ME
+    answers that it has no ME ID (`codespace: did, code: 111`). Any other answer is refused, which is the safe side, but
+    the refusal reads "this wallet holds its own ME ID" even when the lookup itself failed (`contract.rs`, `exec_link_wallet`).
+    0.4.7 fixed that wording for every other lookup; this one call was missed. Nothing is linked on a failed lookup, so
+    no credit moves; only the message is wrong. Found 2026-12-17 when the chain-VM smoke test (`tools/vm-smoke`), whose mock
+    still answered an old "did not found", met 0.4.7. The mock now answers like the chain. Changing the message needs a
+    new code and a multisig migration.
 
 ## Not verified
 
