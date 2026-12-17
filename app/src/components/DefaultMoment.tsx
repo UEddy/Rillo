@@ -64,6 +64,7 @@ export function DefaultMoment({
 
   let body = <Skeleton h={320} />;
   let line = <span>&nbsp;</span>;
+  let valueText = "";
   if (error) body = <p class="bad">{error}</p>;
   else if (pool && cfg) {
     const senior = BigInt(pool.senior.total_assets);
@@ -72,6 +73,7 @@ export function DefaultMoment({
     // the default grows to 1.4 times the first-loss layer, so the end shows senior starting to pay
     const max = first > 0n ? (first * 14n) / 10n : total / 4n;
     const loss = (max * BigInt(Math.round(p * 1000))) / 1000n;
+    valueText = `${mecNumber(loss, 2)} MEC unpaid`;
     const r = absorb(first, senior, loss);
     const frac = (part: bigint, whole: bigint) => (whole > 0n ? Number((part * 10000n) / whole) / 10000 : 0);
     body = (
@@ -117,10 +119,10 @@ export function DefaultMoment({
           <p class="lossline small">{line}</p>
           {slider && (
             <>
-              <label class="label" for="loss" style={{ marginTop: 16 }}>
+              <label class="label" for="loss" style={{ marginTop: 16, marginBottom: 8, display: "block" }}>
                 Size of the default
               </label>
-              <input id="loss" type="range" min="0" max="200" value={Math.round(p * 200)} onInput={(e) => setP(Number((e.target as HTMLInputElement).value) / 200)} />
+              <input id="loss" type="range" min="0" max="200" value={Math.round(p * 200)} aria-valuetext={valueText || undefined} onInput={(e) => setP(Number((e.target as HTMLInputElement).value) / 200)} />
             </>
           )}
         </div>

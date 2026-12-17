@@ -55,7 +55,7 @@ function Position({ w, address }: { w: WalletState; address: string }) {
   return (
     <>
       <WhoBar w={w} extra={<span class="muted">{mecNumber(balance)} MEC in this address</span>} />
-      <h2 style={{ marginTop: 16 }}>Your position</h2>
+      <h2 style={{ marginTop: 32, marginBottom: 12 }}>Your position</h2>
       {has ? (
         <ul class="rows">
           {(["senior", "first_loss"] as const).map((l) => (
@@ -81,7 +81,7 @@ function Position({ w, address }: { w: WalletState; address: string }) {
           </button>
         ))}
       </div>
-      <h2 style={{ marginTop: 20 }}>{mode === "deposit" ? "Choose a layer" : "From which layer"}</h2>
+      <h2 style={{ marginTop: 32, marginBottom: 12 }}>{mode === "deposit" ? "Choose a layer" : "From which layer"}</h2>
       <Layers pool={pool} cfg={cfg} layer={layer} setLayer={setLayer} />
 
       <label class="label" for="lend-amt">
