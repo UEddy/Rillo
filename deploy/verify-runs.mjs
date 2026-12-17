@@ -423,9 +423,10 @@ for (const f of readdirSync(runsDir).filter((x) => x.endsWith(".json")).sort()) 
     if (last && rec.record_after?.tier !== undefined && Number(rec.record_after.tier) !== Number(last.a.tier))
       bad.push(`${f} record_after: tier ${rec.record_after.tier}, but ${last.s.path} reports tier ${last.a.tier}`);
   }
-  // several borrowers in one record (after: { borrower: <credit>, borrower2: <credit> }): each one's end reading
-  // agrees with the last step that reported that ME ID's tier and score
-  for (const c of Object.values(rec.after ?? {})) {
+  // several borrowers in one record (after: { borrower: <credit>, borrower2: <credit> }), or one borrower's credit
+  // reading as it stands (after: <credit>, demo/climb.mjs): each end reading agrees with the last step that reported
+  // that ME ID's tier and score
+  for (const c of rec.after?.record ? [rec.after] : Object.values(rec.after ?? {})) {
     if (!c || typeof c !== "object" || typeof c.did !== "string" || !c.record) continue;
     let last = null;
     for (const s of steps) {
@@ -451,7 +452,7 @@ for (const f of readdirSync(runsDir).filter((x) => x.endsWith(".json")).sort()) 
     // that holds several borrowers keyed by role is checked per line elsewhere, not here
     const flat = (x) => (x && (typeof x.tier === "number" || x.record) ? x : null);
     const before = snap(rec.record_before) ?? snap(flat(rec.before)),
-      after = { ...(snap(rec.record_after) ?? {}), ...(flat(rec.after) ?? {}) };
+      after = { ...(snap(rec.record_after) ?? {}), ...(snap(flat(rec.after)) ?? {}) };
     const limitOf = (x) => (x?.limit !== undefined ? BigInt(x.limit) : undefined);
     // defaults after = defaults before + the defaults this record's own transactions booked (mark_default with a loss)
     const stepTx = await Promise.all(steps.map(async (x) => ({ x, t: await tx(x.hash) })));

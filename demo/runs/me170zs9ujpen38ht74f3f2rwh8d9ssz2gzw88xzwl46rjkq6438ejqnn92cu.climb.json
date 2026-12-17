@@ -1,0 +1,139 @@
+{
+  "contract": "me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu",
+  "chain": "mechain_400-1",
+  "borrower": "me1gsajfkrm52esqky8n38rf5le5kj8puzsaklt73",
+  "deployer": "me1dydk7m4gu29sejwdul98qtsxwtdux5ttngtekp",
+  "dids": {
+    "borrower": "2612174701863"
+  },
+  "before": {
+    "did": "2612174701863",
+    "record": {
+      "did": "2612174701863",
+      "first_seen": "1797544557179755704",
+      "loans_taken": 0,
+      "active_loans": 0,
+      "repaid_on_time": 0,
+      "repaid_late": 0,
+      "defaults": 0,
+      "unresolved_defaults": 0,
+      "total_borrowed": "0",
+      "total_repaid": "0",
+      "outstanding": "0",
+      "tier": 0,
+      "last_promoted_at": null,
+      "cap": null,
+      "commitment_verified": false,
+      "last_activity": "1797544557179755704"
+    },
+    "score": {
+      "score": 500,
+      "base": 500,
+      "on_time_bonus": 0,
+      "commitment_bonus": 0,
+      "late_penalty": 0,
+      "default_penalty": 0,
+      "unresolved_penalty": 0
+    },
+    "limit": "20000000",
+    "available": "20000000",
+    "next_tier_limit": "50000000",
+    "next_promotion_after": null,
+    "frozen": false
+  },
+  "steps": [
+    {
+      "id": "borrow_1",
+      "title": "Tier 0: it borrows 0.12 MEC (limit 0.2 MEC)",
+      "hash": "C8BF0B0BC7F3CEDCB5EE8BB63CC39EA6780A99E0F225487D59BB830C7790E186",
+      "height": 5902948,
+      "refused": false,
+      "signer": "borrower (secp256k1)",
+      "result": "loan 25: 0.12 MEC",
+      "loan_id": 25
+    },
+    {
+      "id": "repay_1",
+      "title": "It repays loan 25 on time: tier 0 → 1",
+      "hash": "1C3933455134F361105E60BDEABA6CC65319684B21DCB417F03AC24339C4CB45",
+      "height": 5902964,
+      "refused": false,
+      "signer": "borrower (secp256k1)",
+      "result": "loan 25: 0.1212 MEC; on time: true, promotion: promoted, tier 1, score 525"
+    },
+    {
+      "id": "borrow_2",
+      "title": "Tier 1: it borrows 0.3 MEC (limit 0.5 MEC)",
+      "hash": "7A48CAE31427FB267AF1E268DCF2F109393F8FD42B42D50BB575A8B05839B468",
+      "height": 5902965,
+      "refused": false,
+      "signer": "borrower (secp256k1)",
+      "result": "loan 26: 0.3 MEC",
+      "loan_id": 26
+    },
+    {
+      "id": "repay_2",
+      "title": "It repays loan 26 on time: tier 1 → 2",
+      "hash": "7E12A7C98BD6C9B4709BDCE35F8332CDE3EA1F562D7B18611CAFFC980C823A45",
+      "height": 5902981,
+      "refused": false,
+      "signer": "borrower (secp256k1)",
+      "result": "loan 26: 0.303 MEC; on time: true, promotion: promoted, tier 2, score 550"
+    },
+    {
+      "id": "borrow_3",
+      "title": "Tier 2: it borrows 0.6 MEC (limit 1 MEC)",
+      "hash": "1FD946064C745805CBE19B1801327BFE696B1456DFE8A29AF0818BAB268ADAFB",
+      "height": 5902982,
+      "refused": false,
+      "signer": "borrower (secp256k1)",
+      "result": "loan 27: 0.6 MEC",
+      "loan_id": 27
+    },
+    {
+      "id": "repay_3",
+      "title": "It repays loan 27 on time: tier 2 → 3",
+      "hash": "300B8C93841E587B8A612ED19A0547FBE27351400DA6746692A2EE9BE1C19D76",
+      "height": 5902998,
+      "refused": false,
+      "signer": "borrower (secp256k1)",
+      "result": "loan 27: 0.606 MEC; on time: true, promotion: promoted, tier 3, score 575"
+    }
+  ],
+  "finished": "2026-12-17T22:00:15.521Z",
+  "after": {
+    "did": "2612174701863",
+    "record": {
+      "did": "2612174701863",
+      "first_seen": "1797544562088718592",
+      "loans_taken": 3,
+      "active_loans": 0,
+      "repaid_on_time": 3,
+      "repaid_late": 0,
+      "defaults": 0,
+      "unresolved_defaults": 0,
+      "total_borrowed": "102000000",
+      "total_repaid": "103020000",
+      "outstanding": "0",
+      "tier": 3,
+      "last_promoted_at": "1797544807657213607",
+      "cap": null,
+      "commitment_verified": false,
+      "last_activity": "1797544807657213607"
+    },
+    "score": {
+      "score": 575,
+      "base": 500,
+      "on_time_bonus": 75,
+      "commitment_bonus": 0,
+      "late_penalty": 0,
+      "default_penalty": 0,
+      "unresolved_penalty": 0
+    },
+    "limit": "200000000",
+    "available": "200000000",
+    "next_tier_limit": null,
+    "next_promotion_after": "1797544867657213607",
+    "frozen": false
+  }
+}

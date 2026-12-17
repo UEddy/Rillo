@@ -10,12 +10,15 @@ AI agent, and any ME app can read the record.
 
 1. **Open https://tryrillo.vercel.app/** (mirror: https://ueddy.github.io/Rillo/). It reads ME Hub testnet
    from your browser. There is no backend and no signup.
-2. **Every transaction.** [`?v=run`](https://tryrillo.vercel.app/?v=run) rebuilds the whole demo from the
+2. **A clean climb.** [`?v=score&a=me1gsajfkrm52esqky8n38rf5le5kj8puzsaklt73`](https://tryrillo.vercel.app/?v=score&a=me1gsajfkrm52esqky8n38rf5le5kj8puzsaklt73):
+   a new ME ID that went from tier 0 to the top tier with three on-time loans
+   ([record](demo/runs/me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu.climb.md)).
+3. **Every transaction.** [`?v=run`](https://tryrillo.vercel.app/?v=run) rebuilds the whole demo from the
    chain: the lifecycle, a late payment, a default, nine upgrades through the multisig, ME's own wallet, a
    pay-later shop and an AI agent.
-3. **A comeback.** [The first demo borrower](https://tryrillo.vercel.app/?v=score&a=me1fpcsz0ldu7wy3wqf2jk5u6hzsatrqrqrmkaus6)
+4. **A comeback.** [The first demo borrower](https://tryrillo.vercel.app/?v=score&a=me1fpcsz0ldu7wy3wqf2jk5u6hzsatrqrqrmkaus6)
    defaulted on purpose, was frozen, repaid and is climbing back: its page says "Rebuilding after a default".
-4. **Check it all, no keys:** `cd deploy && npm ci && npm run judge`.
+5. **Check it all, no keys:** `cd deploy && npm ci && npm run judge`.
 
 The live copy runs shortened terms (0.2 to 2 MEC, 10-minute loans) so a whole cycle fits in minutes. The
 product's terms are 5 to 150 USDT over 14 days.
@@ -163,5 +166,5 @@ Every ME behaviour cites the me-hub file it was read from (CLAUDE.md, "Verified 
   it as a sweep that can be hours late, not a timer. Anyone can send MarkDefault, and the contract doesn't wait for
   it: past grace the ME ID can't borrow, promote, add to or take from its vault, and its record shows nothing
   available (SECURITY.md Known limit 19).
-- **The demo has two borrowers.** Testnet ME IDs are issued by ME's faucet page one at a time, by hand, so the
-  runs use two ME IDs (the second from `.overdue.md` on), not a crowd.
+- **The demo has three borrowers.** Testnet ME IDs are issued by ME's faucet page one at a time, by hand, so the
+  runs use three ME IDs (the second from `.overdue.md` on, the third only in `.climb.md`), not a crowd.

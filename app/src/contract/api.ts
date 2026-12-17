@@ -337,8 +337,8 @@ function liveApi(contract: string): Api {
         // demo/growth.mjs: the creator key funds the lender and grants gas; neither is a contract call
         // demo/paylater.mjs: the same key uploads and opens the sample shop
         // demo/link.mjs and demo/overdue.mjs: and sends the linked wallet, or the second borrower, its gas money
-        // demo/renew.mjs: and the first borrower the rest of its deposit money
-        creator ? lcd.senderTxs(creator).then((ts) => ts.filter((t) => /^(rillo growth: |rillo paylater: |rillo-paylater \d|rillo link: |rillo overdue: |rillo aftergrace: |rillo renew: )/.test(t.tx.body.memo))).catch(() => []) : [],
+        // demo/renew.mjs: and the first borrower the rest of its deposit money; demo/climb.mjs: the third ME ID its gas money
+        creator ? lcd.senderTxs(creator).then((ts) => ts.filter((t) => /^(rillo growth: |rillo paylater: |rillo-paylater \d|rillo link: |rillo overdue: |rillo aftergrace: |rillo renew: |rillo climb: )/.test(t.tx.body.memo))).catch(() => []) : [],
         PAYLATER_SHOP ? lcd.contractTxs(PAYLATER_SHOP).catch(() => []) : [],
       ]);
       // the fixed deposit behind a verified commitment is a tx to ME's wstaking module, not to Rillo
