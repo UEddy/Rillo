@@ -1,4 +1,4 @@
-//! Contract 0.4.3 (judge round 11). Three rules:
+//! Contract 0.4.3. Three rules:
 //! 1. The score caps the usable tier (score.rs `TIER_MIN_SCORE`): tier 2 and up need a score
 //!    of 400, tier 1 needs 300. The tier itself still moves only on repayment history; the
 //!    limit is the lower of the two. A record at the score floor can't keep a tier-2 limit.

@@ -216,7 +216,7 @@ function gasProblems(text, t) {
   return out;
 }
 /**
- * A step's title is context, but the figures and outcomes it states must be real too (judge 14):
+ * A step's title is context, but the figures and outcomes it states must be real too:
  * "half the 0.5 MEC limit" means the tx carries half of a limit the ladder has; "(limit 0.2 MEC)" beside "tier N" is a
  * limit that tier can have; any other "X MEC" is an amount the tx carries; "for N days" on a fee grant is the grant's
  * expiry; and a MarkDefault that the vault covered (instead_of=default) can't be called a default, nor the reverse.
@@ -264,7 +264,7 @@ function titleProblems(title, t, result = "") {
   return out;
 }
 /**
- * 0.4.6 commitments (judge 16): "fixed deposit N" must be the deposit the tx made or proved, "renewal: true|false" the
+ * 0.4.6 commitments: "fixed deposit N" must be the deposit the tx made or proved, "renewal: true|false" the
  * contract's `renewal`, "counts until <time>" its `locked_until` (seconds), and "locked until <time>" the deposit's
  * end_time as ME's wstaking event reports it.
  */
@@ -325,13 +325,13 @@ function claimProblems(text, t) {
   attr(/\bon[_ ]time[=:]? (true|false)/gi, "on_time");
   attr(/\btier (\d+)/gi, "tier");
   attr(/\bscore (\d+)/gi, "score");
-  // and a figure the tx doesn't report at all can't be checked, so it's an error (judge 12)
+  // and a figure the tx doesn't report at all can't be checked, so it's an error
   if (t.code === 0)
     for (const [re, key] of [[/\btier (\d+)/i, "tier"], [/\bscore (\d+)/i, "score"], [/\bpromotion[=:] ?([a-z_]+)/i, "promotion"]]) {
       const m = body.match(re);
       if (m && a[key] === undefined) out.push(`${m[0]}, but ${t.txhash.slice(0, 10)}… reports no ${key}`);
     }
-  // 0.4.4: a repayment after grace books a default; the text and the tx must agree both ways (judge 13)
+  // 0.4.4: a repayment after grace books a default; the text and the tx must agree both ways
   if (t.code === 0) {
     const saysBooked = /\bdefault[ _]booked\b/i.test(body);
     if (saysBooked && a.default_booked !== "true") out.push(`"default booked", but ${t.txhash.slice(0, 10)}… booked none`);
@@ -542,7 +542,7 @@ for (const f of readdirSync(runsDir).filter((x) => x.endsWith(".json")).sort()) 
 // 6. explorer links in the Markdown
 say("\nExplorer links in the docs (*.md)");
 const mdFiles = [];
-// local tool folders (.claude holds worktrees with stale copies) are not the repo (judge 15)
+// local tool folders (.claude holds worktrees with stale copies) are not the repo
 const skip = new Set(["node_modules", "target", ".git", ".claude", "dist", "dist-mepass", "release"]);
 (function find(dir) {
   for (const e of readdirSync(dir)) {
@@ -640,7 +640,7 @@ await pool(links, 6, async (l) => {
     if (l.result) for (const c of claimProblems(l.result.replace(/`/g, ""), t)) r.bad.push(`${l.file}:${l.line}: says ${c}`);
     const got = t.tx.auth_info.signer_infos[0]?.public_key?.["@type"] ?? "";
     if (l.signer && /eth_secp256k1/.test(l.signer) !== /ethsecp256k1/.test(got)) r.bad.push(`${l.file}:${l.line}: says signed by "${l.signer}", but the key on chain is ${got}`);
-    // fail closed: a role the record doesn't define can't be checked, so it's an error (judge 11)
+    // fail closed: a role the record doesn't define can't be checked, so it's an error
     if (l.role && !l.roleAddr) r.bad.push(`${l.file}:${l.line}: says signed by "${l.role}", a role this record doesn't name an address for`);
     if (l.roleAddr && sender(t) !== l.roleAddr) r.bad.push(`${l.file}:${l.line}: says signed by ${l.role} (${l.roleAddr}), but ${sender(t)} signed it`);
     if (l.actorAddr && sender(t) !== l.actorAddr) r.bad.push(`${l.file}:${l.line}: says the ${l.actor} acts (${l.actorAddr}), but ${sender(t)} signed it`);
@@ -673,7 +673,7 @@ for (const h of headers) {
   else headersChecked++;
 }
 // "Rillo: [me1…], code 131 (0.4.5)": the code the contract ran at the record's last step (its on-chain code history),
-// and the version DEPLOY.md's checksum table gives that code (judge 14)
+// and the version DEPLOY.md's checksum table gives that code
 const history = ((await get(`/cosmwasm/wasm/v1/contract/${RILLO}/history`))?.entries ?? []).map((e) => ({ code: Number(e.code_id), at: Number(e.updated?.block_height ?? 0) }));
 const codeAt = (h) => history.filter((e) => e.at <= h).at(-1)?.code;
 let codesChecked = 0;

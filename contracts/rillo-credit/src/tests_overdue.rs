@@ -1,4 +1,4 @@
-//! Contract 0.4.2 (fourth review, judge round 9): a default exists on chain only once someone
+//! Contract 0.4.2 (fourth review): a default exists on chain only once someone
 //! marks it (`MarkDefault`). Until then the record isn't frozen, so before 0.4.2 a borrower whose
 //! loan was past due and grace could keep borrowing until a keeper caught up. Now any loan of the
 //! same ME ID that is past due + grace and still active refuses every new borrow on that ME ID:

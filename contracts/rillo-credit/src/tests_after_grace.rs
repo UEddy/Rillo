@@ -1,4 +1,4 @@
-//! Contract 0.4.4 (judge round 12, and Eddy's choice of 2026-12-11). Four rules:
+//! Contract 0.4.4 (Eddy's choice of 2026-12-11). Four rules:
 //! 1. A promotion must be one the score can use: an on-time repayment raises the tier only if the
 //!    score after it meets the new tier's floor (`TIER_MIN_SCORE`), otherwise `promotion = score`.
 //!    In 0.4.3 a record held down by its score kept climbing, and its limit later jumped several
@@ -75,7 +75,7 @@ fn deposit(t: &mut T) {
 
 #[test]
 fn a_promotion_the_score_cannot_use_is_refused() {
-    // the judge's case: tier 2, score 300 (2 defaults, 3 late), one qualifying loan
+    // the reviewer's case: tier 2, score 300 (2 defaults, 3 late), one qualifying loan
     let mut t = record(2, 5, 3, 2);
     assert_eq!(t.credit("did:me:alice").score.score, 300);
     let r = qualifying_loan(&mut t);
@@ -191,7 +191,7 @@ fn the_vault_is_no_way_round_it() {
     assert_eq!(t.credit("did:me:alice").record.defaults, 1);
 }
 
-// ---------------------------------------------------------------- 0.4.5 (judge round 13)
+// ---------------------------------------------------------------- 0.4.5
 //
 // The money that counts is the money in the contract when grace ends. What the vault held then
 // settles the loan as late, whoever applies it; nothing can take it back out, and past its own
@@ -232,7 +232,7 @@ fn auto_repay_leaves_a_loan_past_its_own_grace_to_mark_default() {
     let a = t.borrow("alice", 1_000_000).unwrap();
     t.exec("alice", 5_000_000, ExecuteMsg::FundVault {})
         .unwrap();
-    // the judge's case: the vault was full before grace ended, AutoRepay is sent an hour after
+    // the reviewer's case: the vault was full before grace ended, AutoRepay is sent an hour after
     t.advance(TERM + GRACE + 3600);
     assert!(matches!(
         t.exec("alice", 0, ExecuteMsg::AutoRepay { loan_id: a })
