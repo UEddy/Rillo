@@ -617,9 +617,9 @@ separate admin key that can pause (pause blocks new loans only) and migrate.
   real Rillo contract. Testnet code 112, shop `me1q8afd22a4xc8cquen7zlzpuy8tqw0h63d0r38j45w5q5yl5wd09s3gtnmp` (no wasm
   admin); `demo/paylater.mjs` runs it (record `demo/runs/<contract>.paylater.md`); the Score screen shows its live
   quote. `rillo-credit/src/lib.rs` allows the unused entry-point import in library builds. Deployed code rebuilds only
-  from the commit that recorded it (panic locations are in the wasm): codes 111/112 from `f7c3f1e`, code 113 (0.4.0,
-  `8123f5bb…`) from `04db476`, code 114 (0.4.1, `c8649669…`) from `420b854`, code 120 (0.4.2, `6c9f27b3…`) from the 0.4.2
-  commit (`d2c0bb6`), code 129 (0.4.3, `d7d8561a…`) from `fdaae1b`, code 130 (0.4.4, `6456bbd4…`) from `2716d1b`, code 131 (0.4.5, `b2649d74…`) from `1510f95`, code 132 (0.4.6, `46286419…`) from `daeed1b`, code 187 (0.4.7, `007fa657…`) from `f11e60e` (DEPLOY.md checksum table). 0.4.2 refuses any borrow on an
+  from the commit that recorded it (panic locations are in the wasm): codes 111/112 from `71aed17`, code 113 (0.4.0,
+  `8123f5bb…`) from `bc54aad`, code 114 (0.4.1, `c8649669…`) from `86655a9`, code 120 (0.4.2, `6c9f27b3…`) from the 0.4.2
+  commit (`d32ecab`), code 129 (0.4.3, `d7d8561a…`) from `e4e3985`, code 130 (0.4.4, `6456bbd4…`) from `3de85d4`, code 131 (0.4.5, `b2649d74…`) from `cc49da1`, code 132 (0.4.6, `46286419…`) from `f757c90`, code 187 (0.4.7, `007fa657…`) from `3968ebb` (DEPLOY.md checksum table). 0.4.2 refuses any borrow on an
   ME ID with a loan past due + grace (`PastGrace`), marked or not (`tests_overdue.rs`). 0.4.3 (`tests_score_tier.rs`): the
   score caps the tier (`score.rs` `TIER_MIN_SCORE` [0, 300, 400], Eddy's rule), the credit query shows `available` 0
   while a loan is past grace (its keys never change: deployed readers deny unknown fields), and no promotion meanwhile
