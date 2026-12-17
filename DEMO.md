@@ -74,7 +74,7 @@ lifecycle steps.
 - **The 0.4.0 upgrade** ([`….migrate-0.4.0.md`](demo/runs/me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu.migrate-0.4.0.md)):
   the same three multisig steps moved the copy from code 111 to code 113 (linked wallets).
 - **The 0.4.1 upgrade** ([`….migrate-0.4.1.md`](demo/runs/me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu.migrate-0.4.1.md)):
-  code 113 to code 114. An independent review found that 0.4.0 refused an owner's own wallet as its agent only
+  code 113 to code 114. A review found that 0.4.0 refused an owner's own wallet as its agent only
   once that wallet had linked itself; 0.4.1 also refuses the sub-account ME lists before it links (SECURITY.md).
 - **The 0.4.2 upgrade** ([`….migrate-0.4.2.md`](demo/runs/me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu.migrate-0.4.2.md)):
   code 114 to code 120. A default exists only once a keeper marks it; 0.4.2 stops new borrowing on an ME ID as soon

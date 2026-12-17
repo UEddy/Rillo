@@ -62,8 +62,8 @@ professional audit before mainnet money.
    - an agent line, from open to reuse;
    - the admin side, with a loss that reaches senior and a write-off.
 
-7. **Independent reviews.** From 0.4.1 on, the findings came from fresh AI agents reviewing the whole project,
-   each starting cold. Every fix has a test that failed first.
+7. **Internal reviews.** From 0.4.1 on, each version fixes issues found in internal reviews of the whole
+   project. Every fix has a test that failed first.
 
 Fix commits on `harden-contract`: **`6dae2dd`** (round 1: F and A) and **`fd2f4db`**
 (round 2: B).
@@ -278,7 +278,7 @@ Neither message takes funds.
 
 ## Version 0.4.1: an owner's own sub-account can't be its agent, linked or not
 
-**Finding (independent review of 0.4.0, 2026-12-11).** 0.4.0 refused `SelfAgent` by resolving the agent
+**Finding (internal review of 0.4.0, 2026-12-11).** 0.4.0 refused `SelfAgent` by resolving the agent
 address through `resolve_identity`. That only knows the EVM sub-account once it has linked itself. So an
 owner could offer a line to its own sub-account *before* linking it, accept it with that wallet (whose
 key the owner holds), and present the person's own borrowing as an "agent's". The debt still landed on
@@ -302,7 +302,7 @@ line that was live before ME listed the wallet). Each refuses with `SelfAgent`.
 
 ## Version 0.4.2: no new loan while one is past grace, marked or not
 
-**Finding (independent review, 2026-12-11).** A default exists on chain only once
+**Finding (internal review, 2026-12-11).** A default exists on chain only once
 someone sends `MarkDefault` (anyone may, and the keeper agent does). Until then the ME ID's record has
 `unresolved_defaults = 0`, so `open_loan` didn't freeze it: a borrower whose loan was past due and grace
 could keep borrowing, on its own wallet, a linked wallet or an agent line, up to its limit, until a keeper
@@ -325,7 +325,7 @@ active one.
 
 ## Version 0.4.3: the score caps the tier; a loan past grace shows to readers and blocks promotion
 
-**Findings (independent review, 2026-12-11).**
+**Findings (internal review, 2026-12-11).**
 1. The score moved nothing: the demo ME ID sat at the 300 floor (2 defaults, 3 late) and kept tier 2's
    limit, and the pay-later shop would still front it money.
 2. 0.4.2's block was invisible to readers: the credit query still showed free credit for an ME ID that
@@ -360,7 +360,7 @@ active one.
 
 ## Version 0.4.4: a promotion needs the score; a repayment after grace is a default
 
-**Findings (independent review, 2026-12-11).**
+**Findings (internal review, 2026-12-11).**
 1. A promotion ignored the score. Since 0.4.3 the score caps the limit, but the tier still rose: a record at
    score 300 could climb to tier 3 and hold it, waiting to be released the moment its score reached 400.
 2. The commitment bonus ignored past grace. A borrower with a loan past due + grace could still verify a
@@ -395,7 +395,7 @@ active one.
 
 ## Version 0.4.5: vault money stays put once grace is over
 
-**Findings (independent review, 2026-12-12).**
+**Findings (internal review, 2026-12-12).**
 1. A borrower could withdraw its vault while a loan was past grace. MarkDefault spends the vault before booking a
    loss, so taking the money out first moved that loss onto first-loss lenders.
 2. Known limit 19 said AutoRepay refuses past grace, but it refused only when a *different* loan of the ME ID was
@@ -427,7 +427,7 @@ calls. The keeper sends `MarkDefault`, never AutoRepay, for a loan past grace.
 
 ## Version 0.4.6: a commitment counts while its deposit is locked
 
-**Finding (independent review, 2026-12-12).** The commitment bonus was a one-time snapshot. Rillo
+**Finding (internal review, 2026-12-12).** The commitment bonus was a one-time snapshot. Rillo
 read the ME fixed deposit once, set `commitment_verified` for good and added +30 to the score. After one term the
 borrower could take the deposit back, and the +30 stayed. It was never a lien, and it can't be one: the deposit belongs to
 the borrower's account and only that account acts on it, so Rillo can't hold or seize it. The honest fix is to stop
