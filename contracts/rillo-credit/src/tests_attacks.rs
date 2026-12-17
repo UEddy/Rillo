@@ -422,6 +422,7 @@ fn bad_chain_answers_never_grant_credit() {
             matches!(
                 e,
                 ContractError::NoMeId {}
+                    | ContractError::MeIdLookupFailed { .. }
                     | ContractError::BadChainResponse { .. }
                     | ContractError::MeIdInactive {}
             ),
@@ -1226,4 +1227,38 @@ fn bad_addresses_fail_cleanly() {
         },
     );
     assert!(e.is_err());
+}
+
+/// 0.4.7: only ME's "DID not found" means "no ME ID". wasmd 0.43 hands a contract a failed
+/// query as its codespace and code only (`redactError`), and me-hub's Did query fails with
+/// x/did's ErrDidNotFound (did/111) for an address with no ME ID. Any other failure is a lookup
+/// that didn't work: it still refuses, but says so instead of calling the address unverified.
+#[test]
+fn a_failed_lookup_is_not_reported_as_no_me_id() {
+    let mut t = T::new();
+    t.fund_pool(900_000_000, 100_000_000);
+    // an address ME has never heard of: the mock answers as the chain does
+    assert!(matches!(
+        t.borrow("stranger", 1_000_000).unwrap_err(),
+        ContractError::NoMeId {}
+    ));
+    let failures: Vec<(&str, SystemResult<ContractResult<Binary>>)> = vec![
+        ("sys_err", SystemResult::Err(SystemError::Unknown {})),
+        (
+            "other_code",
+            SystemResult::Ok(ContractResult::Err("codespace: sdk, code: 11".into())),
+        ),
+        (
+            "other_module",
+            SystemResult::Ok(ContractResult::Err("codespace: kyc, code: 111".into())),
+        ),
+    ];
+    for (addr, r) in failures {
+        raw(&mut t, addr, r);
+        let e = t.borrow(addr, 1_000_000).unwrap_err();
+        assert!(
+            matches!(e, ContractError::MeIdLookupFailed { .. }),
+            "{addr}: {e:?}"
+        );
+    }
 }
