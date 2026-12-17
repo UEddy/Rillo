@@ -155,6 +155,11 @@ Target: first prize. Every judging criterion should land at 9+ out of 10.
 - **The ME Pass mini-app follows option (c): the same address on both networks** (app/MINIAPP.md §5).
   It is read-only until ME confirms ME Pass signs on testnet.
 
+- **Network and currency are stated up front** (Eddy, 2026-12-17). The landing page's first screen, the FAQ and the README
+  say the live demo runs on ME testnet with free test MEC, and that mainnet will have pools in USDT and USDC (`uusdt`,
+  `uusdc`: both registered with 6 decimals in me-hub `x/gravity/keeper/genesis.go`; mainnet `uusdc` supply not verified).
+  One pool lends one denom, so USDC is a second pool with its own records. The hero's live-record button opens
+  the clean climb (`CLIMB_BORROWER`, borrower3); `RUN_BORROWER` stays the lifecycle borrower.
 - **The loan fee is 1% per loan** (`fee_bps` 100 in every config and the test defaults).
   The submission states it as about 26% a year on the real 14-day term (365/14 × 1%).
 - **Tier promotion has two brakes against bust-out farming**, validated in

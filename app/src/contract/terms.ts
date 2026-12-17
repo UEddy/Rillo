@@ -5,6 +5,10 @@
 
 export const TERMS = {
   asset: "USDT",
+  /** Mainnet plan (Eddy, 2026-12-17): pools in USDT and USDC, the same terms in each. Both are ME Hub bank
+   * denoms its bridge registers with 6 decimals (me-hub x/gravity/keeper/genesis.go: uusdt, uusdc). One pool lends
+   * one denom (the contract's `denom`), so each currency is its own pool. */
+  mainnetAssets: ["USDT", "USDC"],
   /** limit_ladder: 5, 20, 50, 150 USDT */
   limits: [5, 20, 50, 150],
   /** fee_bps 100 */
