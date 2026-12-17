@@ -43,7 +43,7 @@ limit covers principal plus fee. With the real 14-day term that's about 26% a ye
 
 **Credit limits and promotion.** Everyone starts at tier 0. With the real settings the
 four tiers are 5 / 20 / 50 / 150 USDT, the product's terms for mainnet (bank denom `uusdt`, not
-deployed yet). Testnet has no USDT, so the real-settings testnet config uses the same numbers in MEC. An on-time
+deployed yet; a USDC pool, bank denom `uusdc`, would run on the same terms). Testnet has no USDT, so the real-settings testnet config uses the same numbers in MEC. An on-time
 repayment always counts as on time (never late). It adds +25 to the score only if the loan
 used at least 50% of its limit, so dust loans can't farm it. For apps reading the `credit`
 query: `repaid_on_time` counts exactly those scoring repayments (on time and at least 50% of the
@@ -330,6 +330,10 @@ The demo copy (shortened terms, DEMO.md) runs on `mechain_400-1`:
   It reads both admin powers back and checks the code hashes against the pinned builds.
 
 ## Status
+
+**Network.** Everything live today is on ME Hub testnet and lends test MEC, which has no value. The mainnet plan is
+pools in USDT and USDC: both are bank denoms ME Hub's bridge registers with 6 decimals (`uusdt`, `uusdc`; me-hub
+`x/gravity/keeper/genesis.go`). A Rillo pool lends one denom, so each currency is its own pool.
 
 Not audited by a third party. The real settings are for testnet; any mainnet deployment would use tiny
 limits and a small pool.

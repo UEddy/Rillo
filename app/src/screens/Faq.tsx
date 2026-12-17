@@ -1,3 +1,4 @@
+import { TERMS } from "../contract/terms";
 import { href } from "../lib/hooks";
 
 // Real settings: deploy/instantiate.testnet.json. The live demo copy is shortened
@@ -41,7 +42,8 @@ export function FaqList() {
       <div>
         <dt>Testnet or mainnet?</dt>
         <dd>
-          Testnet only, on ME Hub's mechain_400-1. Test MEC is free from ME's faucet and has no value. Nothing runs on mainnet yet.{" "}
+          Testnet only for now, on ME Hub's mechain_400-1, lending test MEC: it's free from ME's faucet and has no value. On mainnet, Rillo
+          plans pools in {TERMS.mainnetAssets.join(" and ")}, both tokens ME Hub's bridge already registers; it isn't deployed there yet.{" "}
           <a href={href({ name: "start" })}>Get a testnet ME ID</a>
         </dd>
       </div>

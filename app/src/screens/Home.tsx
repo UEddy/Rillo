@@ -8,7 +8,7 @@ import { PoolScene } from "../components/PoolScene";
 import { ScorePath } from "../components/ScorePath";
 import { AgentLine } from "../components/AgentLine";
 import { TERMS, APR_PCT } from "../contract/terms";
-import { RUN_BORROWER } from "../config";
+import { CLIMB_BORROWER, RUN_BORROWER } from "../config";
 import type { RunEntry } from "../contract/run";
 
 export function Lookup({ initial = "", autoFocus = false, id = "lookup" }: { initial?: string; autoFocus?: boolean; id?: string }) {
@@ -106,7 +106,7 @@ function Before({ tall }: { tall: boolean }) {
             </ul>
             {RUN_BORROWER && (
               <p class="hero-live fade" style={{ "--i": 1 } as never}>
-                <a class="btn" href={href({ name: "score", address: RUN_BORROWER })}>
+                <a class="btn" href={href({ name: "score", address: CLIMB_BORROWER || RUN_BORROWER })}>
                   See a live credit record <span class="arrow" aria-hidden="true">→</span>
                 </a>
                 <a class="link" href={href({ name: "run" })}>
@@ -127,7 +127,8 @@ function Before({ tall }: { tall: boolean }) {
           </div>
         </div>
         <p class="titlecard">
-          Rillo: credit from {usdt(TERMS.limits[0])} to {usdt(TERMS.limits[TERMS.limits.length - 1])} for verified people on ME Network
+          Rillo: credit from {usdt(TERMS.limits[0])} to {usdt(TERMS.limits[TERMS.limits.length - 1])} for verified people on ME Network. Running now on ME
+          testnet with free test MEC; mainnet pools will lend {TERMS.mainnetAssets.join(" and ")}.
         </p>
       </div>
     </section>
@@ -183,7 +184,10 @@ function Shift({ run, tall }: { run?: RunEntry[]; tall: boolean }) {
             </p>
             <Lookup />
             <Tries run={run} />
-            <p class="demo-note">Those are the terms for mainnet, where Rillo isn't deployed yet. The live demo on ME testnet lends test MEC instead: 0.2 to 2 MEC, with 10-minute loans.</p>
+            <p class="demo-note">
+              Those are the planned mainnet terms, for pools in {TERMS.mainnetAssets.join(" and ")}. Rillo isn't on mainnet yet: the live demo on ME
+              testnet lends free test MEC instead, 0.2 to 2 MEC, with 10-minute loans.
+            </p>
           </div>
           <div class="split-visual">
             <Blocks
