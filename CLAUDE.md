@@ -150,7 +150,7 @@ Target: first prize. Every judging criterion should land at 9+ out of 10.
   stranger's offer is never picked (third audit C7).
 - **The landing page states the underwriter's rule in plain words with no amounts.** The on-chain
   reason, with the demo's MEC amounts, appears on the run page only.
-- **Claude Code is the documented MCP setup.** Claude Desktop is noted as testnet-only (its config
+- **Claude Code is the documented MCP setup;** the landing page says any MCP agent can use the server (Eddy, 2026-12-18). Claude Desktop is noted as testnet-only (its config
   holds the phrase as plain text).
 - **The ME Pass mini-app follows option (c): the same address on both networks** (app/MINIAPP.md §5).
   It is read-only until ME confirms ME Pass signs on testnet.
