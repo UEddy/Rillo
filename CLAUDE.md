@@ -33,7 +33,7 @@ Target: first prize. Every judging criterion should land at 9+ out of 10.
    new rule.
 9. **Anyone can try Rillo in under two minutes with no signup.** A judge with no wallet
    and no ME ID must reach a live, useful view of Rillo from the experience link in
-   under two minutes: read-only on-chain data first, the ME Pass mini-app for ME ID
+   under two minutes: read-only onchain data first, the ME Pass mini-app for ME ID
    holders second. Any change that breaks this path is a regression.
 10. **Every URL must be confirmed.** Any URL or hostname reported to Eddy or put in the repo
     must be confirmed against ME's official domains or source:
@@ -148,7 +148,7 @@ Target: first prize. Every judging criterion should land at 9+ out of 10.
   `line_offer_secs` (7 days real, 600 s demo). The agent can reject, the owner can cancel. The MCP
   tool `rillo_accept_line` accepts with the agent key and requires the owner's ME ID (`did`), so a
   stranger's offer is never picked (third audit C7).
-- **The landing page states the underwriter's rule in plain words with no amounts.** The on-chain
+- **The landing page states the underwriter's rule in plain words with no amounts.** The onchain
   reason, with the demo's MEC amounts, appears on the run page only.
 - **Any MCP client is the documented setup** (Eddy, 2026-12-18): the agent's phrase sits in a private key file (`--key-file`, mode 600, outside the repo, owner-checked, `agents/lib/keys.mjs`), so every client's config holds only its path.
 - **The ME Pass mini-app follows option (c): the same address on both networks** (app/MINIAPP.md §5).
@@ -432,8 +432,8 @@ Sources:
      - the recorded run, from `demo/runs/<contract>.md` with explorer links.
    - Host it on a free tier, for example GitHub Pages (zero spend).
    - Next to it, a "Try in ME Pass" link opens the mini-app for ME ID holders.
-   - No personal data: the page needs only on-chain data. The mini-app should use
-     `getUserInfo().address` and the on-chain Did query, not the Authorization API, whose
+   - No personal data: the page needs only onchain data. The mini-app should use
+     `getUserInfo().address` and the onchain Did query, not the Authorization API, whose
      decrypted payload carries name, phone and email (Authorization API §7, rule 3).
 
 ## Research: ME Pass mini-app, round 2 (2026-11-30)
