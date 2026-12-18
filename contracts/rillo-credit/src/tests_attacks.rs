@@ -1262,3 +1262,54 @@ fn a_failed_lookup_is_not_reported_as_no_me_id() {
         );
     }
 }
+
+/// 0.4.8 (Known limit 21): `link_wallet` asks ME about the sending wallet first, and only
+/// "DID not found" lets it go on. A lookup that failed still refuses, and now says it failed
+/// instead of claiming the wallet holds an ME ID of its own. A wallet ME does know is still
+/// refused as holding one. Nothing is linked in any case.
+#[test]
+fn link_wallet_reports_a_failed_lookup_as_such() {
+    let mut t = T::new();
+    t.fund_pool(900_000_000, 100_000_000);
+    t.deps
+        .querier
+        .subs
+        .insert("alice".into(), "wallet_x".into());
+    let failures: Vec<SystemResult<ContractResult<Binary>>> = vec![
+        SystemResult::Err(SystemError::Unknown {}),
+        SystemResult::Ok(ContractResult::Err("codespace: sdk, code: 11".into())),
+        SystemResult::Ok(ContractResult::Err("codespace: kyc, code: 111".into())),
+    ];
+    for r in failures {
+        raw(&mut t, "wallet_x", r);
+        let e = t
+            .exec(
+                "wallet_x",
+                0,
+                ExecuteMsg::LinkWallet {
+                    main: "alice".into(),
+                },
+            )
+            .unwrap_err();
+        assert!(matches!(e, ContractError::MeIdLookupFailed { .. }), "{e:?}");
+        assert_eq!(
+            t.q::<Option<cosmwasm_std::Addr>>(QueryMsg::LinkedWallet {
+                address: "wallet_x".into()
+            }),
+            None
+        );
+    }
+    // a wallet ME answers for is still refused as holding its own ME ID
+    t.deps.querier.subs.insert("alice".into(), "bob".into());
+    assert_eq!(
+        t.exec(
+            "bob",
+            0,
+            ExecuteMsg::LinkWallet {
+                main: "alice".into()
+            }
+        )
+        .unwrap_err(),
+        ContractError::WalletHasMeId {}
+    );
+}
