@@ -155,6 +155,31 @@ they hold. That makes small, uncollateralised loans possible:
 
 None of this is measured demand: Rillo has only run on testnet with test MEC.
 
+## How Rillo makes money
+
+**One source: a tenth of each loan fee.** When a loan is repaid, its 1% fee is split: 10% goes to
+Rillo's protocol balance (`protocol_fee_bps` 1000, `split_fee` in `pool.rs`) and 90% to the lenders.
+Anyone can send `ClaimProtocolFees`, and it always pays that balance to the treasury address, never
+to the sender (`exec_claim_fees` in `contract.rs`). The treasury is set at instantiate, only the admin
+can change it, and the contract refuses itself as the treasury.
+
+**What that comes to.** 0.1% of principal per loan. On the real 14-day term that is about 2.6% a year
+of the money lent out on average (0.1% × 365/14): for example, about 2,600 USDT a year while
+100,000 USDT is lent out.
+
+**What Rillo doesn't charge.** Reading a record is free: other apps and contracts query it with no key
+and no fee. There's no deposit or withdrawal fee for lenders and no token.
+
+**What it costs to run, and what offsets it.** Rillo pays the gas of its own agents (the keeper and the
+underwriter) and can sponsor borrowers' gas through fee grants (`AllowedMsgAllowance`, contract calls only,
+capped and expiring). ME Hub returns 40% of the fee of a single-message contract call to the contract's
+creator (`app/ante/fee_deduct.go:198-262` in me-hub), so every borrow and repay pays some of that back.
+
+**Who sets the rate.** The admin, a 2-of-3 multisig, can change `protocol_fee_bps` through `UpdateConfig`.
+The code caps it at 50% of the fee (`validate_config`), so lenders always keep at least half.
+
+None of this has been earned yet: testnet only, with test MEC.
+
 ## Settings
 
 | | Real settings (`deploy/instantiate.testnet.json`) | Demo copy (`deploy/instantiate.demo.json`) |
