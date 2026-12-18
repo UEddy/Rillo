@@ -51,7 +51,7 @@ test("C1: verifyAdmins refuses a multisig whose voters don't all weigh 1", async
 // queries like a 2-of-3 cw3 passes (tests_audit3.rs c2_... shows one that obeys the
 // deployer alone). The pinned MULTISIG_SHA256 is checked only on the local file before
 // upload (readMultisigWasm), not on chain, and not at all with MULTISIG_CODE_ID.
-test("C2: verifyAdmins refuses a multisig whose on-chain code is not the pinned cw3", async () => {
+test("C2: verifyAdmins refuses a multisig whose onchain code is not the pinned cw3", async () => {
   const fake = chain({ msCodeId: 99, checksum: "ab".repeat(32) });
   let askedForCode = false;
   const spy = { ...fake, getCodeDetails: async (id) => ((askedForCode = true), fake.getCodeDetails(id)) };

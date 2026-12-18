@@ -76,7 +76,7 @@ time. Testnet's only fixed-deposit term is 1 day, so on testnet this works on th
 limit 14). The first step works after a repaid default too, as one qualifying on-time loan would: a default already
 costs the tier, the score and the freeze until it is repaid, and nothing lifts a frozen record (SECURITY.md Known limit 20).
 
-**The score.** A transparent 300-850 number computed only from the ME ID's on-chain
+**The score.** A transparent 300-850 number computed only from the ME ID's onchain
 record. It starts at 500:
 - +25 per on-time repayment that used at least half the limit, up to +300,
 - +30 for the commitment bonus, while its ME fixed deposit is locked (0.4.6),
@@ -108,11 +108,11 @@ the ME ID. The default stays on the record.
 
 ## Who it is for, and whether the numbers work
 
-**The gap.** On-chain lending is overcollateralised because a wallet is disposable: a borrower
+**The gap.** Onchain lending is overcollateralised because a wallet is disposable: a borrower
 who defaults just starts again with a new address. An ME ID is not disposable. ME issues one per
 verified person, and Rillo keys credit to it, so a default follows the person to every wallet
 they hold. That makes small, uncollateralised loans possible:
-- **People** with no on-chain history start at a 5 USDT limit and build up to 150 USDT.
+- **People** with no onchain history start at a 5 USDT limit and build up to 150 USDT.
 - **Their AI agents** get a slice of that credit through an agent line. The agent must accept
   the line, and the debt stays on the person's ME ID.
 - **Other ME apps** can read the record. `credit_by_address` returns the score, the limit and the freeze
@@ -196,7 +196,7 @@ can be shown on testnet in about 25 minutes. The product's terms are the real se
   EVM wallet signing through `deploy/ethsign.mjs` (eth_secp256k1 for Cosmos txs, tested against a me-hub vector).
 - `agents/`: the underwriting agent, the keeper and the MCP server that gives an AI agent
   its Rillo line as tools. Only the underwriter uses a model, and only to word its
-  on-chain reason; rules decide. See [agents/README.md](agents/README.md).
+  onchain reason; rules decide. See [agents/README.md](agents/README.md).
 
 ## Build and test
 
