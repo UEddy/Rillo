@@ -162,11 +162,11 @@ key accepts its own line with `rillo_accept_line` before it can borrow.
 
 Safety, in the order a write meets it:
 1. **Its own key only.** It signs with the agent's key, never the owner's (checked at
-   startup).
+   startup), read from a private key file or a secret variable, never from a client's config.
 2. **Refused before the chain.** It refuses anything over what the line can lend right
    now: the smallest of the line's room, the owner's available credit (the 1% fee
    included), the pool's idle cash, and an optional per-connection spend cap (one MCP client connection, one server process)
-   (`RILLO_SESSION_CAP`, e.g. `"0.1"`). It also refuses whenever something blocks the
+   (`--session-cap 0.1`, or `RILLO_SESSION_CAP`). It also refuses whenever something blocks the
    line: revoked, expired, owner frozen or no longer verified, too many active loans,
    paused, or pool closed.
 3. **Simulated first.** Every write is simulated; one the contract would refuse is never
@@ -185,61 +185,73 @@ node mcp/server.mjs --check --contract me1... --agent me1...
 
 ### Look at a live line with no key (`--watch`)
 
-Anyone can plug the demo agent's live line into an MCP client with no key. `--watch` loads no key and
-registers only the two read tools (`rillo_line_status`, `rillo_loans`), so nothing can be signed. On
-your computer, in the repository root, after `cd agents && npm ci`:
-
-```bash
-claude mcp add rillo-watch -- node agents/mcp/server.mjs --watch me15703aqlkxhv93uacfez403hwzpn5y2883aaplt --contract me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu
-```
-
-Then ask Claude Code "What is my Rillo line's status?". The test `--watch: with no key, only the two read
-tools exist` checks that the write tools are absent and can't be called.
-
-### Any MCP client
-
-The server speaks standard MCP over stdio, so any agent with an MCP client can use it: the
-entry is the same `command`, `args` and `env` in that client's own config. The recorded AI
-sessions (`demo/ai-agent.mjs`) drive the same tools with a Gemini model. What differs
-between clients is where the seed phrase lives: keep it out of any config file that stores
-it as plain text, or use only a dedicated testnet agent key with `RILLO_SESSION_CAP` set
-(as for Claude Desktop below).
-
-### Set it up in Claude Code (the documented setup)
-
-On your computer, in the repository root, add this to `.mcp.json` (project scope):
+Anyone can plug the demo agent's live line into any MCP client with no key. `--watch` loads no key
+and registers only the two read tools (`rillo_line_status`, `rillo_loans`), so nothing can be signed.
+On your computer, after `cd agents && npm ci`, add this entry to your client's MCP servers:
 
 ```json
-{
-  "mcpServers": {
-    "rillo": {
-      "command": "node",
-      "args": ["agents/mcp/server.mjs"],
-      "env": {
-        "RILLO_CONTRACT": "${RILLO_CONTRACT}",
-        "RILLO_AGENT_MNEMONIC": "${RILLO_AGENT_MNEMONIC}",
-        "RILLO_SESSION_CAP": "0.1"
-      }
-    }
-  }
+"rillo-watch": {
+  "command": "node",
+  "args": [
+    "/path/to/Rillo/agents/mcp/server.mjs",
+    "--watch", "me15703aqlkxhv93uacfez403hwzpn5y2883aaplt",
+    "--contract", "me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu"
+  ]
 }
 ```
 
-Then start Claude Code from a shell that has both variables set. Claude Code expands
-`${VAR}` in a stdio server's `env` (code.claude.com/docs/en/mcp), so the file holds no
-secret and can be committed.
+(In Claude Code the same is one command, from the repository root:
+`claude mcp add rillo-watch -- node agents/mcp/server.mjs --watch me15703aqlkxhv93uacfez403hwzpn5y2883aaplt --contract me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu`.)
 
-`claude mcp add` also works (`claude mcp add --transport stdio --env KEY=value rillo --
-node agents/mcp/server.mjs`), but `--env` stores the value as written. Don't pass the
-phrase that way.
+Then ask your agent "What is my Rillo line's status?". The test `--watch: with no key, only the two read
+tools exist` checks that the write tools are absent and can't be called.
 
-### Claude Desktop: testnet only
+### Set it up in any MCP client
 
-Claude Desktop can run the same server (`claude_desktop_config.json`, same
-`mcpServers` block, absolute path to `agents/mcp/server.mjs`; see RESEARCH.md §3). Its
-documentation shows no `${VAR}` expansion, so the agent's seed phrase would sit in that
-file as plain text. Use it only on testnet, with a dedicated test-agent key, a small line
-and `RILLO_SESSION_CAP` set. Claude Code is the setup this project documents and tests.
+The server speaks standard MCP over stdio, so any agent with an MCP client can use it:
+Claude Code, Claude Desktop, Cursor, or your own (the recorded AI sessions,
+`demo/ai-agent.mjs`, drive the same tools with a Gemini model). The setup is the same
+everywhere, and no client's config ever holds the recovery phrase.
+
+1. Put the agent's own testnet recovery phrase (a key made for the agent, never a wallet
+   you hold money in) in a private file outside the repository. On your computer:
+
+   ```bash
+   mkdir -p ~/.rillo && chmod 700 ~/.rillo
+   (umask 077 && nano ~/.rillo/agent-key)   # paste the 12 or 24 words, save
+   chmod 600 ~/.rillo/agent-key
+   ```
+
+2. Add this entry to your client's MCP servers (`mcpServers` in Claude Code's `.mcp.json`,
+   Claude Desktop's `claude_desktop_config.json`, Cursor's `mcp.json`, and so on), with the
+   absolute path to `agents/mcp/server.mjs` in your copy:
+
+   ```json
+   "rillo": {
+     "command": "node",
+     "args": [
+       "/path/to/Rillo/agents/mcp/server.mjs",
+       "--contract", "me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu",
+       "--key-file", "~/.rillo/agent-key",
+       "--session-cap", "0.1"
+     ]
+   }
+   ```
+
+The config holds only the key file's path. The server refuses to start unless that file is
+a regular file outside the repository (links are followed first), owned by you, closed to
+other users (mode 600 or stricter), and small enough to hold only a phrase; the error names
+the rule and never any of the file's content (`test/keyfile.test.mjs`). On Windows, file
+modes don't apply, so keep the file in your own profile folder.
+
+`--session-cap` is optional: a spend cap for one connection, below the line's own cap.
+
+**From a secret variable instead.** Where the phrase comes from a secret store (GitHub
+Actions, or a client that fills variables from your shell, like Claude Code's `${VAR}`
+expansion in `.mcp.json`), set `RILLO_AGENT_MNEMONIC` (and `RILLO_CONTRACT`,
+`RILLO_SESSION_CAP`) in the entry's `env` instead of the arguments. Never write the phrase
+itself into a config file, and don't pass it with `claude mcp add --env`, which stores the
+value as written. Giving both a key file and the variable is refused.
 
 ## Hosting
 
