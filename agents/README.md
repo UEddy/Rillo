@@ -196,6 +196,15 @@ claude mcp add rillo-watch -- node agents/mcp/server.mjs --watch me15703aqlkxhv9
 Then ask Claude Code "What is my Rillo line's status?". The test `--watch: with no key, only the two read
 tools exist` checks that the write tools are absent and can't be called.
 
+### Any MCP client
+
+The server speaks standard MCP over stdio, so any agent with an MCP client can use it: the
+entry is the same `command`, `args` and `env` in that client's own config. The recorded AI
+sessions (`demo/ai-agent.mjs`) drive the same tools with a Gemini model. What differs
+between clients is where the seed phrase lives: keep it out of any config file that stores
+it as plain text, or use only a dedicated testnet agent key with `RILLO_SESSION_CAP` set
+(as for Claude Desktop below).
+
 ### Set it up in Claude Code (the documented setup)
 
 On your computer, in the repository root, add this to `.mcp.json` (project scope):

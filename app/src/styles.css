@@ -2281,7 +2281,7 @@ html:not(.lit) .nav.tone .status.live .dot {
   }
 }
 
-/* the agents, shown working: an on-chain reason and the Claude Code snippet */
+/* the agents, shown working: an on-chain reason and the MCP server entry */
 .onchain {
   margin-top: 28px;
 }

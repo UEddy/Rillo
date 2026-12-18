@@ -214,8 +214,8 @@ function Shift({ run, tall }: { run?: RunEntry[]; tall: boolean }) {
 
 /**
  * The agents, shown working: the underwriting agent's rule in plain words, and the few
- * lines that give Claude Code an agent's line through Rillo's MCP server
- * (agents/README.md). The rule's thresholds are the agent's own (agents/underwriter/rules.mjs)
+ * lines that give any MCP agent its line through Rillo's MCP server
+ * (agents/README.md; the AI sessions in demo/runs drive the same tools with a Gemini model). The rule's thresholds are the agent's own (agents/underwriter/rules.mjs)
  * and its window is one loan term, so the real term is quoted; the demo's on-chain reasons,
  * with their MEC amounts, stay on the run page. The key stays in the shell: Claude Code
  * expands ${VAR} in .mcp.json's env (code.claude.com/docs/en/mcp), so the file never holds it.
@@ -237,9 +237,13 @@ function AgentProof() {
         </a>
       </div>
       <details class="onchain mcp-setup">
-        <summary>Use your own line from Claude Code</summary>
-        <p class="small muted" style={{ marginTop: 8 }}>Add this to .mcp.json. Both values come from your shell.</p>
-        <pre class="snippet" tabIndex={0} aria-label="Claude Code configuration for the Rillo MCP server">
+        <summary>Give your own AI agent a line</summary>
+        <p class="small muted" style={{ marginTop: 8 }}>
+          Rillo's agent tools are a standard MCP server, so any AI agent with an MCP client can use them (the recorded sessions use a Gemini
+          model). Add this entry to its MCP servers. Claude Code fills both values from your shell; other clients may keep them in the file
+          as written.
+        </p>
+        <pre class="snippet" tabIndex={0} aria-label="MCP server entry for Rillo">
           <code>{`"rillo": {
   "command": "node",
   "args": ["agents/mcp/server.mjs"],
