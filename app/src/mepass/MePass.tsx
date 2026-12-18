@@ -113,7 +113,7 @@ export function MePassHome() {
           </div>
         </div>
       </section>
-      {s.phase === "ok" && <Score address={s.user.address} />}
+      {s.phase === "ok" && <Score address={s.user.address} own />}
     </>
   );
 }

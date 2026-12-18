@@ -35,7 +35,7 @@ visitor's own record from the address ME Pass shows, plus the pool and the run. 
 registration steps and what Eddy must do in ME Pass are in [MINIAPP.md](MINIAPP.md).
 
 Tests: `npm run test:terms` (the Pool screen's real-terms calculator against the README's numbers),
-`npm run test:format` (no amount formatter handed to `.map()` by reference: the index would land in its decimals),
+`npm run test:reminder` (the in-app loan reminder picks the most urgent loan: frozen, past grace, late, due soon), `npm run test:format` (no amount formatter handed to `.map()` by reference: the index would land in its decimals),
 `npm run test:mepass` (bridge and packer), then `node scripts/test-mepass-e2e.mjs` (the
 package in Chromium from a file URL, with a fake ME Pass host).
 

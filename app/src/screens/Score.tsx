@@ -5,6 +5,7 @@ import { TERMS } from "../contract/terms";
 import { ladderState, PROMOTION_WORDS, effectiveTier, pastGraceLoan, TIER_MIN_SCORE } from "../contract/promotion";
 import { Ladder, Locks } from "../components/Ladder";
 import { Addr, Loading, Notice, ReadError, TxLink } from "../components/ui";
+import { LoanReminder } from "../components/Reminder";
 import { Lookup, Tries } from "./Home";
 import { useAsync, useNow, href } from "../lib/hooks";
 import { mecNumber, tsToMs, when, relative, isMeAddress } from "../lib/format";
@@ -79,7 +80,8 @@ const STATUS: Record<string, [string, string]> = {
   recovered: ["Repaid after default", ""],
 };
 
-export function Score({ address }: { address?: string }) {
+/** `own`: the viewer's own record (the ME Pass mini-app), so it opens with their loan reminder. */
+export function Score({ address, own }: { address?: string; own?: boolean }) {
   const run = useAsync(() => api().run(), []);
   if (!address) {
     return (
@@ -114,10 +116,10 @@ export function Score({ address }: { address?: string }) {
       </div>
     );
   }
-  return <ScoreFor address={address} />;
+  return <ScoreFor address={address} own={own} />;
 }
 
-function ScoreFor({ address }: { address: string }) {
+function ScoreFor({ address, own }: { address: string; own?: boolean }) {
   const a = api();
   const s = useAsync(() => load(address), [address]);
   const now = useNow(1000);
@@ -142,14 +144,14 @@ function ScoreFor({ address }: { address: string }) {
         <div style={{ marginTop: 32 }}>
           {s.state === "loading" && !s.data && <Loading what="the credit record" />}
           {s.state === "error" && <ReadError error={s.error} retry={s.reload} what="this credit record" />}
-          {s.data && <Body d={s.data} now={now} address={address} />}
+          {s.data && <Body d={s.data} now={now} address={address} own={own} />}
         </div>
       </div>
     </div>
   );
 }
 
-function Body({ d, now, address }: { d: ScoreData; now: number; address: string }) {
+function Body({ d, now, address, own }: { d: ScoreData; now: number; address: string; own?: boolean }) {
   // what changed since the last read: a tier reached, a loan's status
   const prev = useRef<{ address: string; tier?: number; status: Record<number, string> }>({ address, status: {} });
   const tierUp = prev.current.address === address && prev.current.tier !== undefined && d.credit !== undefined && d.credit.record.tier > prev.current.tier;
@@ -217,6 +219,14 @@ function Body({ d, now, address }: { d: ScoreData; now: number; address: string 
 
   return (
     <div class="stack" style={{ "--gap": "32px" } as never}>
+      {own && (
+        <LoanReminder
+          loans={loans}
+          cfg={cfg}
+          now={now}
+          action={<p class="small">ME Pass can't sign on ME testnet yet, so repay in the web app with Meta Earth Wallet.</p>}
+        />
+      )}
       {linkedTo && (
         <Notice title="A linked wallet: the same person's record.">
           <p>

@@ -37,6 +37,24 @@ export interface WalletState {
 }
 
 let remembered: Signer | null = null;
+const listeners = new Set<() => void>();
+/** One wallet for the whole visit: Borrow, Lend and the header's wallet button all follow it. */
+function remember(s: Signer | null) {
+  remembered = s;
+  listeners.forEach((f) => f());
+}
+
+/** The connected wallet's address, or null; the header shows it. */
+export function useConnectedAddress(): string | null {
+  const [addr, setAddr] = useState<string | null>(remembered?.address ?? null);
+  useEffect(() => {
+    const f = () => setAddr(remembered?.address ?? null);
+    listeners.add(f);
+    f();
+    return () => void listeners.delete(f);
+  }, []);
+  return addr;
+}
 
 export function useWallet(sample: "borrower" | "lender" | "agent" = "borrower"): WalletState {
   const mock = api().mock;
@@ -47,7 +65,7 @@ export function useWallet(sample: "borrower" | "lender" | "agent" = "borrower"):
   useEffect(() => {
     if (!signer?.onAccountChange) return;
     return signer.onAccountChange(() => {
-      remembered = null;
+      remember(null);
       setSigner(null);
       setError("The wallet switched accounts. Connect again to continue.");
     });
@@ -64,7 +82,7 @@ export function useWallet(sample: "borrower" | "lender" | "agent" = "borrower"):
       setConnecting(kind);
       (kind === "mewallet" ? connectMeWallet() : connectKeplr()).then(
         (s) => {
-          remembered = s;
+          remember(s);
           setSigner(s);
           setConnecting(null);
         },
@@ -75,7 +93,7 @@ export function useWallet(sample: "borrower" | "lender" | "agent" = "borrower"):
       );
     },
     disconnect() {
-      remembered = null;
+      remember(null);
       setSigner(null);
     },
   };

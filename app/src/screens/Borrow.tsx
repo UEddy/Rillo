@@ -7,6 +7,7 @@ import { mecNumber, parseMec, when, relative, duration, isMeAddress, tsToMs } fr
 import { wasmAttr, type TxEvent } from "../lib/lcd";
 import { DENOM, LCD, RUN_BORROWER } from "../config";
 import { Notice, Loading, ReadError, Addr } from "../components/ui";
+import { LoanReminder } from "../components/Reminder";
 import { PROMOTION_WORDS, effectiveTier, scoreAfterQualifying, TIER_MIN_SCORE } from "../contract/promotion";
 import type { MeId } from "../lib/lcd";
 
@@ -72,6 +73,22 @@ function Signed({ w, address }: { w: WalletState; address: string }) {
   return (
     <>
       <WhoBar w={w} extra={<span class="muted">{mecNumber(d.balance)} MEC in this address</span>} />
+      {d.me && (
+        <LoanReminder
+          loans={d.loans}
+          cfg={d.cfg}
+          now={Date.now()}
+          action={
+            tab !== "Repay" && (
+              <p>
+                <button class="btn" onClick={() => setTab("Repay")}>
+                  Repay now
+                </button>
+              </p>
+            )
+          }
+        />
+      )}
       {!d.me ? (
         <Notice tone="warn" title="No ME ID on this address.">
           <p>
