@@ -211,7 +211,7 @@ node scripts/test-mepass-e2e.mjs   # the package in Chromium from a file URL, wi
   calls the Authorization API or `sendAuthSign`.
 - **The package:** `release/rillo-mepass-<version>.zip`. 1.0.0 is the version sent for review; 1.0.1
   (about 147 KB) adds the screen fixes of 2026-12-17, 1.0.2 the copy fixes of 2026-12-18 (clearer Score, Pool
-  and Run wording), and 1.0.3 the loan reminder at the top of your own record (ME Pass gives mini-apps no notifications). ME's limit is 5 MB. The
+  and Run wording), 1.0.3 the loan reminder at the top of your own record (ME Pass gives mini-apps no notifications), and 1.0.4 the Run page's note on contract 0.4.8. ME's limit is 5 MB. The
   packer refuses a package with no root `index.html`, a source map, a root-absolute path, or
   anything over 5 MB.
 
