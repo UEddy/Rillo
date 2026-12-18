@@ -2,7 +2,7 @@
 //
 // 1. Meta Earth Wallet (ME's own browser extension, window.meWallet). The
 //    request and response shapes below were read from the extension's code,
-//    version 3.5.10 (see CLAUDE.md, "how users sign on testnet"):
+//    version 3.5.10:
 //    - connect(JSON.stringify({appName})) -> {status:"success", addressList:[...]}
 //    - getAccount("{}") -> {status:"success", addressList:[{address, accountName, isActive, avatar, accountIndex, type}]}
 //    - requestTransaction(JSON.stringify({transactionType:"ContractExecution", initiatingAddress,

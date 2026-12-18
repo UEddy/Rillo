@@ -78,7 +78,7 @@ impl Querier for MeHubV2020 {
                 let (addr, _) = field1_and_id(data.as_slice());
                 if addr != "alice" {
                     // exactly what a contract sees on chain for an address with no ME ID: x/did ErrDidNotFound
-                    // (codespace did, code 111), redacted by wasmd 0.43 (CLAUDE.md, verified live on code 187)
+                    // (codespace did, code 111), redacted by wasmd 0.43 (SECURITY.md "Version 0.4.7", verified live on code 187)
                     return answer(SystemResult::Ok(ContractResult::Err("codespace: did, code: 111".into())));
                 }
                 ok(r#"{"info":{"did":"2612107060538","address":"alice","pubkey":"","status":"DID_STATUS_ACTIVE","regionId":"me_earth","kycLevel":"KYC_LEVEL_TWO","sub_account":"alice_evm"}}"#.into())

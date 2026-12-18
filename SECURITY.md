@@ -227,7 +227,7 @@ query. The unit tests passed throughout because the mock ME Hub answered the old
   verified the borrower's own deposit for the +30 bonus (record
   `demo/runs/<contract>.commitment.md`).
 - **Lesson kept.** Every ME-specific call is now tested against the node's actual version,
-  and CLAUDE.md's verified facts name the me-hub commit each fact comes from.
+  and each ME fact the docs rely on names the me-hub commit it was read from (DEPLOY.md, "Target").
 
 ## Version 0.4.0: linked wallets (an ME ID's EVM sub-account)
 
@@ -573,8 +573,8 @@ the buyer owes the shop. It holds no Rillo power and sends Rillo nothing; it mak
     `instantiate.testnet.json`. ME counts a deposit's term in days (`TermToDuration`, me-hub
     `x/wstaking/keeper/msg_server_fixed_deposit.go`), and testnet offers one term only, 1 day in region
     `me_earth` (`/metaearth/wstaking/fixed_deposit_cfg`, read 2026-12-11). So on testnet the bonus works
-    only on the demo copy (600 s term). Which terms mainnet regions offer wasn't read (no mainnet
-    endpoint, CLAUDE.md open question 4). A separate, shorter lock setting would make the bonus easier
+    only on the demo copy (600 s term). Which terms mainnet regions offer wasn't read (no public mainnet
+    endpoint is published). A separate, shorter lock setting would make the bonus easier
     to reach but weaker as a signal, so the rule stays tied to the loan term.
 15. **Rillo can't tell who holds an agent's key.** Since 0.4.1 an owner can't give a line to any wallet
     ME ties to its own ME ID: the main account, the `sub_account` ME lists (linked or not), or any address

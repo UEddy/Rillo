@@ -3,7 +3,7 @@
 // and every number shown to a person is formatted from base units.
 
 // Decimals: MEC has 8 (1 MEC = 10^8 umec, me-hub app/params/config.go:16-18);
-// USDT on ME Hub is uusdt with 6 (x/gravity/keeper/genesis.go:327-330). CLAUDE.md, Verified facts.
+// USDT on ME Hub is uusdt with 6 (x/gravity/keeper/genesis.go:327-330).
 export const DENOMS = {
   umec: { display: "MEC", decimals: 8 },
   uusdt: { display: "USDT", decimals: 6 },

@@ -24,7 +24,7 @@ npm run preview    # serve dist/ on http://localhost:4173
 - **When it's set**, every figure is read live from the testnet LCD in the visitor's browser.
 - `VITE_RILLO_CONTRACT=me1… npm run build` overrides it for local testing.
 
-Every network URL in `src/config.ts` is confirmed against ME's own sources (CLAUDE.md rule 10),
+Every network URL in `src/config.ts` is confirmed against ME's own sources,
 and the file says where each was confirmed. `REPO` is Eddy's own repository, not an ME URL.
 
 ## The ME Pass mini-app

@@ -111,7 +111,7 @@ Rillo can only exist on ME, because the thing it lends against is the ME ID.
   a person repays. Pricing credit by region would make terms depend on where someone lives, so Rillo
   prices only on the record.
 
-Every ME behaviour cites the me-hub file it was read from (CLAUDE.md, "Verified facts").
+Every ME behaviour above cites the me-hub file it was read from.
 
 ## Minute 6 to 8: does anyone need it (Product value, 20)
 
@@ -153,7 +153,7 @@ Every ME behaviour cites the me-hub file it was read from (CLAUDE.md, "Verified 
 
 ## What isn't done
 
-- **Mainnet.** No public mainnet endpoint is published (CLAUDE.md open question 4). The real terms
+- **Mainnet.** No public mainnet endpoint is published: me-docs' mainnet node guide lists only `localhost` and placeholder seed nodes. The real terms
   are set for mainnet's `uusdt`.
 - **ME Pass.** The mini-app is built and tested; it is waiting for ME's review and a phone test.
 - **Scheduled agents.** `agents.yml` is on since 2026-12-11; its first run (https://github.com/UEddy/Rillo/actions/runs/48847943538) was started from the Actions page, and the
