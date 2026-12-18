@@ -3,7 +3,8 @@ import { api } from "../contract/api";
 import type { Config, LenderResponse, PoolResponse, TrancheKind } from "../contract/types";
 import { useWallet, Connect, WhoBar, Action, type Built, type WalletState } from "../wallet/flow";
 import { useAsync, href } from "../lib/hooks";
-import { mecNumber, parseMec, pct, tsToMs, when } from "../lib/format";
+import { duration, mecNumber, parseMec, pct, tsToMs, when } from "../lib/format";
+import { TERMS } from "../contract/terms";
 import { wasmAttr } from "../lib/lcd";
 import { DENOM, RUN_LENDER } from "../config";
 import { Loading, ReadError, Notice } from "../components/ui";
@@ -123,8 +124,8 @@ function Position({ w, address }: { w: WalletState; address: string }) {
           mode === "withdraw"
             ? undefined
             : layer === "first_loss"
-              ? "Worst case: a default takes first-loss before anyone else, so you can lose part or all of this deposit. Rillo is unaudited."
-              : "Worst case: senior loses money only when defaults are bigger than the whole first-loss layer. Rillo is unaudited."
+              ? `Worst case: a default takes first-loss before anyone else, so you can lose part or all of this deposit. ${lock(cfg)} Rillo is unaudited.`
+              : `${lock(cfg)} Rillo is unaudited.`
         }
         onDone={s.reload}
         describe={(ev) =>
@@ -162,6 +163,9 @@ function returns(price: string) {
   return `${t} since launch`;
 }
 
+/** Deposits are locked one loan term, fixed at deposit (SECURITY.md A2). */
+const lock = (cfg: Config) => `Your deposit stays in for one loan term (${duration(cfg.loan_term_secs)} on this demo, ${TERMS.termDays} days on mainnet).`;
+
 function Layers({ pool, cfg, layer, setLayer }: { pool: PoolResponse; cfg: Config; layer: TrancheKind; setLayer: (l: TrancheKind) => void }) {
   const opt = (l: TrancheKind, title: string, body: string, size: string, price: string) => (
     <label
@@ -181,7 +185,7 @@ function Layers({ pool, cfg, layer, setLayer }: { pool: PoolResponse; cfg: Confi
       {opt(
         "senior",
         "Senior",
-        "Loses money only if a default is bigger than the whole first-loss layer.",
+        "Loses money only once defaults have used up the whole first-loss layer.",
         `${mecNumber(pool.senior.total_assets)} MEC`,
         pool.senior_share_price,
       )}

@@ -103,8 +103,8 @@ export function Score({ address }: { address?: string }) {
         <div class="wrap" style={{ maxWidth: 640, marginInline: "max(var(--gut), (100% - var(--wrap)) / 2)" }}>
           <h1>Not an ME address</h1>
           <p class="lead" style={{ marginTop: 12 }}>
-            <code class="mono">{address.slice(0, 64)}</code> doesn't check out: an ME address starts with me1, is 41 characters
-            long and ends in a checksum, so one mistyped character shows here instead of on chain.
+            <code class="mono">{address.slice(0, 64)}</code> isn't a valid ME address. ME addresses start with me1, are 41 characters long
+            and end in a checksum, so check for a mistyped character.
           </p>
           <div style={{ marginTop: 32 }}>
             <Lookup autoFocus initial={address.slice(0, 64)} />
@@ -138,7 +138,7 @@ function ScoreFor({ address }: { address: string }) {
         <p class="label">
           Credit for <Addr value={address} />
         </p>
-        {!s.data?.credit && <h1 class="sr-only">Credit score</h1>}
+        {!s.data?.credit && <h1 class="sr-only">Rillo score</h1>}
         <div style={{ marginTop: 32 }}>
           {s.state === "loading" && !s.data && <Loading what="the credit record" />}
           {s.state === "error" && <ReadError error={s.error} retry={s.reload} what="this credit record" />}
@@ -180,7 +180,7 @@ function Body({ d, now, address }: { d: ScoreData; now: number; address: string 
           <h2>No ME ID on this address, so no score.</h2>
           <p style={{ marginTop: 12 }}>
             Anyone can make a new wallet in seconds, so a wallet alone can't carry a record. Rillo keeps credit under an ME ID, which only a
-            verified person holds. This address has none: it can't build a record or borrow.
+            verified person holds. This address has none: it can't build a record or borrow. It can still lend: lending needs no ME ID.
           </p>
           <p class="actions" style={{ marginTop: 20 }}>
             <a class="btn" href={href({ name: "start" })}>
@@ -239,7 +239,7 @@ function Body({ d, now, address }: { d: ScoreData; now: number; address: string 
             </b>
           </div>
           <div>
-            <span class="label">Credit free</span>
+            <span class="label">Available</span>
             <b>
               {mecNumber(credit.available)} <span class="unit">MEC</span>
             </b>
@@ -252,8 +252,8 @@ function Body({ d, now, address }: { d: ScoreData; now: number; address: string 
           </div>
         </div>
         <p class="small muted" style={{ marginTop: 8 }}>
-          ME ID {me!.did}, {canBorrow ? "advanced" : `level ${me!.level}, needs level ${cfg.min_kyc_level} to borrow`}. Testnet demo copy:{" "}
-          {cfg.limit_ladder.map((u) => mecNumber(u)).join(" / ")} MEC, {Math.round(cfg.loan_term_secs / 60)}-minute loans. The product:{" "}
+          ME ID {me!.did} ({canBorrow ? "advanced verification" : `level ${me!.level}; borrowing needs level ${cfg.min_kyc_level}`}). Testnet demo:{" "}
+          {cfg.limit_ladder.map((u) => mecNumber(u)).join(" / ")} MEC, {Math.round(cfg.loan_term_secs / 60)}-minute loans. On mainnet:{" "}
           {TERMS.limits.join(" / ")} {TERMS.asset}, {TERMS.termDays} days.
         </p>
       </div>
@@ -370,13 +370,13 @@ function Body({ d, now, address }: { d: ScoreData; now: number; address: string 
             </ul>
             <p class="small muted" style={{ marginTop: 8 }}>
               {byDid.record.did === credit.record.did && byDid.score.score === credit.score.score && byDid.limit === credit.limit
-                ? `The same record for ME ID ${byDid.record.did}, read live both ways (the credit_by_address and credit queries). `
+                ? `The same record for ME ID ${byDid.record.did}, read live two ways: by this address, and by the ME ID alone. `
                 : "The two reads differ right now; reload in a moment. "}
               {linkedTo
-                ? "This wallet finds the ME ID through its link: on every read, ME Hub's Did query on the main account must still name this wallet as that ME ID's sub-account. "
-                : "The address only finds the ME ID, through ME Hub's own Did query. "}
+                ? "This wallet finds the ME ID through its link: on every read, ME's own lookup must still name this wallet as that ME ID's sub-account. "
+                : "The address is only used to find the ME ID, through ME's own lookup. "}
               The score, the limit and any freeze are stored under the ME
-              ID, so a new wallet gets none of them, and if ME moves this ME ID to another address, the record goes with it.
+              ID, so a new wallet gets none of them, and if ME moves this ME ID to another address, the record moves with it.
             </p>
           </section>
         )}
@@ -448,11 +448,11 @@ function PayLater({ address }: { address: string }) {
         Pay later at a sample shop
       </h2>
       <p class="small muted" style={{ marginBottom: 12 }}>
-        A shop's own contract on ME testnet reads this Rillo record before it fronts money. It just asked:
+        A sample shop's own contract on ME testnet reads this Rillo record before it fronts money. Its answer just now:
       </p>
       {d.eligible ? (
         <p>
-          It would pay a seller up to <strong>{mecNumber(d.max_amount)} MEC</strong> for this person now, to be paid back later.
+          It would pay a seller up to <strong>{mecNumber(d.max_amount)} MEC</strong> for this person, within the shop's own cap, to be paid back later.
         </p>
       ) : (
         <p>It would say no{d.reason ? <>: {d.reason}</> : null}.</p>

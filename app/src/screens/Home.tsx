@@ -18,7 +18,7 @@ export function Lookup({ initial = "", autoFocus = false, id = "lookup" }: { ini
     e.preventDefault();
     const a = v.trim();
     if (!isMeAddress(a)) {
-      setErr("That isn't an ME address. It starts with me1, is 41 characters long and ends in a checksum: check for a mistyped character.");
+      setErr("That isn't a valid ME address. ME addresses start with me1, are 41 characters long and end in a checksum, so check for a mistyped character.");
       return;
     }
     setErr("");
@@ -83,7 +83,7 @@ export function Tries({ run }: { run?: RunEntry[] }) {
   );
 }
 
-const usdt = (n: number) => `${n.toLocaleString("en-US")} ${TERMS.asset}`;
+const usdt = (n: number) => `${n.toLocaleString("en-US")}\u00a0${TERMS.asset}`;
 const compact = () => typeof window !== "undefined" && window.matchMedia("(max-width: 639px)").matches;
 const reduced = () => typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
@@ -99,15 +99,20 @@ function Before({ tall }: { tall: boolean }) {
         <div class="hero-text hero-row">
           <div class="hero-act">
             <h1 id="hero-h" class="billboard rise">
-              Onchain credit can't tell who you are.
+              Onchain lenders can't tell who you are.
             </h1>
-            <ul class="before-list fade" style={{ "--i": 0 } as never}>
+            <p class="hero-lead fade" style={{ "--i": 0 } as never}>
+              Rillo is credit for verified people on ME Network: {usdt(TERMS.limits[0])} to {usdt(TERMS.limits[TERMS.limits.length - 1])}, tied to your
+              ME ID instead of a wallet you can throw away. Live now on ME testnet with free test MEC; mainnet pools will lend{" "}
+              {TERMS.mainnetAssets.join(" and ")}.
+            </p>
+            <ul class="before-list fade" style={{ "--i": 1 } as never}>
               <li>No credit history a lender can use.</li>
               <li>A wallet you can throw away after a default.</li>
               <li>Loans that need more collateral than you borrow.</li>
             </ul>
             {RUN_BORROWER && (
-              <p class="hero-live fade" style={{ "--i": 1 } as never}>
+              <p class="hero-live fade" style={{ "--i": 2 } as never}>
                 <a class="btn" href={href({ name: "score", address: CLIMB_BORROWER || RUN_BORROWER })}>
                   See a live credit record <span class="arrow" aria-hidden="true">→</span>
                 </a>
@@ -128,10 +133,6 @@ function Before({ tall }: { tall: boolean }) {
             />
           </div>
         </div>
-        <p class="titlecard">
-          Rillo: credit from {usdt(TERMS.limits[0])} to {usdt(TERMS.limits[TERMS.limits.length - 1])} for verified people on ME Network. Running now on ME
-          testnet with free test MEC; mainnet pools will lend {TERMS.mainnetAssets.join(" and ")}.
-        </p>
       </div>
     </section>
   );
@@ -191,8 +192,8 @@ function Shift({ run, tall }: { run?: RunEntry[]; tall: boolean }) {
             <Lookup />
             <Tries run={run} />
             <p class="demo-note">
-              Those are the planned mainnet terms, for pools in {TERMS.mainnetAssets.join(" and ")}. Rillo isn't on mainnet yet: the live demo on ME
-              testnet lends free test MEC instead, 0.2 to 2 MEC, with 10-minute loans.
+              Mainnet pools will lend {TERMS.mainnetAssets.join(" and ")}. Until then the live demo on ME testnet lends free test MEC: 0.2 to 2 MEC,
+              with 10-minute loans.
             </p>
           </div>
           <div class="split-visual">
@@ -227,7 +228,7 @@ function AgentProof() {
       <div class="onchain">
         <p class="label">Rillo's underwriting agent</p>
         <blockquote>
-          It lowers a cap when a record shows strain: two late repayments in the last five, three loans opened within {TERMS.termDays}{" "}
+          It can cap an ME ID's limit below its tier when the record shows strain: two late repayments in the last five, three loans opened within {TERMS.termDays}{" "}
           days, an agent line nearly full and borrowing more each time, or a loan past due and unpaid.
         </blockquote>
         <p class="small muted">Fixed rules decide. A language model only words the reason, and every reason goes on chain with the change.</p>
@@ -239,8 +240,9 @@ function AgentProof() {
         <summary>Give your own AI agent a line</summary>
         <p class="small muted" style={{ marginTop: 8 }}>
           Rillo's agent tools are a standard MCP server, so any AI agent with an MCP client can use them (the recorded sessions use a Gemini
-          model). Put the agent's recovery phrase in a file only you can read, <code>chmod 600 ~/.rillo/agent-key</code>, and add this entry
-          to your client's MCP servers. The config holds the file's path, never the phrase.
+          model). Save the agent's own testnet recovery phrase (never your wallet's) in a file only you can read, for example{" "}
+          <code>~/.rillo/agent-key</code> with <code>chmod 600</code>, and add this entry to your client's MCP servers. The entry holds the file's
+          path, never the phrase.
         </p>
         <pre class="snippet" tabIndex={0} aria-label="MCP server entry for Rillo">
           <code>{`"rillo": {
@@ -288,7 +290,7 @@ export function Home() {
             <div class="wrap">
               <div class="split">
                 <div class="split-copy">
-                  <h2 id="h-grow">Your credit limit climbs with every loan repaid on time.</h2>
+                  <h2 id="h-grow">Repay on time, and your credit limit climbs a step at a time.</h2>
                   <p class="lead">
                     Borrow at least half your limit, hold the loan a week and repay it on time, and you move up a step. One step a week at
                     most; each on-time repayment of at least half your limit adds 25 to your score.

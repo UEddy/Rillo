@@ -89,7 +89,8 @@ export function ladderState(cfg: Config, credit: CreditResponse, activeLoans: Lo
   }
   // 0.4.4: a step up must be one the score can use (promotion_check "score")
   const score = credit.score.score;
-  const { need, repayments } = scoreForNext(tier, score, rawScore(credit.score));
+  const raw = rawScore(credit.score);
+  const { need, repayments } = scoreForNext(tier, score, raw);
   const held = effectiveTier(tier, score) < tier;
   if (held || effectiveTier(tier + 1, scoreAfterQualifying(credit.score)) <= tier) {
     const n = repayments === 1 ? "one qualifying on-time repayment" : `about ${repayments} qualifying on-time repayments`;
@@ -99,7 +100,7 @@ export function ladderState(cfg: Config, credit: CreditResponse, activeLoans: Lo
       frozen,
       locks: [{ key: "score", state: "closed", label: `A score of ${need} for the next tier`, note: `${score} now` }],
       next: held
-        ? `The score (${score}) holds this record at tier ${effectiveTier(tier, score)}'s limit, and the tier can't rise until it reaches ${need}: ${n}, each at ${utilPct}% of the limit or more.`
+        ? `The score (${score}) holds this record at tier ${effectiveTier(tier, score)}'s limit. ${raw < score ? `Under the ${score} floor it is ${raw}, so reaching` : "Reaching"} ${need} takes ${n}, each at ${utilPct}% of the limit or more.${effectiveTier(tier, need) === tier ? ` At ${need}, the tier-${tier} limit it already earned opens.` : ""}`
         : `The tier can't rise until the score reaches ${need} (${score} now): ${n}, each at ${utilPct}% of the limit or more.`,
     };
   }
@@ -167,7 +168,7 @@ export const PROMOTION_WORDS: Record<string, string> = {
   frozen: "Repaid on time, but a defaulted loan is still unpaid: no promotion until it is.",
   overdue: "Repaid on time, but another loan of this ME ID is past due and grace: no promotion until it's repaid.",
   top_tier: "Repaid on time. Already at the top tier.",
-  score: "Repaid on time, but the score isn't high enough yet for the next tier to be usable: no promotion until it is.",
+  score: "Repaid on time. No promotion until the score is high enough to use the next tier.",
   none: "No promotion: the payment was late (the tier drops one), partial, or settled a defaulted loan.",
   default_booked: "Repaid after the grace period, so the contract booked it as a default: one more default, which stays on the record, and the tier back to 0. Nothing is owed, so nothing is frozen.",
 };

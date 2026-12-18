@@ -17,10 +17,12 @@ const KEY: Record<string, "up" | "down"> = {
   growth_repay: "up",
 };
 
-/** 78 -> "1:18", 1506 -> "25:06": elapsed time since the first step. */
+/** Elapsed time since a section's first step: 78 -> "1:18", 1506 -> "25:06", 34923 -> "9 h 42 min", 604800 -> "7 d 0 h". */
 const clock = (secs: number) => {
   const s = Math.max(0, Math.round(secs));
-  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+  if (s < 3600) return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+  const h = Math.floor(s / 3600);
+  return h < 48 ? `${h} h ${Math.floor((s % 3600) / 60)} min` : `${Math.floor(h / 24)} d ${h % 24} h`;
 };
 
 export function Run() {
@@ -31,8 +33,8 @@ export function Run() {
       <div class="wrap">
         <h1>{a.mock ? "Sample run" : "Recorded run"}</h1>
         <p class="lead" style={{ marginTop: 12 }}>
-          Every transaction this copy of Rillo has recorded, read live from the chain. Loans here run 10 minutes instead of 14
-          days. Tap a section to open it.
+          Every transaction on Rillo's testnet demo contract, read live from the chain. Loans here run 10 minutes instead of
+          14 days. Open a section to see its steps.
           {a.mock && " Each step links to its transaction once the run is sent to testnet."}
         </p>
         {!a.mock && (
@@ -137,7 +139,7 @@ function Timeline({ entries }: { entries: RunEntry[] }) {
                         {e.erratum}
                       </span>
                     )}
-                    {key && e.step && (
+                    {(key || !e.ok) && e.step?.why && (
                       <span class="small" style={{ display: "block", marginTop: 6 }}>
                         {e.step.why}
                       </span>
@@ -196,7 +198,7 @@ function Timeline({ entries }: { entries: RunEntry[] }) {
               </h2>
             </summary>
             <p class="small muted" style={{ marginTop: 4 }}>
-              {g.lead} {g.list.length} transaction{g.list.length === 1 ? "" : "s"}.
+              {g.lead}
             </p>
             {list}
           </details>

@@ -1655,18 +1655,19 @@ details summary {
   }
 }
 .before-list {
-  margin-top: 36px;
+  margin-top: 24px;
   display: grid;
   gap: 14px;
   font-size: var(--t-lead);
   color: #a3a8b0;
   max-width: 26em;
 }
-.titlecard {
-  margin-top: auto;
-  padding-top: 24px;
-  font-size: 14px;
-  color: #a3a8b0;
+.hero-lead {
+  margin-top: 20px;
+  font-size: var(--t-lead);
+  line-height: 1.45;
+  color: #d4d7dc;
+  max-width: 30em;
 }
 .hero-row {
   display: grid;
