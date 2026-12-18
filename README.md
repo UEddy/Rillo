@@ -348,7 +348,7 @@ The demo copy (shortened terms, DEMO.md) runs on `mechain_400-1`:
   or lender read-only, and each action is simulated on chain as that address, with nothing signed. The Score screen
   reads the record both by address and by ME ID alone, to show it lives under the ME ID. The Pool screen has a
   calculator for the real terms. The Run screen lists every
-  transaction (145 in thirteen sections on 2026-12-12; the agents' section grows when an agent acts) (on a phone it opens on their index), and a mistyped address is caught by its bech32 checksum before the chain is asked.
+  transaction (154 in fourteen sections on 2026-12-18; the agents' section grows when an agent acts) (on a phone it opens on their index), and a mistyped address is caught by its bech32 checksum before the chain is asked.
 - **Check everything, no keys:** `cd deploy && npm ci && npm run judge` re-reads every transaction in the run records and
   every explorer link in the docs (outcome, height, which contract it called and with which kind of key), the code hashes in DEPLOY.md and both admins (CI runs it on every push, `onchain.yml`).
 - **Check the admins only:** `node deploy/deploy.mjs --verify me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu deploy/admin.demo.json`.

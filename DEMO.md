@@ -28,8 +28,8 @@ second.
 
 The demo copy `me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu` ran the whole plan on 2026-12-10, from 21:51 to 22:17 UTC. Every hash and
 explorer link is in [`demo/runs/me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu.md`](demo/runs/me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu.md). The web app's Run screen rebuilds the
-same list straight from the chain, from the transaction memos, refused steps included. On 2026-12-12 it showed 145 transactions in thirteen
-sections: the deploy hand-over (4), the lifecycle (25), the wallet-signed web-app transactions (6), the eight upgrades (24), the
+same list straight from the chain, from the transaction memos, refused steps included. On 2026-12-18 it showed 154 transactions in fourteen
+sections: the deploy hand-over (4), the lifecycle (25), the clean climb (6, `demo/runs/<contract>.climb.md`), the wallet-signed web-app transactions (6), the nine upgrades (27), the
 fixed deposit (3), the growth run (6, `demo/runs/<contract>.growth.md`), the sample shop's pay-later run
 (9, `demo/runs/<contract>.paylater.md`), the linked wallet (21: 10 in `demo/runs/<contract>.link.md`, 3 in `demo/runs/<contract>.agentline.md`,
 8 in `demo/runs/<contract>.freeze.md`), the loan past grace (9, `demo/runs/<contract>.overdue.md`), the after-grace run (6, `demo/runs/<contract>.aftergrace.md`), the vault run

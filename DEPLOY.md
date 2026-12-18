@@ -7,6 +7,7 @@
 | Chain ID | `mechain_400-1` |
 | LCD | https://beta-hub-1317.explorer-testnet.me |
 | RPC | https://beta-hub-26657.explorer-testnet.me |
+| Explorer | https://www.explorer-testnet.me (all three hosts: me-docs `docs/development-guides/for-developers.md`, lines 46 to 50) |
 | Node | `med` v2.0.20 (me-hub `d5d0e10c`, applied at height 5,730,420 on 2026-12-08; v2.0.19 at 5,590,100 on 2026-11-30; no upgrade pending in `/cosmos/upgrade/v1beta1/current_plan` or `/metaearth/wupgrade/pending` on 2026-12-11): wasmd v0.43.0, wasmvm v1.4.1, cosmos-sdk v0.47.13, ethermint v0.22.0 |
 | Address prefix | `me` |
 | Fee denom | `umec` (MEC has 8 decimals) |
@@ -21,7 +22,7 @@ gas that is at most 0.006 MEC per upload.
 
 ```sh
 # machine: any Linux box with Docker and Rust 1.81 + 1.83 (CI does the same)
-cargo test --locked          # 190 tests (175 Rillo, 15 shop), incl. 2 property tests x 512 sequences
+cargo test --locked          # 191 tests (176 Rillo, 15 shop), incl. 2 property tests x 512 sequences
 
 scripts/build-multisig.sh    # cw3-fixed-multisig v1.1.2 -> artifacts/cw3_fixed_multisig.wasm
 
@@ -60,7 +61,7 @@ both pass `cosmwasm-check 1.4.1` with the chain's capabilities):
 | `rillo_credit.wasm` 0.3.1 | `ae5897175678034b3ba30f01bc17848a8e1c27c6b01acc2d03befaea6069a22e` | 504,862 (164,721 gzip -9) | commit `71aed17`, 0.3.1: reads ME fixed deposits through med v2.0.20's `FixedDepositForSctPrompt`, code 111 (built 2026-12-10) |
 | `rillo_credit.wasm` 0.3.0 | `4b6ea16d2e347a028fe56c3676f402f3d2cb15e78bf1f74bde87327d247e6401` | 504,342 (164,747 gzip -9) | superseded: its commitment check can't read a fixed deposit on testnet since med v2.0.20 (§6); was testnet code 110 |
 | `rillo_paylater.wasm` 0.1.0 | `61d8a796e9580b8a8e9b831af3bd2c5a05b4b2b86407f7528357433878e4751e` | 266,073 (96,868 gzip -9) | commit `71aed17`, `contracts/rillo-paylater`: the sample shop that reads Rillo, testnet code 112, the live shop (built 2026-12-11) |
-| `rillo_paylater.wasm` 0.1.0, rebuilt | `fa8b791cb58928069864ba898fad09d7b4ad9d64c9db52fbf3a112a901976b0f` | 266,501 (96,878 gzip -9) | this repo (`artifacts/rillo_paylater.wasm`): the same shop source, built against this Rillo's crate (two more query variants since 0.3.1, `linked_wallet` and `commitment`, and Rillo's own line numbers), so the bytes differ. Not uploaded: the live shop stays on code 112 and reads Rillo 0.4.6 unchanged |
+| `rillo_paylater.wasm` 0.1.0, rebuilt | `fa8b791cb58928069864ba898fad09d7b4ad9d64c9db52fbf3a112a901976b0f` | 266,501 (96,878 gzip -9) | this repo (`artifacts/rillo_paylater.wasm`): the same shop source, built against this Rillo's crate (two more query variants since 0.3.1, `linked_wallet` and `commitment`, and Rillo's own line numbers), so the bytes differ. Not uploaded: the live shop stays on code 112 and reads Rillo 0.4.7 unchanged |
 | `cw3_fixed_multisig.wasm` v1.1.2 | `abd1ee3b8fd33e4b733841ce3f084f42d99284f32c60d92dbb5018924b512ec2` | 287,172 (101,988 gzip -9) | cw-plus tag `v1.1.2`, unmodified source, lockfile `scripts/cw-plus/v1.1.2.Cargo.lock` (built 2026-12-10) |
 
 A comment edit that adds or removes lines in a contract's source changes its wasm (the build keeps
@@ -68,7 +69,8 @@ panic locations for overflow checks), even though the code is the same. So a dep
 rebuilt from the commit that recorded it: code 111 and code 112 from `71aed17` (`git worktree add
 /tmp/71aed17 71aed17`, then the optimizer there gives `ae589717…` and `61d8a796…`, checked
 2026-12-11), code 113 from `bc54aad`, code 114 from `86655a9`, code 120 from `d32ecab`, code 129 from `e4e3985`,
-code 130 from `3de85d4`, code 131 from `cc49da1` and code 132 from `f757c90`.
+code 130 from `3de85d4`, code 131 from `cc49da1`, code 132 from `f757c90` and code 187 from `3968ebb` (only a test
+file has changed in `contracts/` since, so a build of the current commit gives 187's hash too).
 
 The CI job's `rillo-credit-wasm` artifact should give the same hashes; if it doesn't, use
 the CI one and record it here. 0.2.0 (`6071dbdd...`) and 0.1 (`5e62ad2a...`) are
@@ -321,6 +323,6 @@ it to code 111 (0.3.1, sha256 `ae589717…`) through the multisig:
 | Signer 2 votes yes | [5E9F2C15…](https://www.explorer-testnet.me/en-US/transactions/5E9F2C15E56F7C86C4E3AF70D0F7AF016F9DA5392E9604008D0D265AF6302078?netType=hub) |
 | The multisig executes: 0.3.0 -> 0.3.1 | [5D030478…](https://www.explorer-testnet.me/en-US/transactions/5D03047815190A984DEB5D32258F439A71245BE0289CC2DD12C5C28DD59DD635?netType=hub) |
 
-`--verify` then expected 0.3.1's hash; it now expects 0.4.6's. `node deploy/migrate.mjs <rillo> <admin.json> --check` runs
+`--verify` then expected 0.3.1's hash; it now expects 0.4.7's. `node deploy/migrate.mjs <rillo> <admin.json> --check` runs
 the same preflight with no keys.
 
