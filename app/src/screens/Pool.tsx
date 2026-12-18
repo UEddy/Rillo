@@ -18,8 +18,8 @@ function Defaults({ list }: { list: DefaultEntry[] | null }) {
           : "Defaults that cost lenders"}
       </h3>
       <p class="small muted" style={{ marginTop: 4 }}>
-        Marked by the keeper after due and grace, so the pool took the loss. A borrower who repays after grace books a default on their own
-        record instead, at no cost to lenders: the Score screen shows those.
+        Loans the keeper marked as defaulted after the grace period, so the pool covered the loss. A borrower who repays after grace has the
+        default booked on their own record instead, at no cost to lenders; it shows on their score page.
       </p>
       {list.length === 0 ? (
         <p class="small muted">None yet.</p>
@@ -59,7 +59,7 @@ function Economics() {
   const e = economics(size, fl, use);
   return (
     <section aria-labelledby="h-econ">
-      <h2 id="h-econ">Lending on the real terms</h2>
+      <h2 id="h-econ">What lenders would earn on mainnet terms</h2>
       <p class="lead" style={{ marginTop: 12 }}>
         In {TERMS.asset}, with {TERMS.termDays}-day loans at {TERMS.feePct}%, before losses. Move the sliders.
       </p>
@@ -85,12 +85,12 @@ function Economics() {
       </div>
       <div class="figs four" style={{ "--n": 4, marginTop: 16 } as never} aria-live="polite">
         <div>
-          <span class="label">Senior earns</span>
+          <span class="label">Senior would earn</span>
           <b>{pc(e.seniorApyPct)}</b>
           <span class="small muted">a year</span>
         </div>
         <div>
-          <span class="label">First-loss earns</span>
+          <span class="label">First-loss would earn</span>
           <b>{pc(e.firstLossApyPct)}</b>
           <span class="small muted">a year, for taking defaults first</span>
         </div>
@@ -100,11 +100,11 @@ function Economics() {
             {usd(e.absorbable)} {TERMS.asset}
           </b>
           <span class="small muted">
-            {e.tier0Defaults} first-tier default{e.tier0Defaults === 1 ? "" : "s"}; senior untouched
+            {e.tier0Defaults} tier-0 default{e.tier0Defaults === 1 ? "" : "s"} ({TERMS.limits[0]} {TERMS.asset} each); senior untouched
           </span>
         </div>
         <div>
-          <span class="label">Break-even</span>
+          <span class="label">Lenders break even at</span>
           <b>1 in {Math.round(e.breakEvenLoansPerDefault)}</b>
           <span class="small muted">loans defaulting each term</span>
         </div>

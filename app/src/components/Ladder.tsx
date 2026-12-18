@@ -67,7 +67,7 @@ export function Staircase({ limits, tier, frozen = false, locks, build = false, 
       ? `Limits from ${mecNumber(limits[0])} to ${mecNumber(limits[n - 1])} MEC. Everyone starts on tier 0.`
       : frozen
         ? `Tier ${tier} of ${n - 1}, frozen.`
-        : `Tier ${tier} of ${n - 1}, limit ${mecNumber(limits[here])} MEC${held ? `: the score holds it at tier ${here}'s limit` : ""}.${tier < n - 1 && locks ? ` Next tier ${mecNumber(limits[tier + 1])} MEC: ${locks.filter((l) => l.state === "open").length} of 3 conditions met.` : ""}`;
+        : `Tier ${tier} of ${n - 1}, limit ${mecNumber(limits[here])} MEC${held ? `: the score holds it at tier ${here}'s limit` : ""}.${tier < n - 1 && locks ? ` Next tier ${mecNumber(limits[tier + 1])} MEC: ${locks.filter((l) => l.state === "open").length} of ${locks.length} conditions met.` : ""}`;
   const hx = here * (colW + gap) + colW / 2;
   const hy = base - (first + rise * here);
   return (
@@ -116,12 +116,12 @@ export function Staircase({ limits, tier, frozen = false, locks, build = false, 
             {cls === "t-next" && locks && (
               <g>
                 {locks.map((l, k) => (
-                  <g transform={`translate(${x + colW / 2 - 8 + (k - 1) * 20}, ${y + 30})`}>
+                  <g transform={`translate(${x + colW / 2 - 8 + (k - (locks.length - 1) / 2) * 20}, ${y + 30})`}>
                     <LockGlyph state={l.state} size={16} />
                   </g>
                 ))}
                 <text x={x + colW / 2} y={y + 64} class="tier">
-                  {locks.filter((l) => l.state === "open").length} of 3 met
+                  {locks.filter((l) => l.state === "open").length} of {locks.length} met
                 </text>
               </g>
             )}
@@ -168,7 +168,7 @@ export function Ladder({ cfg, credit, state, build = false, heading = false }: {
     <div class="ladder">
       <p class="label">Rillo score, 300 to 850</p>
       <Fig class="score" data-count={credit.score.score}>
-        {heading && <span class="sr-only">Credit score </span>}
+        {heading && <span class="sr-only">Rillo score </span>}
         {credit.score.score}
       </Fig>
       <p class={`standing ${st.tone}`} style={{ marginTop: 12 }}>

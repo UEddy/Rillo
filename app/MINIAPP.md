@@ -210,7 +210,8 @@ node scripts/test-mepass-e2e.mjs   # the package in Chromium from a file URL, wi
   dropped on arrival. Nothing is logged or stored (tested in both test files). The mini-app never
   calls the Authorization API or `sendAuthSign`.
 - **The package:** `release/rillo-mepass-<version>.zip`. 1.0.0 is the version sent for review; 1.0.1
-  (about 147 KB) adds the screen fixes of 2026-12-17. ME's limit is 5 MB. The
+  (about 147 KB) adds the screen fixes of 2026-12-17, and 1.0.2 the copy fixes of 2026-12-18 (clearer Score, Pool
+  and Run wording). ME's limit is 5 MB. The
   packer refuses a package with no root `index.html`, a source map, a root-absolute path, or
   anything over 5 MB.
 

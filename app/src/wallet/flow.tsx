@@ -120,7 +120,7 @@ export function Connect({ w, needsMeId, lookFirst }: { w: WalletState; needsMeId
           </div>
         </div>
       )}
-      <p>A wallet with test MEC{needsMeId ? " and an advanced testnet ME ID" : ""}.</p>
+      <p>{needsMeId ? "To borrow, you need a wallet with test MEC and an advanced testnet ME ID." : "To lend, you need a wallet with test MEC."}</p>
       <div class="action" style={{ marginTop: 0 }}>
       <div class="btnrow">
         <button class="btn primary" onClick={() => w.connect("mewallet")} disabled={!me || !!w.connecting} aria-describedby="mw-note">
@@ -136,11 +136,11 @@ export function Connect({ w, needsMeId, lookFirst }: { w: WalletState; needsMeId
           <>Switch the wallet to Meta Earth Testnet first (click its avatar, then Switch Network). It doesn't tell pages which network it's on.</>
         ) : (
           <>
-            Meta Earth Wallet isn't in this browser.{" "}
+            {kp ? "Meta Earth Wallet isn't in this browser." : "Neither Meta Earth Wallet nor Keplr is in this browser."}{" "}
             <a href={WALLET_STORE} target="_blank" rel="noopener">
-              Get it from the Chrome Web Store
+              {kp ? "Get it from the Chrome Web Store" : "Get Meta Earth Wallet from the Chrome Web Store"}
             </a>
-            .{kp ? "" : " Nor is Keplr."}
+            .
           </>
         )}
       </p>
