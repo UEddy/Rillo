@@ -8,20 +8,25 @@
 //   rillo_repay         repay one of this agent's loans from the agent's own balance
 //   rillo_loans         the loans this agent has taken on the line
 //
-// Runs over stdio for local clients (Claude Code, Claude Desktop; agents/README.md).
+// Runs over stdio for any local MCP client (agents/README.md). Every client can pass
+// arguments, so the same entry works everywhere: --contract, --key-file (the agent's
+// phrase in a private file outside the repository; the config holds only its path)
+// and --session-cap. The variables below remain for clients that fill them from a secret.
 // stdout carries only MCP messages; every log line goes to stderr, redacted
 // (MCP spec 2026-07-28, transports/stdio: "The server MUST NOT write anything to
 // its stdout that is not a valid MCP message").
 //
 // Safety, in the order a write meets it:
-// 1. It signs only with the agent's own key (RILLO_AGENT_MNEMONIC). At startup it
+// 1. It signs only with the agent's own key (--key-file / RILLO_AGENT_KEY_FILE, or
+//    RILLO_AGENT_MNEMONIC). At startup it
 //    refuses a key that is the line's owner, or that holds the owner's ME ID.
 // 2. A borrow over the line's available amount, or over this connection's own spend
-//    cap (RILLO_SESSION_CAP, optional), is refused here, before it reaches the chain.
+//    cap (--session-cap / RILLO_SESSION_CAP, optional), is refused here, before it reaches the chain.
 // 3. Every write is simulated first; a write the contract would refuse is never sent.
 // 4. Every result says what happened in plain words, with the tx link.
 //
-//   node mcp/server.mjs                       serve over stdio (needs RILLO_CONTRACT and RILLO_AGENT_MNEMONIC)
+//   node mcp/server.mjs --contract me1.. --key-file ~/.rillo/agent-key [--session-cap 0.1]
+//                                             serve over stdio (or RILLO_CONTRACT and RILLO_AGENT_MNEMONIC)
 //   node mcp/server.mjs --check --agent me1.. read-only: print that agent's line status from the live LCD, no key
 //   node mcp/server.mjs --watch me1..         serve over stdio with no key: only rillo_line_status and rillo_loans,
 //                                             for that agent (anyone can look; nothing can be signed)
@@ -322,6 +327,9 @@ export function createRilloServer({ lcd, contract, sender, agent, sessionCap = n
 async function main() {
   const args = process.argv.slice(2);
   const val = (f) => (args.includes(f) ? args[args.indexOf(f) + 1] : undefined);
+  for (const f of ["--contract", "--key-file", "--session-cap", "--agent"]) {
+    if (args.includes(f) && (!val(f) || val(f).startsWith("--"))) throw new Error(`${f} needs a value`);
+  }
   const log = makeLog(process.stderr);
   guardProcess(log);
   const lcd = new Lcd();
@@ -339,7 +347,8 @@ async function main() {
   if (!contract) throw new Error("no contract: pass --contract me1... or set RILLO_CONTRACT");
   const rillo = new Rillo(lcd, contract);
   const cfg = await rillo.config();
-  const sessionCap = process.env.RILLO_SESSION_CAP ? parse(process.env.RILLO_SESSION_CAP, cfg.denom) : null;
+  const capArg = val("--session-cap") ?? process.env.RILLO_SESSION_CAP;
+  const sessionCap = capArg ? parse(capArg, cfg.denom) : null;
 
   if (args.includes("--check")) {
     const agent = val("--agent") ?? process.env.RILLO_AGENT_ADDRESS;
@@ -362,8 +371,8 @@ async function main() {
     return;
   }
 
-  // stdin is the protocol, so the key comes only from the secret variable, never a prompt
-  const key = await loadKey("agent", { interactive: false });
+  // stdin is the protocol, so the key comes from a private key file or the secret variable, never a prompt
+  const key = await loadKey("agent", { interactive: false, keyFile: val("--key-file") ?? process.env.RILLO_AGENT_KEY_FILE });
   const agent = key.address;
   const line = await rillo.agentLine(agent);
   if (line && line.owner === agent) throw new Error("this key is the line's owner; the MCP server signs only with the agent's own key");

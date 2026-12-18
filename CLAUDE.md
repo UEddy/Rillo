@@ -150,8 +150,7 @@ Target: first prize. Every judging criterion should land at 9+ out of 10.
   stranger's offer is never picked (third audit C7).
 - **The landing page states the underwriter's rule in plain words with no amounts.** The on-chain
   reason, with the demo's MEC amounts, appears on the run page only.
-- **Claude Code is the documented MCP setup;** the landing page says any MCP agent can use the server (Eddy, 2026-12-18). Claude Desktop is noted as testnet-only (its config
-  holds the phrase as plain text).
+- **Any MCP client is the documented setup** (Eddy, 2026-12-18): the agent's phrase sits in a private key file (`--key-file`, mode 600, outside the repo, owner-checked, `agents/lib/keys.mjs`), so every client's config holds only its path.
 - **The ME Pass mini-app follows option (c): the same address on both networks** (app/MINIAPP.md §5).
   It is read-only until ME confirms ME Pass signs on testnet.
 
@@ -610,9 +609,9 @@ separate admin key that can pause (pause blocks new loans only) and migrate.
   record is read from the LCD. It loads from a file URL too (classic script, inlined font).
 - `agents/`: the underwriting agent (hard rules decide; a model only words the reason, and a
   validator rejects any number not in its input), the keeper (not AI: AutoRepay and
-  MarkDefault, journalled, simulated first) and the MCP server (stdio; `rillo_line_status`,
+  MarkDefault, journalled, simulated first) and the MCP server (stdio, any MCP client, key from `--key-file`; `rillo_line_status`,
   `rillo_accept_line`, `rillo_borrow`, `rillo_repay`, `rillo_loans`; agent key only; refuses over-limit before the
-  chain). One key per agent, testnet only; secrets from a hidden prompt or a role variable,
+  chain). One key per agent, testnet only; secrets from a hidden prompt, a role variable or (MCP) a private key file,
   redacted from every log. `npm test` runs a full simulated run against a mock LCD built on the
   app's typed mock; `--check` reads the live testnet LCD. RESEARCH.md: free model tiers,
   GitHub Actions, MCP SDK v2 (`@modelcontextprotocol/server` 2.4.0). `demo/run.mjs` runs the

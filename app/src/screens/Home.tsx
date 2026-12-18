@@ -8,7 +8,7 @@ import { PoolScene } from "../components/PoolScene";
 import { ScorePath } from "../components/ScorePath";
 import { AgentLine } from "../components/AgentLine";
 import { TERMS, APR_PCT } from "../contract/terms";
-import { CLIMB_BORROWER, RUN_BORROWER, RUN_LENDER } from "../config";
+import { CLIMB_BORROWER, RILLO_CONTRACT, RUN_BORROWER, RUN_LENDER } from "../config";
 import type { RunEntry } from "../contract/run";
 
 export function Lookup({ initial = "", autoFocus = false, id = "lookup" }: { initial?: string; autoFocus?: boolean; id?: string }) {
@@ -217,12 +217,11 @@ function Shift({ run, tall }: { run?: RunEntry[]; tall: boolean }) {
  * lines that give any MCP agent its line through Rillo's MCP server
  * (agents/README.md; the AI sessions in demo/runs drive the same tools with a Gemini model). The rule's thresholds are the agent's own (agents/underwriter/rules.mjs)
  * and its window is one loan term, so the real term is quoted; the demo's on-chain reasons,
- * with their MEC amounts, stay on the run page. The key stays in the shell: Claude Code
- * expands ${VAR} in .mcp.json's env (code.claude.com/docs/en/mcp), so the file never holds it.
+ * with their MEC amounts, stay on the run page. The key stays in a private file outside the
+ * repository; the entry passes only its path (--key-file, agents/lib/keys.mjs), so it is the
+ * same for every MCP client and no client's config holds the phrase.
  */
 function AgentProof() {
-  const env = "${RILLO_AGENT_MNEMONIC}";
-  const contract = "${RILLO_CONTRACT}";
   return (
     <>
       <div class="onchain">
@@ -240,19 +239,19 @@ function AgentProof() {
         <summary>Give your own AI agent a line</summary>
         <p class="small muted" style={{ marginTop: 8 }}>
           Rillo's agent tools are a standard MCP server, so any AI agent with an MCP client can use them (the recorded sessions use a Gemini
-          model). Add this entry to its MCP servers. Claude Code fills both values from your shell; other clients may keep them in the file
-          as written.
+          model). Put the agent's recovery phrase in a file only you can read, <code>chmod 600 ~/.rillo/agent-key</code>, and add this entry
+          to your client's MCP servers. The config holds the file's path, never the phrase.
         </p>
         <pre class="snippet" tabIndex={0} aria-label="MCP server entry for Rillo">
           <code>{`"rillo": {
   "command": "node",
-  "args": ["agents/mcp/server.mjs"],
-  "env": {
-    "RILLO_CONTRACT":
-      "${contract}",
-    "RILLO_AGENT_MNEMONIC":
-      "${env}"
-  }
+  "args": [
+    "/path/to/Rillo/agents/mcp/server.mjs",
+    "--contract",
+    "${RILLO_CONTRACT}",
+    "--key-file",
+    "~/.rillo/agent-key"
+  ]
 }`}</code>
         </pre>
         <p class="small muted">Use an agent-only testnet key here, never a wallet you hold money in: the agent's key can only draw on the line its owner offered.</p>
