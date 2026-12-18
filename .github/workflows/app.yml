@@ -47,7 +47,7 @@ jobs:
       # app/src/config.ts (empty = labelled mock data).
       - run: npm run build
       # the real-terms calculator, the formatter guard, and the ME Pass bridge and packer
-      - run: npm run test:terms && npm run test:format && npm run test:mepass
+      - run: npm run test:terms && npm run test:format && npm run test:mepass && npm run test:reminder
       - name: Bundle budget (initial JS <= 60 KB gzip, CSS <= 12 KB gzip)
         run: |
           js=$(ls dist/assets/index-*.js | head -1); css=$(ls dist/assets/index-*.css | head -1)

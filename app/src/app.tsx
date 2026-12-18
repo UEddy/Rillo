@@ -4,7 +4,8 @@ import BorrowBody from "./screens/Borrow";
 import LendBody from "./screens/Lend";
 import { api } from "./contract/api";
 import { useRoute, href, useAsync, useNow, type Route } from "./lib/hooks";
-import { relative } from "./lib/format";
+import { relative, shortAddr } from "./lib/format";
+import { useConnectedAddress } from "./wallet/flow";
 import { ME_SITE, REPO } from "./config";
 import { Lockup } from "./components/brand";
 import { Emblem } from "./components/motifs";
@@ -130,6 +131,7 @@ export function App() {
   }, [menu]);
 
   const cur = (r: Route) => (r.name === route.name ? "page" : undefined);
+  const wallet = useConnectedAddress();
   const endRun = useAsync(() => (story ? a.run() : Promise.resolve([])), [route.name]);
   return (
     <>
@@ -149,6 +151,11 @@ export function App() {
             ))}
           </nav>
           <Status />
+          {!MEPASS && (
+            <a class="btn navwallet" href={href({ name: "borrow" })} title={wallet ? `Connected: ${wallet}` : undefined}>
+              {wallet ? [<span class="dot" aria-hidden="true" />, <span class="sr-only">Connected wallet </span>, shortAddr(wallet, 7, 4)] : "Connect wallet"}
+            </a>
+          )}
           <a class="btn primary" href={href({ name: "score" })}>
             Check a score
           </a>
@@ -167,6 +174,7 @@ export function App() {
               {label}
             </a>
           ))}
+          {!MEPASS && <a href={href({ name: "borrow" })}>{wallet ? `Wallet ${shortAddr(wallet, 7, 4)}` : "Connect wallet"}</a>}
           <a class="btn primary" href={href({ name: "score" })}>
             Check a score
           </a>
