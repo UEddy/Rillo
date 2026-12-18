@@ -66,7 +66,7 @@ export async function walletFrom(phrase) {
 
 /** The live Sender: CosmJS over the testnet RPC. */
 export async function liveSender(wallet, address, { rpc = process.env.RILLO_RPC ?? TESTNET.rpc, gasPrice } = {}) {
-  const price = gasPrice ?? { amount: "0.02", denom: "umec" }; // the chain's min gas price (CLAUDE.md, Testnet)
+  const price = gasPrice ?? { amount: "0.02", denom: "umec" }; // the chain's min gas price (DEPLOY.md, "Target")
   const client = await SigningCosmWasmClient.connectWithSigner(rpc, wallet, { gasPrice: GasPrice.fromString(`${price.amount}${price.denom}`) });
   if ((await client.getChainId()) !== TESTNET.chainId) throw new Error(`RPC ${rpc} is not on ${TESTNET.chainId}`);
   return {

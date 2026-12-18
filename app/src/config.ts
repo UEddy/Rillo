@@ -4,7 +4,7 @@
 // demo copy (`node deploy/deploy.mjs deploy/instantiate.demo.json` prints it).
 // While it is empty the app runs on the typed mock and labels every mock figure.
 //
-// Every URL below is confirmed against ME's own sources (CLAUDE.md rule 10):
+// Every URL below is confirmed against ME's own sources:
 // - LCD and RPC: me-docs docs/development-guides/for-developers.md
 // - testnet explorer: the faucet page's test_explorer_url and the Meta Earth
 //   Wallet extension's config; link formats from the extension's own code

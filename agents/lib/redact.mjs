@@ -1,4 +1,4 @@
-// Redaction for every log line the agents write (CLAUDE.md rule 3, agents/README.md "Keys").
+// Redaction for every log line the agents write (agents/README.md "Keys").
 //
 // Three layers, applied to every string before it reaches stdout, stderr or a file:
 // 1. Exact secrets registered at runtime (the seed phrase or key each agent loaded),

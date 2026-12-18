@@ -1,8 +1,8 @@
 {
   "admin": "",
   "denom": "umec",
-  "underwriter": "",
-  "treasury": "",
+  "underwriter": "me1awqtc9tju3lga57xv3cp9z0xxzx3zzvg343lj4",
+  "treasury": "me16m0hw3w39e7dmszqa0r6ft6rtamefznuayt0v0",
   "min_kyc_level": 2,
   "loan_term_secs": 1209600,
   "grace_secs": 604800,

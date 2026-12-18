@@ -1,6 +1,6 @@
 [package]
 name = "rillo-credit"
-version = "0.4.7"
+version = "0.4.8"
 edition = "2021"
 rust-version = "1.81"
 description = "Rillo: a credit layer for verified humans and their AI agents on ME Network"

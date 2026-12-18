@@ -1,0 +1,4 @@
+# cosmwasm-vm 1.4.1 links with Rust 1.83; newer stable fails on __rust_probestack (DEPLOY.md §1)
+[toolchain]
+channel = "1.83.0"
+profile = "minimal"

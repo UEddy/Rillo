@@ -1555,10 +1555,12 @@ fn exec_link_wallet(
     if main == info.sender {
         return Err(ContractError::NotSubAccount {});
     }
-    // a wallet with an ME ID of its own already has a record; it can't take another's
+    // a wallet with an ME ID of its own already has a record; it can't take another's.
+    // Only ME's "no ME ID" lets it go on; a lookup that failed refuses as a failed lookup (0.4.8).
     match query_identity(&deps.querier, &info.sender) {
         Err(ContractError::NoMeId {}) => {}
-        _ => return Err(ContractError::WalletHasMeId {}),
+        Err(e) => return Err(e),
+        Ok(_) => return Err(ContractError::WalletHasMeId {}),
     }
     let id = query_identity(&deps.querier, &main)?;
     if id.sub_account != info.sender.as_str() {

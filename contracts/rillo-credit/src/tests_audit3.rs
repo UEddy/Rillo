@@ -1,5 +1,5 @@
 //! Third hostile audit (contract 0.3.0): the agent-line accept step and the 2-of-3
-//! admin handover. Each test failed on b3b29e7 and shows one finding (C1, C2, ...),
+//! admin handover. Each test failed on 56bb4a6 and shows one finding (C1, C2, ...),
 //! SECURITY.md. C1 and C2 are chain behaviour Rillo can't change: the tests show the
 //! attack still works on chain and that the facts deploy/multisig.mjs verifyAdmins now
 //! checks (every voter weight 1; the multisig's code pinned) catch it; the JS side is

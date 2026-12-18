@@ -8,14 +8,25 @@ Finance and Trading track. Judges: start with [JUDGES.md](JUDGES.md).
 
 **Try it, no wallet or signup:** https://tryrillo.vercel.app/ (reads the live testnet contract in your browser; the same build is mirrored at https://ueddy.github.io/Rillo/).
 
+## Start here
+
+| To | Go to |
+|---|---|
+| See it work with no wallet | https://tryrillo.vercel.app/: the Score screen reads a live record; Borrow and Lend have "Look without a wallet", which simulates each action on chain |
+| Take the judges' tour, by criterion | [JUDGES.md](JUDGES.md) |
+| Check every recorded transaction against the chain, with no key | `cd deploy && npm ci && npm run judge` |
+| Run the tests | `cargo test --locked` (192), `cd agents && npm ci && npm test` (82) |
+| Read the rules and their history | [How it works](#how-it-works) below; each change, the finding behind it and its test in [SECURITY.md](SECURITY.md) |
+| See it on chain | the demo copy `me170zs9…n92cu` (terms in minutes, for recording) and the real-terms copy `me10wy9f…tqfd` (14-day term), both contract 0.4.8, code 198: [Live on ME Hub testnet](#live-on-me-hub-testnet) |
+
 ## Team
 
 HARBOR teams have 2 to 5 members, and every member completes ME ID advanced verification.
 
-| Member | Role | ME ID | ME ID verification |
-|---|---|---|---|
-| Eddy ([@UEddy](https://github.com/UEddy)) | Captain | 24656178984 | Advanced |
-<!-- TEAM: add each other member as a row before submitting (name or handle, role, ME ID, Advanced). -->
+| Name | ME ID |
+|---|---|
+| Eddy | 24656178984 |
+| Sifon | 24656636217 |
 
 ## How it works
 
@@ -24,7 +35,7 @@ verification) or higher. The contract asks ME Hub directly through the whitelist
 Stargate query `/metaearth.did.Query/Did`. Credit records are keyed by ME ID, so moving
 to a new wallet doesn't reset a history or escape a default.
 
-**One person, two wallets, one record (0.4.0).** ME lets an ME ID bind one EVM wallet as its
+**One person, two wallets, one record.** ME lets an ME ID bind one EVM wallet as its
 sub-account (x/kyc `MsgCreateSubAccount`), but ME's Did query doesn't resolve it. That wallet can
 send `link_wallet`: Rillo asks ME which wallet the ME ID's main account lists, links only that one,
 and asks again on every later use. A linked wallet borrows, repays and is frozen on the same record
@@ -54,9 +65,9 @@ number of loans its run records show repaid on time: several of them used less t
 2. **Age:** the loan was outstanding at least `min_promotion_age_secs` (7 days). Repaying
    sooner is still on time and still raises the score, but leaves the tier alone.
 3. **Cooldown:** the last promotion was at least `promotion_cooldown_secs` ago (7 days).
-4. **Nothing overdue:** no other loan of the ME ID is past due and grace (0.4.3).
+4. **Nothing overdue:** no other loan of the ME ID is past due and grace.
 5. **The score allows it:** the new tier's limit is one the score can use, so tier 2 and up need a
-   score of 400 (0.4.4). The promotion comes on the repayment that reaches it.
+   score of 400. The promotion comes on the repayment that reaches it.
 6. **Not frozen:** no defaulted loan of the ME ID is unpaid. (And the tier isn't already the top one.)
 
 Together these stop bust-out farming, where someone climbs every tier in minutes with
@@ -64,13 +75,13 @@ quick borrow-and-repay rounds and then defaults on the top limit. Reaching the t
 takes at least three 7-day loans. Each repayment reports a `promotion` attribute:
 `promoted`, `too_young`, `cooldown`, `low_utilization`, `top_tier`, `frozen`, `overdue`, `score` or `none`. The
 `credit` query returns `next_promotion_after`. A late repayment costs one tier. A repayment after due and
-grace is a default (0.4.4): +1 default, which is permanent, and the tier back to 0, whether or not a keeper
+grace is a default: +1 default, which is permanent, and the tier back to 0, whether or not a keeper
 marked it first (`default_booked` on the repayment). Money already in the repayment vault when grace ends still
-settles the loan as late, and from then on it can't be taken back out (0.4.5).
+settles the loan as late, and from then on it can't be taken back out.
 
 **The commitment bonus.** A borrower can show an ME fixed deposit (ME Hub's own savings product) that stays locked
 at least one more loan term (14 days). It adds +30 to the score, and the first one also lifts tier 0 to 1, once,
-which counts as a promotion for the cooldown. Since 0.4.6 the +30 counts only while the deposit stays locked: when
+which counts as a promotion for the cooldown. The +30 counts only while the deposit stays locked: when
 it unlocks the +30 lapses on its own, and a new locked deposit renews it without another step up. One counts at a
 time. Testnet's only fixed-deposit term is 1 day, so on testnet this works on the demo copy only (SECURITY.md Known
 limit 14). The first step works after a repaid default too, as one qualifying on-time loan would: a default already
@@ -79,12 +90,12 @@ costs the tier, the score and the freeze until it is repaid, and nothing lifts a
 **The score.** A transparent 300-850 number computed only from the ME ID's onchain
 record. It starts at 500:
 - +25 per on-time repayment that used at least half the limit, up to +300,
-- +30 for the commitment bonus, while its ME fixed deposit is locked (0.4.6),
+- +30 for the commitment bonus, while its ME fixed deposit is locked,
 - −30 per late repayment,
 - −150 per default, which is permanent,
 - −100 while a default is unpaid.
 
-**The score caps the tier (0.4.3).** Tier 2 and up lend only at a score of 400 or more, so a
+**The score caps the tier.** Tier 2 and up lend only at a score of 400 or more, so a
 record with defaults and late payments keeps tier 1's limit whatever tier its history earned,
 until on-time repayments lift the score again. (Tier 1 needs 300, the scale's floor.) The tier
 the record shows stays the earned one; the limit is the lower of the two.
@@ -105,6 +116,9 @@ can only repay the owner's loans or go back to the owner.
 First-loss absorbs the unpaid principal first, the ME ID is frozen for every wallet that
 holds it, and the score drops. Repaying the debt later recovers the loan and unfreezes
 the ME ID. The default stays on the record.
+
+These are the rules of contract 0.4.8. Which version added each one, the finding behind it and the test that proves
+it are in [SECURITY.md](SECURITY.md) (§Version 0.3.0 to §Version 0.4.8).
 
 ## Who it is for, and whether the numbers work
 
@@ -243,14 +257,21 @@ cd agents && npm ci && npm test
 
 ## Live on ME Hub testnet
 
-The demo copy (shortened terms, DEMO.md) runs on `mechain_400-1`:
+Two copies run on `mechain_400-1`. The demo copy has shortened terms (minutes, DEMO.md) so a whole lifecycle fits in
+a recording; almost every record below ran on it. The real-terms copy runs `deploy/instantiate.testnet.json` as is:
+14-day term, 7-day grace, 5 / 20 / 50 / 150 MEC.
 
 | What | Address / code | |
 |---|---|---|
-| Rillo contract 0.4.7 | `me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu` (code 187; 0.3.0 was code 110, 0.3.1 code 111, 0.4.0 code 113, 0.4.1 code 114, 0.4.2 code 120, 0.4.3 code 129, 0.4.4 code 130, 0.4.5 code 131, 0.4.6 code 132) | [explorer](https://www.explorer-testnet.me/en-US/accountDetails/me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu?netType=hub) |
+| Rillo contract 0.4.8, demo copy | `me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu` (code 198; every earlier code is in DEPLOY.md's checksum table) | [explorer](https://www.explorer-testnet.me/en-US/accountDetails/me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu?netType=hub) |
+| Rillo contract 0.4.8, real-terms copy | `me10wy9fm5n283kn87q2dyg7vv9yl6rn57zw0hz3z80q64l2wyssm3srgtqfd` (code 198; its admin is a 2-of-3 multisig of its own, `me1llgd3pcfeu0d5720fdmzh80w35nhqtkp7ned5z3207tpyy2v5masvz0dee`, same signers) | [explorer](https://www.explorer-testnet.me/en-US/accountDetails/me10wy9fm5n283kn87q2dyg7vv9yl6rn57zw0hz3z80q64l2wyssm3srgtqfd?netType=hub) |
 | Sample shop: pay-later contract that reads Rillo (`contracts/rillo-paylater`) | `me1q8afd22a4xc8cquen7zlzpuy8tqw0h63d0r38j45w5q5yl5wd09s3gtnmp` (code 112, no wasm admin) | [explorer](https://www.explorer-testnet.me/en-US/accountDetails/me1q8afd22a4xc8cquen7zlzpuy8tqw0h63d0r38j45w5q5yl5wd09s3gtnmp?netType=hub) |
 | Admin: 2-of-3 multisig, cw3-fixed-multisig v1.1.2 | `me1j9l4pdzxc76luadt9wu7neywt4x22jadw75dczjd83ums35nejqsyweqzt` (code 109) | [explorer](https://www.explorer-testnet.me/en-US/accountDetails/me1j9l4pdzxc76luadt9wu7neywt4x22jadw75dczjd83ums35nejqsyweqzt?netType=hub) |
 
+- **The product's own terms:** [`demo/runs/me10wy9f….terms.md`](demo/runs/me10wy9fm5n283kn87q2dyg7vv9yl6rn57zw0hz3z80q64l2wyssm3srgtqfd.terms.md).
+  The real-terms copy's deploy and hand-over to its multisig, then a lender funds both layers and an advanced ME ID
+  borrows 0.5 MEC at tier 0 (5 MEC limit) on the 14-day term, due 2027-01-01. Repaid early, it counts as on time and
+  brings no step up: it used a tenth of the limit (`promotion: low_utilization`).
 - **Run records:** [`demo/runs/me170zs9uj….md`](demo/runs/me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu.md). That's the full lifecycle, 25 of 26
   steps with tx hashes. Step 24 needs a second wallet that ME's Did query resolves to the same ME ID, which only ME
   can make; the linked-wallet record below shows a second wallet on the same record instead.
@@ -287,25 +308,11 @@ The demo copy (shortened terms, DEMO.md) runs on `mechain_400-1`:
   as eth_secp256k1, links itself, borrows 0.05 MEC on the ME ID's record, checks out at the pay-later shop (code 112,
   unchanged since before 0.4.0), pays and repays. While its order was open, the main wallet was refused a second one:
   same ME ID, same one open order.
-- **Upgrades through the multisig:** [`….migrate.md`](demo/runs/me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu.migrate.md)
-  (0.3.0 to 0.3.1: med v2.0.20 changed which fixed-deposit query a contract may call; 0.3.1 handles both versions) and
-  [`….migrate-0.4.0.md`](demo/runs/me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu.migrate-0.4.0.md)
-  (0.3.1 to 0.4.0: linked wallets) and
-  [`….migrate-0.4.1.md`](demo/runs/me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu.migrate-0.4.1.md)
-  (0.4.0 to 0.4.1: an owner's own ME sub-account can't be its agent) and
-  [`….migrate-0.4.2.md`](demo/runs/me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu.migrate-0.4.2.md)
-  (0.4.1 to 0.4.2: no new loan while one is past due and grace, even before a keeper marks it) and
-  [`….migrate-0.4.3.md`](demo/runs/me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu.migrate-0.4.3.md)
-  (0.4.2 to 0.4.3: the score caps the tier; a loan past grace shows as no free credit and blocks promotion) and
-  [`….migrate-0.4.4.md`](demo/runs/me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu.migrate-0.4.4.md)
-  (0.4.3 to 0.4.4: a promotion needs the score; a repayment after grace is a default) and
-  [`….migrate-0.4.5.md`](demo/runs/me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu.migrate-0.4.5.md)
-  (0.4.4 to 0.4.5: vault money stays put once grace is over) and
-  [`….migrate-0.4.6.md`](demo/runs/me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu.migrate-0.4.6.md)
-  (0.4.5 to 0.4.6: a commitment counts only while its deposit is locked) and
-  [`….migrate-0.4.7.md`](demo/runs/me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu.migrate-0.4.7.md)
-  (0.4.6 to 0.4.7: a failed ME ID lookup is refused as such, not called "no ME ID"). Each time two of the three signers moved the
-  live copy; same address, same state.
+- **Ten upgrades through the multisig,** 0.3.0 to 0.4.8, same address and state: `demo/runs/*.migrate*.md`, from
+  [`….migrate.md`](demo/runs/me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu.migrate.md) (0.3.1) to
+  [`….migrate-0.4.8.md`](demo/runs/me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu.migrate-0.4.8.md) (0.4.8). Each time
+  the deployer only uploaded the code and two of the three signers moved the live copy. What each version changed, and
+  why, is in SECURITY.md (§Version 0.3.1 to §Version 0.4.8).
 - **A loan past grace, a second person:** [`….overdue.md`](demo/runs/me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu.overdue.md). A new testnet ME ID from
   ME's faucet page reaches tier 1, then lets a small loan run past due and grace. Before anyone marks it, the credit
   query shows nothing available, Rillo refuses a borrow (`PastGrace`), the pay-later shop refuses a checkout with no
@@ -348,10 +355,11 @@ The demo copy (shortened terms, DEMO.md) runs on `mechain_400-1`:
   or lender read-only, and each action is simulated on chain as that address, with nothing signed. The Score screen
   reads the record both by address and by ME ID alone, to show it lives under the ME ID. The Pool screen has a
   calculator for the real terms. The Run screen lists every
-  transaction (145 in thirteen sections on 2026-12-12; the agents' section grows when an agent acts) (on a phone it opens on their index), and a mistyped address is caught by its bech32 checksum before the chain is asked.
+  transaction (157 in fourteen sections on 2026-12-18; the agents' section grows when an agent acts) (on a phone it opens on their index), and a mistyped address is caught by its bech32 checksum before the chain is asked.
 - **Check everything, no keys:** `cd deploy && npm ci && npm run judge` re-reads every transaction in the run records and
   every explorer link in the docs (outcome, height, which contract it called and with which kind of key), the code hashes in DEPLOY.md and both admins (CI runs it on every push, `onchain.yml`).
-- **Check the admins only:** `node deploy/deploy.mjs --verify me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu deploy/admin.demo.json`.
+- **Check the admins only:** `node deploy/deploy.mjs --verify me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu deploy/admin.demo.json`
+  (the demo copy) or `node deploy/deploy.mjs --verify me10wy9fm5n283kn87q2dyg7vv9yl6rn57zw0hz3z80q64l2wyssm3srgtqfd deploy/admin.testnet.json` (the real-terms copy).
   It reads both admin powers back and checks the code hashes against the pinned builds.
 
 ## Status
@@ -360,8 +368,8 @@ The demo copy (shortened terms, DEMO.md) runs on `mechain_400-1`:
 pools in USDT and USDC: both are bank denoms ME Hub's bridge registers with 6 decimals (`uusdt`, `uusdc`; me-hub
 `x/gravity/keeper/genesis.go`). A Rillo pool lends one denom, so each currency is its own pool.
 
-Not audited by a third party. The real settings are for testnet; any mainnet deployment would use tiny
-limits and a small pool.
+Not audited by a third party. The real settings run on testnet (the real-terms copy); any mainnet deployment would
+use tiny limits and a small pool.
 
 **Judges:** [JUDGES.md](JUDGES.md) is a ten-minute tour by criterion, and `cd deploy && npm ci && npm run judge`
 re-checks every recorded transaction, code hash and admin against the chain, with no key.

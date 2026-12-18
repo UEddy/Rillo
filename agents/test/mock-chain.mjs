@@ -7,7 +7,7 @@
 // apply_fee / apply_loss / apply_recovery / junior_ratio_ok. Error texts are
 // error.rs's. Deposits are simplified (shares 1:1): no agent reads share prices.
 //
-// It is a model, not the contract: the contract's own 43 tests cover the contract.
+// It is a model, not the contract: the contract's own `cargo test` suite covers the contract.
 // What this model guarantees is that the agents are exercised against responses
 // with the contract's exact query shapes (checked against the app's typed mock
 // in test/shapes.test.mjs), including its refusals.

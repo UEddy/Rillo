@@ -1,0 +1,267 @@
+{
+  "contract": "me10wy9fm5n283kn87q2dyg7vv9yl6rn57zw0hz3z80q64l2wyssm3srgtqfd",
+  "chain": "mechain_400-1",
+  "borrower": "me1gsajfkrm52esqky8n38rf5le5kj8puzsaklt73",
+  "lender": "me1pvkzqy7h2c35ttpj077qlsfszym2mx70tq9ey5",
+  "dids": {
+    "borrower": "2612174701863"
+  },
+  "before": {
+    "did": "2612174701863",
+    "record": {
+      "did": "2612174701863",
+      "first_seen": "1797621724389224013",
+      "loans_taken": 0,
+      "active_loans": 0,
+      "repaid_on_time": 0,
+      "repaid_late": 0,
+      "defaults": 0,
+      "unresolved_defaults": 0,
+      "total_borrowed": "0",
+      "total_repaid": "0",
+      "outstanding": "0",
+      "tier": 0,
+      "last_promoted_at": null,
+      "cap": null,
+      "commitment_verified": false,
+      "last_activity": "1797621724389224013"
+    },
+    "score": {
+      "score": 500,
+      "base": 500,
+      "on_time_bonus": 0,
+      "commitment_bonus": 0,
+      "late_penalty": 0,
+      "default_penalty": 0,
+      "unresolved_penalty": 0
+    },
+    "limit": "500000000",
+    "available": "500000000",
+    "next_tier_limit": "2000000000",
+    "next_promotion_after": null,
+    "frozen": false
+  },
+  "pool_before": {
+    "pool": {
+      "idle": "0",
+      "lent": "0",
+      "protocol_fees": "0",
+      "vaults": "0"
+    },
+    "senior": {
+      "total_shares": "0",
+      "total_assets": "0",
+      "unrecovered_loss": "0"
+    },
+    "first_loss": {
+      "total_shares": "0",
+      "total_assets": "0",
+      "unrecovered_loss": "0"
+    },
+    "senior_share_price": "1",
+    "first_loss_share_price": "1",
+    "first_loss_ratio_bps": 0,
+    "new_loans_open": false
+  },
+  "steps": [
+    {
+      "id": "fund_lender",
+      "title": "The borrower's key sends the lender key the MEC it lends (both are this project's testnet keys)",
+      "hash": "EF5BE2CFA96F1AA21AF8AB5CBD3A0BC2498AEA4481D927EA05AEB59CEDBF58D9",
+      "height": 5918657,
+      "refused": false,
+      "signer": "borrower (secp256k1)",
+      "result": "1.1166 MEC"
+    },
+    {
+      "id": "deposit_first_loss",
+      "title": "The lender deposits 0.3 MEC as first-loss",
+      "hash": "F9DEFA298FD22908D90431A7EBE0E41D5500AA2C1DB089F4F41DE474FB2A902F",
+      "height": 5918658,
+      "refused": false,
+      "signer": "lender (secp256k1)",
+      "result": "0.3 MEC deposited"
+    },
+    {
+      "id": "deposit_senior",
+      "title": "The lender deposits 1 MEC as senior",
+      "hash": "125F778143597AB4C44C623E7CB8198D9E57A2407F2D40FE8FC1C2BE70F2267A",
+      "height": 5918659,
+      "refused": false,
+      "signer": "lender (secp256k1)",
+      "result": "1 MEC deposited"
+    },
+    {
+      "id": "borrow",
+      "title": "Tier 0: it borrows 0.5 MEC (limit 5 MEC) on the 14-day term",
+      "hash": "1A169C65F626F1D5829F0A9180D834C16BABAF62AD2E2B93E67D52C430BA0959",
+      "height": 5918660,
+      "refused": false,
+      "signer": "borrower (secp256k1)",
+      "result": "loan 1: 0.5 MEC, fee 0.005 MEC, due_at 1798831348",
+      "loan_id": 1,
+      "due": "2027-01-01T19:22:28Z",
+      "opened": "2026-12-18T19:22:28Z"
+    },
+    {
+      "id": "repay",
+      "title": "It repays loan 1 early, well before it is due",
+      "hash": "7A55D767ED0568E6AA448A6847217D2EE69B3D4F24615D8818098F2472FB3123",
+      "height": 5918661,
+      "refused": false,
+      "signer": "borrower (secp256k1)",
+      "result": "loan 1: 0.505 MEC; on time: true, promotion: low_utilization, tier 0, score 500"
+    }
+  ],
+  "finished": "2026-12-18T19:22:42.939Z",
+  "after": {
+    "did": "2612174701863",
+    "record": {
+      "did": "2612174701863",
+      "first_seen": "1797621748947625279",
+      "loans_taken": 1,
+      "active_loans": 0,
+      "repaid_on_time": 0,
+      "repaid_late": 0,
+      "defaults": 0,
+      "unresolved_defaults": 0,
+      "total_borrowed": "50000000",
+      "total_repaid": "50500000",
+      "outstanding": "0",
+      "tier": 0,
+      "last_promoted_at": null,
+      "cap": null,
+      "commitment_verified": false,
+      "last_activity": "1797621753860513247"
+    },
+    "score": {
+      "score": 500,
+      "base": 500,
+      "on_time_bonus": 0,
+      "commitment_bonus": 0,
+      "late_penalty": 0,
+      "default_penalty": 0,
+      "unresolved_penalty": 0
+    },
+    "limit": "500000000",
+    "available": "500000000",
+    "next_tier_limit": "2000000000",
+    "next_promotion_after": null,
+    "frozen": false
+  },
+  "pool_after": {
+    "pool": {
+      "idle": "130450000",
+      "lent": "0",
+      "protocol_fees": "50000",
+      "vaults": "0"
+    },
+    "senior": {
+      "total_shares": "100000000000000",
+      "total_assets": "100236842",
+      "unrecovered_loss": "0"
+    },
+    "first_loss": {
+      "total_shares": "30000000000000",
+      "total_assets": "30213158",
+      "unrecovered_loss": "0"
+    },
+    "senior_share_price": "1.002368419976",
+    "first_loss_share_price": "1.007105266429",
+    "first_loss_ratio_bps": 2316,
+    "new_loans_open": true
+  },
+  "multisig": "me1llgd3pcfeu0d5720fdmzh80w35nhqtkp7ned5z3207tpyy2v5masvz0dee",
+  "deploy_steps": [
+    {
+      "id": "deploy_gas_1",
+      "title": "The deployer sends signer 1 its fee money",
+      "hash": "097AD2A9B377CB7057B1FEEDB73022CCCEA1646341C05B56864C3F6B1B4D3FFC",
+      "height": 5918620,
+      "refused": false,
+      "signer": "deployer (secp256k1)",
+      "result": "done"
+    },
+    {
+      "id": "deploy_gas_2",
+      "title": "The deployer sends signer 2 its fee money",
+      "hash": "1AE07551E9648C4775163CA5089C4FBCD034B8D3AE990EC64ECEE1767A960D05",
+      "height": 5918621,
+      "refused": false,
+      "signer": "deployer (secp256k1)",
+      "result": "done"
+    },
+    {
+      "id": "deploy_gas_3",
+      "title": "The deployer sends signer 3 its fee money",
+      "hash": "8AF098DE59A604E3EBFC228D47E6E7ACA461545051B1A9548C0AEB0F1D1C88A0",
+      "height": 5918622,
+      "refused": false,
+      "signer": "deployer (secp256k1)",
+      "result": "done"
+    },
+    {
+      "id": "deploy_multisig",
+      "title": "The deployer instantiates the 2-of-3 multisig (code 109)",
+      "hash": "A5770809BAE58BACC3A4121B7EFCF0CBA24ADA96BF646187907889B02A6B3290",
+      "height": 5918623,
+      "refused": false,
+      "signer": "deployer (secp256k1)",
+      "result": "done"
+    },
+    {
+      "id": "deploy_rillo",
+      "title": "The deployer instantiates Rillo (code 198) with the real terms",
+      "hash": "2EE8C0FAF828E74019C268AE0450B2FAB33D4B07DF046A7B2A331592D8511364",
+      "height": 5918624,
+      "refused": false,
+      "signer": "deployer (secp256k1)",
+      "result": "done"
+    },
+    {
+      "id": "deploy_propose_admin",
+      "title": "The deployer proposes the multisig as Rillo's admin",
+      "hash": "2C96D937390D472588E1640F7CB5CC37190C0CCEC09BE1B234EF0CA249ED27BF",
+      "height": 5918625,
+      "refused": false,
+      "signer": "deployer (secp256k1)",
+      "result": "done"
+    },
+    {
+      "id": "ms_accept_propose",
+      "title": "Signer 1 proposes, in the multisig, that it accepts",
+      "hash": "4499661D203CDDB07A956C4916A789CA3C4991B495B9B9A7DF22E1E8762EDC63",
+      "height": 5918626,
+      "refused": false,
+      "signer": "signer1 (secp256k1)",
+      "result": "done"
+    },
+    {
+      "id": "ms_accept_vote",
+      "title": "Signer 2 votes yes: 2 of 3",
+      "hash": "FF86CB272282F35048AB710345EADD5460FD45F7F494B09C79C0FE6520273F54",
+      "height": 5918628,
+      "refused": false,
+      "signer": "signer2 (secp256k1)",
+      "result": "done"
+    },
+    {
+      "id": "ms_accept_execute",
+      "title": "The multisig executes accept_admin: Rillo's admin is the multisig",
+      "hash": "C03C9A6B515B002C036B498E5FCC1769F1651B5DA57D7A0B6E764DBABABAA979",
+      "height": 5918629,
+      "refused": false,
+      "signer": "signer1 (secp256k1)",
+      "result": "done"
+    },
+    {
+      "id": "deploy_wasm_admin",
+      "title": "The deployer moves the wasm admin (migrate) to the multisig",
+      "hash": "D8E2DB6C7F4BCCC00F0630957A9B9B0079FEFB6BF3A870B8DA0C14598851A3C5",
+      "height": 5918630,
+      "refused": false,
+      "signer": "deployer (secp256k1)",
+      "result": "done"
+    }
+  ]
+}

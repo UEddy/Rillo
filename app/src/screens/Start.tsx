@@ -1,7 +1,7 @@
 import { FAUCET, WALLET_STORE } from "../config";
 import { href } from "../lib/hooks";
 
-/** The no-ME-ID path. Steps match ME's faucet page (CLAUDE.md, open questions 1 and 2). */
+/** The no-ME-ID path. Steps match ME's faucet page (www.mec.me/en-US/faucet). */
 export function Start() {
   return (
     <div class="page">

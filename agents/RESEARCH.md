@@ -1,7 +1,7 @@
 # Agents: research
 
 Read on 2026-11-29 from each vendor's own pages. Quotes are as the pages state them. None
-of these are ME URLs, so under CLAUDE.md rule 10 they are **third-party and unverified
+of these are ME URLs, so under this project's rule (only ME's own sources count as confirmed) they are **third-party and unverified
 as ME facts**; each loaded from the vendor's own domain (HTTP 200) and is cited for that
 vendor's own terms only. Where a page didn't say something, this file says so rather than
 guessing.

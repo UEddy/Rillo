@@ -41,11 +41,17 @@ const SHOP_CODE = 112;
 // the demo's limit for a tier: before 0.4.3 the tier alone, from 0.4.3 the tier held down to what the score allows
 const DEMO_LADDER = JSON.parse(readFileSync(new URL("./instantiate.demo.json", import.meta.url), "utf8")).limit_ladder.map(Number);
 const TIER_MIN_SCORE = [0, 300, 400]; // contracts/rillo-credit/src/score.rs
-function limitsFor(tier, score) {
+// the real-terms copy (deploy/instantiate.testnet.json, 14-day term), its own multisig admin: demo/runs/*.terms.md
+const TERMS = "me10wy9fm5n283kn87q2dyg7vv9yl6rn57zw0hz3z80q64l2wyssm3srgtqfd";
+const RILLOS = new Set([RILLO, TERMS]);
+const TERMS_LADDER = JSON.parse(readFileSync(new URL("./instantiate.testnet.json", import.meta.url), "utf8")).limit_ladder.map(Number);
+const LADDERS = [DEMO_LADDER, TERMS_LADDER];
+function limitsFor(tier, score, ladder = DEMO_LADDER) {
   let t = tier;
   while (t > 0 && score < TIER_MIN_SCORE[Math.min(t, TIER_MIN_SCORE.length - 1)]) t--;
-  return [...new Set([DEMO_LADDER[tier], DEMO_LADDER[t]])];
+  return [...new Set([ladder[tier], ladder[t]])];
 }
+const ladderOf = (file) => (/\.terms\.(json|md)$/.test(file) ? TERMS_LADDER : DEMO_LADDER);
 const mdOut = process.argv.includes("--md") ? process.argv[process.argv.indexOf("--md") + 1] : null;
 
 const problems = [];
@@ -90,6 +96,17 @@ else {
   const cw2 = JSON.parse(Buffer.from((await get(`/cosmwasm/wasm/v1/contract/${RILLO}/raw/${Buffer.from("contract_info").toString("base64")}`)).data, "base64"));
   say(`  ok   Rillo ${RILLO}: code ${info.codeId} (sha256 ${RILLO_SHA256.slice(0, 12)}…, ${cw2.contract} ${cw2.version})`);
   say(`  ok   admin and wasm admin are the ${v.need}-of-${v.total} multisig ${ms}, voters = deploy/admin.demo.json's signers`);
+}
+const termsAdmin = JSON.parse(readFileSync(join(ROOT, "deploy/admin.testnet.json"), "utf8"));
+const { admin: termsMs } = await client.queryContractSmart(TERMS, { config: {} });
+const vt = await verifyAdmins(client, TERMS, termsMs, termsAdmin, { rilloSha256: RILLO_SHA256 }).catch((e) => ({ problems: [`real-terms admin check failed: ${e.message}`] }));
+if (vt.problems.length) vt.problems.forEach((x) => fail(`real-terms copy: ${x}`));
+else {
+  const tcfg = await client.queryContractSmart(TERMS, { config: {} });
+  const want = JSON.parse(readFileSync(join(ROOT, "deploy/instantiate.testnet.json"), "utf8"));
+  const off = ["loan_term_secs", "grace_secs", "min_promotion_age_secs", "promotion_cooldown_secs", "fee_bps", "limit_ladder"].filter((k) => JSON.stringify(tcfg[k]) !== JSON.stringify(want[k]));
+  if (off.length) fail(`real-terms copy ${TERMS}: ${off.join(", ")} differ from deploy/instantiate.testnet.json`);
+  else say(`  ok   real-terms copy ${TERMS}: deploy/instantiate.testnet.json's terms, admin and wasm admin the ${vt.need}-of-${vt.total} multisig ${termsMs}, voters = deploy/admin.testnet.json's signers`);
 }
 
 // 3. DEPLOY.md's checksum table against the chain
@@ -151,6 +168,11 @@ let tied = 0;
 let snapshots = 0;
 /** The step id -> the message it must send (a contract message's key, or a Cosmos message's type name). */
 const EXPECT = [
+  // the real-terms copy's deploy (demo/runs/*.terms.json deploy_steps)
+  [/^deploy_gas_\d$/, "MsgSend"],
+  [/^deploy_(multisig|rillo)$/, "MsgInstantiateContract"],
+  [/^deploy_propose_admin$/, "propose_admin"],
+  [/^deploy_wasm_admin$/, "MsgUpdateAdmin"],
   [/^(ms_\w+|migrate)_propose$/, "propose"],
   [/_vote$/, "vote"],
   [/^(ms_\w+|migrate)_execute$|^refused_single_signer$/, "execute"],
@@ -233,14 +255,14 @@ function titleProblems(title, t, result = "") {
   let rest = (title ?? "").replace(/\b(me1[0-9a-z]{38,58})\b/g, "");
   for (const m of rest.matchAll(/\b(all|half|a quarter|quarter)(?: of)? the (\d+(?:\.\d+)?) MEC limit\b/gi)) {
     const want = umec(Number(m[2]) * SHARE[m[1].toLowerCase()]);
-    if (!DEMO_LADDER.includes(umec(m[2]))) out.push(`"${m[0]}", but no tier has a ${m[2]} MEC limit`);
+    if (!LADDERS.some((L) => L.includes(umec(m[2])))) out.push(`"${m[0]}", but no tier has a ${m[2]} MEC limit`);
     else if (!has(want)) out.push(`"${m[0]}", but ${short} carries no ${want / 1e8} MEC`);
   }
   rest = rest.replace(/\b(all|half|a quarter|quarter)(?: of)? the (\d+(?:\.\d+)?) MEC limit\b/gi, "");
   const tiers = [...rest.matchAll(/\btier (?:\d+ (?:->|→) )?(\d+)/gi)].map((x) => Number(x[1]));
   for (const m of rest.matchAll(/\(limit (\d+(?:\.\d+)?) MEC\)/gi)) {
     const top = tiers.length ? tiers.at(-1) : DEMO_LADDER.length - 1;
-    if (!DEMO_LADDER.slice(0, top + 1).includes(umec(m[1]))) out.push(`"${m[0]}", which no tier up to ${top} has`);
+    if (!LADDERS.some((L) => L.slice(0, top + 1).includes(umec(m[1])))) out.push(`"${m[0]}", which no tier up to ${top} has`);
   }
   rest = rest.replace(/\(limit (\d+(?:\.\d+)?) MEC\)/gi, "");
   for (const m of rest.matchAll(/(\d+(?:\.\d+)?) MEC\b/g))
@@ -481,8 +503,8 @@ for (const f of readdirSync(runsDir).filter((x) => x.endsWith(".json")).sort()) 
           bad.push(`${mdName}: "${m[0]}", but ${f} gives ${Number(src.available) / 1e8} MEC available`);
         if (want && (Number(m[2]) !== Number(want.tier) || (want.score !== undefined && Number(m[3]) !== Number(want.score))))
           bad.push(`${mdName}: "${m[0]}", but ${f} has tier ${want.tier}, score ${want.score}`);
-        else if (m[5] !== undefined && !limitsFor(Number(m[2]), Number(m[3])).includes(Math.round(Number(m[5]) * 1e8)))
-          bad.push(`${mdName}: "${m[0]}", but tier ${m[2]} at score ${m[3]} has a limit of ${limitsFor(Number(m[2]), Number(m[3])).map((u) => u / 1e8).join(" or ")} MEC`);
+        else if (m[5] !== undefined && !limitsFor(Number(m[2]), Number(m[3]), ladderOf(f)).includes(Math.round(Number(m[5]) * 1e8)))
+          bad.push(`${mdName}: "${m[0]}", but tier ${m[2]} at score ${m[3]} has a limit of ${limitsFor(Number(m[2]), Number(m[3]), ladderOf(f)).map((u) => u / 1e8).join(" or ")} MEC`);
         else if (want && m[4] !== undefined && want.defaults !== undefined && Number(m[4]) !== Number(want.defaults))
           bad.push(`${mdName}: "${m[0]}", but ${f} gives ${want.defaults} default(s)`);
       }
@@ -573,11 +595,11 @@ function rolesFor(mdPath) {
   return out;
 }
 // the role a header label names, read from the record's own addresses; undefined when the label names none we know
-function headerRole(label, roles) {
+function headerRole(label, roles, addr) {
   const pick = (...ks) => ks.map((k) => roles[k]).find(Boolean) ?? null;
-  if (/multisig/.test(label)) return ms;
+  if (/multisig/.test(label)) return addr === termsMs ? termsMs : ms;
   if (/\bshop\b/.test(label)) return SHOP;
-  if (/\b(rillo|contract)\b/.test(label)) return RILLO;
+  if (/\b(rillo|contract)\b/.test(label)) return RILLOS.has(addr) ? addr : RILLO;
   if (/sponsor|deployer/.test(label)) return pick("sponsor", "deployer");
   if (/keeper/.test(label)) return pick("keeper");
   if (/underwriter/.test(label)) return pick("underwriter");
@@ -605,7 +627,7 @@ for (const p of mdFiles.sort()) {
       if (relative(ROOT, p).startsWith("demo/runs/") && i < 12 && !line.startsWith("|"))
         for (const m of line.matchAll(/\[(me1[0-9a-z]{38,})\]/g)) {
           const label = line.slice(0, m.index).split(/[;.)](?=\s)|\]\([^)]*\)/).pop().toLowerCase();
-          const want = headerRole(label, roles);
+          const want = headerRole(label, roles, m[1]);
           // "ME ID N: main account [me1…]" or "[me1…](…), ME ID N"
           const did = label.match(/me id (\d{6,})/)?.[1] ?? line.slice(m.index + m[0].length).match(/^\([^)]*\),?[^;[]*?\bME ID (\d{6,})/)?.[1];
           headers.push({ file: relative(ROOT, p), line: i + 1, label: label.trim().replace(/:$/, ""), addr: m[1], want, did });
@@ -675,17 +697,20 @@ for (const h of headers) {
 }
 // "Rillo: [me1…], code 131 (0.4.5)": the code the contract ran at the record's last step (its on-chain code history),
 // and the version DEPLOY.md's checksum table gives that code
-const history = ((await get(`/cosmwasm/wasm/v1/contract/${RILLO}/history`))?.entries ?? []).map((e) => ({ code: Number(e.code_id), at: Number(e.updated?.block_height ?? 0) }));
-const codeAt = (h) => history.filter((e) => e.at <= h).at(-1)?.code;
+const histories = new Map();
+for (const c of RILLOS) histories.set(c, ((await get(`/cosmwasm/wasm/v1/contract/${c}/history`))?.entries ?? []).map((e) => ({ code: Number(e.code_id), at: Number(e.updated?.block_height ?? 0) })));
+const codeAt = (c, h) => histories.get(c).filter((e) => e.at <= h).at(-1)?.code;
 let codesChecked = 0;
 for (const p of mdFiles.filter((x) => relative(ROOT, x).startsWith("demo/runs/"))) {
   const file = relative(ROOT, p);
   const m = readFileSync(p, "utf8").split("\n").slice(0, 12).join("\n").match(/^Rillo:.*?\bcode (\d+)(?: \((\d+\.\d+\.\d+)\))?/m);
+  const named = m?.[0].match(/\[(me1[0-9a-z]{58})\]/)?.[1];
+  const contract = RILLOS.has(named) ? named : RILLO;
   if (!m) continue;
   const heights = (await Promise.all(links.filter((l) => l.file === file && l.result !== null).map((l) => tx(l.hash)))).filter(Boolean).map((t) => Number(t.height));
   const where = file.replace(RILLO, "<rillo>");
   if (!heights.length) { fail(`${where}: the header says code ${m[1]}, but the record has no step to date it by`); continue; }
-  const ran = codeAt(Math.max(...heights));
+  const ran = codeAt(contract, Math.max(...heights));
   const version = pinned.find((x) => x.code === Number(m[1]))?.name.match(/(\d+\.\d+\.\d+)/)?.[1];
   if (ran !== Number(m[1])) fail(`${where}: the header says code ${m[1]}, but Rillo ran code ${ran} at the record's last step`);
   else if (m[2] && version !== m[2]) fail(`${where}: the header says code ${m[1]} is ${m[2]}, but DEPLOY.md's checksum table gives ${version ?? "no version"}`);
@@ -719,7 +744,7 @@ for (const [hash, p] of txCache) {
     const type = m["@type"];
     let what = type.split(".").pop();
     if (type === "/cosmwasm.wasm.v1.MsgExecuteContract" || type === "/cosmwasm.wasm.v1.MsgMigrateContract") {
-      const to = m.contract === RILLO ? "Rillo" : m.contract === SHOP ? "shop" : m.contract === msAddr ? "multisig" : null;
+      const to = RILLOS.has(m.contract) ? "Rillo" : m.contract === SHOP ? "shop" : m.contract === msAddr || m.contract === termsMs ? "multisig" : null;
       if (!to) fail(`${hash.slice(0, 10)}…: ${what} to ${m.contract}, which is not Rillo, the shop or the admin multisig`);
       what = `${to ?? m.contract} ${type.endsWith("MsgMigrateContract") ? "migrate" : Object.keys(m.msg ?? {})[0]}`;
     } else if (type === "/cosmwasm.wasm.v1.MsgInstantiateContract") {

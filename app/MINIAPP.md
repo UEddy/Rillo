@@ -74,7 +74,7 @@ the phone app decides is marked **unverified** below.
   - `result`, `token`, `way` (`ANDROID` | `IOS`), `langH5`, **`address`** ("User's ME address"),
   - `nation?`, `authNation?`, **`authStatus?`** ("such as ADVANCED_AUTH"), `inviteCode?`, `level?`.
 - **The status values.** The portal's own code lists three: `NO_AUTH`, `NORMAL_AUTH`, `ADVANCED_AUTH`.
-  The testnet faucet's KYC form uses the same names, with ADVANCED = KYC level 2 (CLAUDE.md).
+  The testnet faucet's KYC form uses the same names, with ADVANCED = KYC level 2 (the faucet's `/faucet/kyc/info` matched the chain for each level checked).
 - **Which network the address belongs to: not stated.** The result has no chain id or network
   field. Treat it as the user's mainnet address (§5).
 - **The Authorization API is a different thing.** It's a server-to-server login whose payload
@@ -150,7 +150,7 @@ development version can be uploaded only after that (by about 2026-12-18).
   `me1…` address on testnet.
 - **The ME ID is chain state, not part of the address.** A mainnet ME ID doesn't exist on testnet.
 - **A testnet ME ID binds to any address typed into ME's faucet page,** with no wallet signature
-  (CLAUDE.md, "how users sign on testnet", point 1). So a user can give their ME Pass address a
+  (ME's faucet page code checks only the address's format, and ME's issuer binds the ME ID to that address). So a user can give their ME Pass address a
   testnet ME ID.
 - **ME Pass's network for `getUserInfo` and `sendAuthSign` isn't documented** (§2). Rillo's
   contract is on testnet.
@@ -205,7 +205,7 @@ node scripts/test-mepass-e2e.mjs   # the package in Chromium from a file URL, wi
   - answers matched on method + methodId through `window.MeConnect`;
   - a 5 s timeout (§9.1: 3 to 5 s for general capabilities);
   - outside ME Pass, the page still works (§2.3).
-- **Personal data** (CLAUDE.md rule 3). From `getUserInfo` the bridge keeps only `address` and
+- **Personal data** (never name, phone or email). From `getUserInfo` the bridge keeps only `address` and
   `authStatus`, in memory. The token, country, verification region, invitation code and level are
   dropped on arrival. Nothing is logged or stored (tested in both test files). The mini-app never
   calls the Authorization API or `sendAuthSign`.

@@ -11,7 +11,7 @@
 //                                                            limit/page, not pagination.*)
 //   /cosmos/tx/v1beta1/txs/{hash}                            one tx
 //   /metaearth/did/did?address=                              address -> ME ID (mirrors the
-//                                                            contract's Did query; CLAUDE.md)
+//                                                            contract's Did query)
 
 export const TESTNET = {
   chainId: "mechain_400-1",

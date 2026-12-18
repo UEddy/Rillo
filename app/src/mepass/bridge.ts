@@ -18,7 +18,7 @@
 // sendAuthSign: signing is a capability ME may have to enable per project (article_4
 // §3.3), and nothing shows ME Pass signs for the testnet the demo contract is on.
 //
-// Personal data (CLAUDE.md rule 3): getUserInfo also returns a session token, the
+// Personal data: getUserInfo also returns a session token, the
 // country, the verification region, an invitation code and a level (article_2 §5.1).
 // pickUser() keeps only the address and the verification status, in memory, and drops
 // the rest at once. Nothing is logged, nothing is written to storage.
