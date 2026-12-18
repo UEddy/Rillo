@@ -22,7 +22,7 @@ gas that is at most 0.006 MEC per upload.
 
 ```sh
 # machine: any Linux box with Docker and Rust 1.81 + 1.83 (CI does the same)
-cargo test --locked          # 191 tests (176 Rillo, 15 shop), incl. 2 property tests x 512 sequences
+cargo test --locked          # 192 tests (177 Rillo, 15 shop), incl. 2 property tests x 512 sequences
 
 scripts/build-multisig.sh    # cw3-fixed-multisig v1.1.2 -> artifacts/cw3_fixed_multisig.wasm
 
@@ -50,6 +50,7 @@ both pass `cosmwasm-check 1.4.1` with the chain's capabilities):
 
 | File | sha256 | Bytes | Source |
 |---|---|---|---|
+| `rillo_credit.wasm` 0.4.8 | `fb0ddaaadd82b8fc1b1da0b192bb0ebf497074ed7a4e39682bbb581c4df1e780` | 536,734 (174,709 gzip -9) | commit `dd50568`, 0.4.8: `link_wallet` refuses a failed lookup of the sending wallet as `MeIdLookupFailed`, not as "holds its own ME ID" (Known limit 21), testnet code 198, the demo copy and the real-terms copy (built 2026-12-18) |
 | `rillo_credit.wasm` 0.4.7 | `007fa657d266197a02ae9453b7424198161c0f59e5693ff38fa05f005a56c99f` | 536,625 (174,011 gzip -9) | commit `ee2cca0`, 0.4.7: only ME's "DID not found" means no ME ID; any other failed lookup is refused as `MeIdLookupFailed`, not reported as no ME ID, testnet code 187 (built 2026-12-17) |
 | `rillo_credit.wasm` 0.4.6 | `462864198ae2a56643d01560f325b56b6e304d115dd48310e6202abcb21049f1` | 534,138 (172,778 gzip -9) | commit `0dda0df`, 0.4.6: the commitment's +30 counts only while its ME fixed deposit is locked, a new locked deposit renews it without a second step up, one commitment at a time, older commitments dated as lapsed at the migration (Eddy's choice), testnet code 132 (built 2026-12-12) |
 | `rillo_credit.wasm` 0.4.5 | `b2649d74edafa81ca92a82a9c8bc1af3ad6da3fba68343738a691015345bda2e` | 523,600 (170,647 gzip -9) | commit `dfe16f7`, 0.4.5: no vault withdrawal and no AutoRepay of a loan past its grace (MarkDefault spends the vault first), the credit query's next tier limit is one the score lets the record reach, testnet code 131 (built 2026-12-12) |
@@ -61,7 +62,7 @@ both pass `cosmwasm-check 1.4.1` with the chain's capabilities):
 | `rillo_credit.wasm` 0.3.1 | `ae5897175678034b3ba30f01bc17848a8e1c27c6b01acc2d03befaea6069a22e` | 504,862 (164,721 gzip -9) | commit `d3a3f71`, 0.3.1: reads ME fixed deposits through med v2.0.20's `FixedDepositForSctPrompt`, code 111 (built 2026-12-10) |
 | `rillo_credit.wasm` 0.3.0 | `4b6ea16d2e347a028fe56c3676f402f3d2cb15e78bf1f74bde87327d247e6401` | 504,342 (164,747 gzip -9) | superseded: its commitment check can't read a fixed deposit on testnet since med v2.0.20 (§6); was testnet code 110 |
 | `rillo_paylater.wasm` 0.1.0 | `61d8a796e9580b8a8e9b831af3bd2c5a05b4b2b86407f7528357433878e4751e` | 266,073 (96,868 gzip -9) | commit `d3a3f71`, `contracts/rillo-paylater`: the sample shop that reads Rillo, testnet code 112, the live shop (built 2026-12-11) |
-| `rillo_paylater.wasm` 0.1.0, rebuilt | `fa8b791cb58928069864ba898fad09d7b4ad9d64c9db52fbf3a112a901976b0f` | 266,501 (96,878 gzip -9) | this repo (`artifacts/rillo_paylater.wasm`): the same shop source, built against this Rillo's crate (two more query variants since 0.3.1, `linked_wallet` and `commitment`, and Rillo's own line numbers), so the bytes differ. Not uploaded: the live shop stays on code 112 and reads Rillo 0.4.7 unchanged |
+| `rillo_paylater.wasm` 0.1.0, rebuilt | `b05fe8341ba125e0970d004ea420a9e7dad4d9696b05b29f29434aa8af77fb47` | 266,501 (96,889 gzip -9) | this repo (`artifacts/rillo_paylater.wasm`): the same shop source, built against this Rillo's crate (two more query variants since 0.3.1, `linked_wallet` and `commitment`, and Rillo's own line numbers), so the bytes differ. Not uploaded: the live shop stays on code 112 and reads Rillo 0.4.8 unchanged |
 | `cw3_fixed_multisig.wasm` v1.1.2 | `abd1ee3b8fd33e4b733841ce3f084f42d99284f32c60d92dbb5018924b512ec2` | 287,172 (101,988 gzip -9) | cw-plus tag `v1.1.2`, unmodified source, lockfile `scripts/cw-plus/v1.1.2.Cargo.lock` (built 2026-12-10) |
 
 A comment edit that adds or removes lines in a contract's source changes its wasm (the build keeps
@@ -69,8 +70,8 @@ panic locations for overflow checks), even though the code is the same. So a dep
 rebuilt from the commit that recorded it: code 111 and code 112 from `d3a3f71` (`git worktree add
 /tmp/d3a3f71 d3a3f71`, then the optimizer there gives `ae589717…` and `61d8a796…`, checked
 2026-12-11), code 113 from `ba422b2`, code 114 from `4177572`, code 120 from `96ae49f`, code 129 from `1e66ca8`,
-code 130 from `805e6fa`, code 131 from `dfe16f7`, code 132 from `0dda0df` and code 187 from `ee2cca0` (only a test
-file has changed in `contracts/` since, so a build of the current commit gives 187's hash too).
+code 130 from `805e6fa`, code 131 from `dfe16f7`, code 132 from `0dda0df`, code 187 from `ee2cca0` and code 198 from
+`dd50568`.
 
 The CI job's `rillo-credit-wasm` artifact should give the same hashes; if it doesn't, use
 the CI one and record it here. 0.2.0 (`6071dbdd...`) and 0.1 (`5e62ad2a...`) are
@@ -217,7 +218,7 @@ phrases. It then sends, in this order (each tx link is printed):
 
     Any mismatch prints `NOT HANDED OVER` and exits 1. `--verify <rillo> admin.<name>.json`
     runs the same check later, read-only, with no keys; the signers' file is required, and
-    Rillo's code must be the current recorded build above, 0.4.7 (`007fa657…`, `RILLO_SHA256` in
+    Rillo's code must be the current recorded build above, 0.4.8 (`fb0ddaaa…`, `RILLO_SHA256` in
     `deploy/multisig.mjs`). A `CODE_ID` or `MULTISIG_CODE_ID` given to skip an upload is
     checked against the same hashes before anything is instantiated.
 
@@ -239,7 +240,7 @@ to the multisig, signer B sends `{"vote":{"proposal_id":N,"vote":"yes"}}`, and e
 
 `deploy/instantiate.testnet.json` holds the real settings. `admin` must be empty (the
 deployer, until the handover) and empty `treasury` becomes the deployer; `underwriter`
-must be filled in (§2). Two values are different from the unit tests:
+must be filled in (§2; this file names the real-terms copy's, §7). Two values are different from the unit tests:
 
 - **`denom` is `umec`.** The testnet has no USDT. Its bank supply holds only
   `umec` and one IBC token (`transfer/channel-1/urax`). Switch to the USDT
@@ -323,6 +324,24 @@ it to code 111 (0.3.1, sha256 `ae589717…`) through the multisig:
 | Signer 2 votes yes | [5E9F2C15…](https://www.explorer-testnet.me/en-US/transactions/5E9F2C15E56F7C86C4E3AF70D0F7AF016F9DA5392E9604008D0D265AF6302078?netType=hub) |
 | The multisig executes: 0.3.0 -> 0.3.1 | [5D030478…](https://www.explorer-testnet.me/en-US/transactions/5D03047815190A984DEB5D32258F439A71245BE0289CC2DD12C5C28DD59DD635?netType=hub) |
 
-`--verify` then expected 0.3.1's hash; it now expects 0.4.7's. `node deploy/migrate.mjs <rillo> <admin.json> --check` runs
+`--verify` then expected 0.3.1's hash; it now expects 0.4.8's. `node deploy/migrate.mjs <rillo> <admin.json> --check` runs
 the same preflight with no keys.
 
+
+## 7. The real-terms copy (2026-12-18)
+
+Every other record runs on the demo copy, whose clock is shortened to minutes. A second copy runs the product's own
+settings: `CODE_ID=198 MULTISIG_CODE_ID=109 node deploy/deploy.mjs deploy/instantiate.testnet.json` (14-day term,
+7-day grace, 5 / 20 / 50 / 150 MEC ladder, a step up only after 7 days), with the same three signers in a 2-of-3
+multisig of its own.
+
+| | Address |
+|---|---|
+| Rillo, real terms (code 198, 0.4.8) | `me10wy9fm5n283kn87q2dyg7vv9yl6rn57zw0hz3z80q64l2wyssm3srgtqfd` |
+| Its admin and wasm admin, the 2-of-3 multisig (code 109) | `me1llgd3pcfeu0d5720fdmzh80w35nhqtkp7ned5z3207tpyy2v5masvz0dee` |
+
+The deploy's ten transactions and the first loan on it, 0.5 MEC on the 14-day term repaid early, are in
+`demo/runs/me10wy9fm5n283kn87q2dyg7vv9yl6rn57zw0hz3z80q64l2wyssm3srgtqfd.terms.md` (`node demo/terms.mjs`).
+Check its admins with no keys:
+`node deploy/deploy.mjs --verify me10wy9fm5n283kn87q2dyg7vv9yl6rn57zw0hz3z80q64l2wyssm3srgtqfd deploy/admin.testnet.json`.
+`npm run judge` checks it as well.

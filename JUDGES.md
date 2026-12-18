@@ -14,14 +14,19 @@ AI agent, and any ME app can read the record.
    a new ME ID that went from tier 0 to the top tier with three on-time loans
    ([record](demo/runs/me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu.climb.md)).
 3. **Every transaction.** [`?v=run`](https://tryrillo.vercel.app/?v=run) rebuilds the whole demo from the
-   chain: the lifecycle, a late payment, a default, nine upgrades through the multisig, ME's own wallet, a
+   chain: the lifecycle, a late payment, a default, ten upgrades through the multisig, ME's own wallet, a
    pay-later shop and an AI agent.
 4. **A comeback.** [The first demo borrower](https://tryrillo.vercel.app/?v=score&a=me1fpcsz0ldu7wy3wqf2jk5u6hzsatrqrqrmkaus6)
    defaulted on purpose, was frozen, repaid and is climbing back: its page says "Rebuilding after a default".
 5. **Check it all, no keys:** `cd deploy && npm ci && npm run judge`.
 
-The live copy runs shortened terms (0.2 to 2 MEC, 10-minute loans) so a whole cycle fits in minutes. The
-product's terms are 5 to 150 USDT over 14 days.
+**Why two counts.** The Run page counts the demo copy's own contract transactions, live, so it grows whenever an
+agent acts. `npm run judge` counts every transaction the records and docs link to, which also takes in code uploads,
+gas money, the multisigs, the shop and the real-terms copy. The two numbers differ by design.
+
+The demo copy runs shortened terms (0.2 to 2 MEC, 10-minute loans) so a whole cycle fits in minutes. The
+product's terms are 5 to 150 USDT over 14 days; a second copy runs them on testnet in MEC, with a 14-day loan on it
+([record](demo/runs/me10wy9fm5n283kn87q2dyg7vv9yl6rn57zw0hz3z80q64l2wyssm3srgtqfd.terms.md)).
 
 ## Minute 2 to 4: check it yourself (Technical, 30)
 
@@ -31,15 +36,16 @@ cd deploy && npm ci && npm run judge
 
 It needs no key. Against testnet, it checks:
 
-- **Admins.** Both admin powers are the 2-of-3 multisig, with three voters of weight 1.
+- **Admins.** Both admin powers of each copy (demo and real terms) are a 2-of-3 multisig, with three voters of
+  weight 1; the real-terms copy runs `deploy/instantiate.testnet.json`'s terms.
 - **Code.** Every code id in DEPLOY.md's checksum table has that table's sha256 on chain (codes 109 to 114,
-  120, 129 to 132 and 187). The shop runs code 112 with no admin.
+  120, 129 to 132, 187 and 198). The shop runs code 112 with no admin.
 - **Transactions.** Every recorded transaction exists, at its recorded height, with its recorded outcome.
   A step recorded as refused failed on chain, with the chain's own words.
 - **Claims.** Every figure a record states is on its transaction: amounts, loan ids, tiers, scores, promotions,
   on time or late, which layer took a loss, signers and their key types.
 - **CI.** `.github/workflows/onchain.yml` runs the same check on every push. `contract.yml` rebuilds the wasm
-  and fails unless it equals the hash deployed as code 187.
+  and fails unless it equals the hash deployed as code 198.
 
 <details>
 <summary>Everything the check compares, rule by rule</summary>
@@ -62,7 +68,7 @@ It needs no key. Against testnet, it checks:
   on a fee grant is the grant's expiry.
 - A record's "code N (x.y.z)" is the code Rillo ran at its last step and that code's version in DEPLOY.md.
 - Commitments: "fixed deposit N", "renewal", "counts until" and "locked until" match the tx and ME's event.
-- Across all transactions: every contract call goes to this Rillo, the shop or the multisig, and the EVM
+- Across all transactions: every contract call goes to one of the two Rillo copies, the shop or a Rillo multisig, and the EVM
   wallet's steps were signed by the very address ME lists as the borrower's `sub_account`.
 
 It doesn't check prose outside those shapes, such as a count in a sentence or the wording of a reason. For
@@ -72,13 +78,13 @@ those, the JSON records and the chain are the source.
 | What | Where |
 |---|---|
 | Contract (CosmWasm, cosmwasm-std 1.5 for the chain's wasmvm 1.4.1) | `contracts/rillo-credit/src/` |
-| 191 Rust tests: a mock ME Hub answering the exact Stargate queries, a simulated bank, every invariant after every message, random action sequences (proptest), the real cw3 multisig in cw-multi-test | `cargo test --locked` |
+| 192 Rust tests: a mock ME Hub answering the exact Stargate queries, a simulated bank, every invariant after every message, random action sequences (proptest), the real cw3 multisig in cw-multi-test | `cargo test --locked` |
 | The built wasm run in the chain's own VM (cosmwasm-vm 1.4.1) | `tools/vm-smoke`, in CI |
 | Every security finding with the test that failed first, and every accepted limit | [SECURITY.md](SECURITY.md) |
-| Nine migrations through the multisig, same address and state, from 0.3.0 to 0.4.7 (each listed in SECURITY.md) | `demo/runs/*.migrate*.md` |
+| Ten migrations through the multisig, same address and state, from 0.3.0 to 0.4.8 (each listed in SECURITY.md) | `demo/runs/*.migrate*.md` |
 
 Three hostile reviews were done by separate AI agents, and later internal reviews found the issues 0.4.1 to
-0.4.7 fixed (SECURITY.md names each). There has been no third-party audit.
+0.4.8 fixed (SECURITY.md names each). There has been no third-party audit.
 
 ## Minute 4 to 6: why it needs ME (ME application, 25)
 

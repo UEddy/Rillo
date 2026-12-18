@@ -33,14 +33,18 @@ test("a malformed admin or treasury is refused", () => {
   assert.throws(() => checkRoles({ underwriter: UNDERWRITER, admin: "x" }), /admin/);
 });
 
-test("the demo config names its own underwriter; the real-settings config refuses until filled", async () => {
+test("both configs name their own underwriter; a config with none is refused", async () => {
   const { readFileSync } = await import("node:fs");
   const read = (f) => JSON.parse(readFileSync(new URL(f, import.meta.url), "utf8"));
   const demo = read("instantiate.demo.json");
   assert.equal(demo.admin, "", "admin stays empty: the deployer, until the handover");
   assert.equal(checkRoles(demo), undefined);
   assert.notEqual(demo.underwriter, demo.treasury);
-  assert.throws(() => checkRoles(read("instantiate.testnet.json")), /underwriter is empty/);
+  const real = read("instantiate.testnet.json");
+  assert.equal(real.admin, "", "admin stays empty: the deployer, until the handover");
+  assert.equal(checkRoles(real), undefined);
+  assert.notEqual(real.underwriter, real.treasury);
+  assert.throws(() => checkRoles({ ...real, underwriter: "" }), /underwriter is empty/);
 });
 
 test("isMeAddress", () => {

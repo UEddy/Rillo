@@ -28,8 +28,8 @@ second.
 
 The demo copy `me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu` ran the whole plan on 2026-12-10, from 21:51 to 22:17 UTC. Every hash and
 explorer link is in [`demo/runs/me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu.md`](demo/runs/me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu.md). The web app's Run screen rebuilds the
-same list straight from the chain, from the transaction memos, refused steps included. On 2026-12-18 it showed 154 transactions in fourteen
-sections: the deploy hand-over (4), the lifecycle (25), the clean climb (6, `demo/runs/<contract>.climb.md`), the wallet-signed web-app transactions (6), the nine upgrades (27), the
+same list straight from the chain, from the transaction memos, refused steps included. On 2026-12-18 it showed 157 transactions in fourteen
+sections: the deploy hand-over (4), the lifecycle (25), the clean climb (6, `demo/runs/<contract>.climb.md`), the wallet-signed web-app transactions (6), the ten upgrades (30), the
 fixed deposit (3), the growth run (6, `demo/runs/<contract>.growth.md`), the sample shop's pay-later run
 (9, `demo/runs/<contract>.paylater.md`), the linked wallet (21: 10 in `demo/runs/<contract>.link.md`, 3 in `demo/runs/<contract>.agentline.md`,
 8 in `demo/runs/<contract>.freeze.md`), the loan past grace (9, `demo/runs/<contract>.overdue.md`), the after-grace run (6, `demo/runs/<contract>.aftergrace.md`), the vault run
@@ -94,6 +94,14 @@ lifecycle steps.
 - **The 0.4.7 upgrade** ([`….migrate-0.4.7.md`](demo/runs/me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu.migrate-0.4.7.md)): code 132 to code 187. Only ME's
   "DID not found" means an address has no ME ID; any other failed lookup is refused as `MeIdLookupFailed`
   (SECURITY.md "Version 0.4.7").
+- **The 0.4.8 upgrade** ([`….migrate-0.4.8.md`](demo/runs/me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu.migrate-0.4.8.md)): code 187 to code 198.
+  `link_wallet` refuses a failed lookup of the sending wallet as `MeIdLookupFailed` too, not as "this wallet holds its
+  own ME ID" (SECURITY.md "Version 0.4.8", formerly Known limit 21).
+- **The product's own terms** ([`me10wy9f….terms.md`](demo/runs/me10wy9fm5n283kn87q2dyg7vv9yl6rn57zw0hz3z80q64l2wyssm3srgtqfd.terms.md)):
+  not the demo copy. `CODE_ID=198 MULTISIG_CODE_ID=109 node deploy/deploy.mjs deploy/instantiate.testnet.json` deployed a second
+  copy with the real settings and its own 2-of-3 multisig, then `node demo/terms.mjs <that contract>` (the borrower's
+  and the lender's keys at hidden prompts) funded both layers and took a 0.5 MEC loan on the 14-day term, repaid early:
+  on time, no step up (`promotion: low_utilization`).
 - **A loan past grace, a second person** ([`….overdue.md`](demo/runs/me170zs9ujpen38ht74f3f2rwh8d9ssz2gzw88xzwl46rjkq6438ejqnn92cu.overdue.md)): `node demo/overdue.mjs <rillo>
   <shop>`. A new testnet ME ID reaches tier 1, leaves a small loan unpaid past due and grace, and is refused by Rillo
   and by the shop before anyone marks it; an on-time repayment meanwhile reports `promotion: overdue`.

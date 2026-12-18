@@ -3,8 +3,8 @@
 Scope: `contracts/rillo-credit` (CosmWasm, cosmwasm-std 1.5, for ME Hub: wasmd v0.43,
 wasmvm 1.4.1), from main at `348c5a4` to version 0.2.0 on branch `harden-contract`
 (reviewed 2026-12-01), then 0.3.0 on branch `agent-accept-multisig`: the agent's accept
-step and the 2-of-3 multisig admin (reviewed 2026-12-03, §Version 0.3.0), and on through 0.4.7
-(§Version 0.3.1 to §Version 0.4.7).
+step and the 2-of-3 multisig admin (reviewed 2026-12-03, §Version 0.3.0), and on through 0.4.8
+(§Version 0.3.1 to §Version 0.4.8).
 **The contract is unaudited by any third party.** Nothing here is a substitute for a
 professional audit before mainnet money.
 
@@ -475,6 +475,24 @@ resolves: ME answers "DID not found" for a sub-account, so the link lookup that 
   (`demo/runs/<contract>.migrate-0.4.7.md`). Read back from 0.4.7: an address with no ME ID still gets "this
   address has no ME ID", and the main wallet and the linked EVM wallet still resolve to the same record.
 
+## Version 0.4.8: `link_wallet` names a failed lookup too
+
+**Finding (internal review, 2026-12-17; Known limit 21 until this version).** 0.4.7 told a failed lookup from
+"no ME ID" everywhere but one call. `link_wallet` first asks ME whether the sending wallet holds an ME ID of its
+own, and only "DID not found" lets it go on. Any other answer was refused, which is the safe side, but the refusal
+read "this wallet holds its own ME ID" even when the lookup itself had failed.
+
+**Fix.** `exec_link_wallet` (`contract.rs`) now refuses a wallet ME answers for with `WalletHasMeId`, as before, and
+passes any other failure through as it came, so a lookup that failed reads `MeIdLookupFailed`. Nothing else
+changed: nothing is linked on a failed lookup, and no credit moves.
+
+- **Test** (`tests_attacks.rs`, failed on 0.4.7): `link_wallet_reports_a_failed_lookup_as_such`. A system error,
+  another code and another module's code 111 each refuse as `MeIdLookupFailed` and store no link; a wallet with an
+  ME ID of its own is still refused as `WalletHasMeId`.
+- **On chain.** The demo copy moved from code 187 to code 198 through its multisig
+  (`demo/runs/<contract>.migrate-0.4.8.md`). The real-terms copy (`deploy/instantiate.testnet.json`) runs code 198
+  from its deploy (`demo/runs/<contract>.terms.md`).
+
 ## The sample pay-later shop (contracts/rillo-paylater 0.1.0)
 
 Not part of Rillo. It is a sample integration that shows another app deciding with a Rillo record:
@@ -617,13 +635,11 @@ the buyer owes the shop. It holds no Rillo power and sends Rillo nothing; it mak
     qualifying on-time loan can; while the default is unpaid it can't (`unresolved_defaults` must be 0). The minimum
     deposit is a config value in MEC (`commitment_min_amount`, 1 MEC in `instantiate.testnet.json`), because ME's fixed
     deposits hold MEC only, while limits are in the lent denom.
-21. **While ME's ID lookup is failing, `link_wallet` gives the wrong reason.** A wallet may link only if ME
-    answers that it has no ME ID (`codespace: did, code: 111`). Any other answer is refused, which is the safe side, but
-    the refusal reads "this wallet holds its own ME ID" even when the lookup itself failed (`contract.rs`, `exec_link_wallet`).
-    0.4.7 fixed that wording for every other lookup; this one call was missed. Nothing is linked on a failed lookup, so
-    no credit moves; only the message is wrong. Found 2026-12-17 when the chain-VM smoke test (`tools/vm-smoke`), whose mock
-    still answered an old "did not found", met 0.4.7. The mock now answers like the chain. Changing the message needs a
-    new code and a multisig migration.
+21. **Fixed in 0.4.8: while ME's ID lookup was failing, `link_wallet` gave the wrong reason.** A wallet may link
+    only if ME answers that it has no ME ID (`codespace: did, code: 111`). Any other answer was refused, which is the
+    safe side, but the refusal read "this wallet holds its own ME ID" even when the lookup itself failed. Found
+    2026-12-17 when the chain-VM smoke test (`tools/vm-smoke`) met 0.4.7; 0.4.8 refuses a failed lookup as
+    `MeIdLookupFailed` (§Version 0.4.8). Kept here, numbered, because earlier reviews cite it.
 
 ## Not verified
 
@@ -634,7 +650,9 @@ the buyer owes the shop. It holds no Rillo power and sends Rillo nothing; it mak
   - the deploy and the multisig handover;
   - the 26-step lifecycle (25 sent);
   - three wallet-signed loans, borrowed and repaid (six transactions);
-  - the 0.3.1, 0.4.0, 0.4.1, 0.4.2, 0.4.3, 0.4.4, 0.4.5, 0.4.6 and 0.4.7 migrations;
+  - the 0.3.1, 0.4.0, 0.4.1, 0.4.2, 0.4.3, 0.4.4, 0.4.5, 0.4.6, 0.4.7 and 0.4.8 migrations;
+  - a loan on the product's own terms (14-day term, 5 MEC tier-0 limit) on a copy deployed with
+    `deploy/instantiate.testnet.json`, borrowed and repaid early (`demo/runs/<contract>.terms.md`);
   - a first commitment, a refused second one while it is locked, and a renewal of a lapsed one (0.4.6);
   - vault money past grace: a refused withdrawal and AutoRepay, and MarkDefault settling the loan late from the
     vault (0.4.5);
