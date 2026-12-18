@@ -151,6 +151,11 @@ Target: first prize. Every judging criterion should land at 9+ out of 10.
 - **The landing page states the underwriter's rule in plain words with no amounts.** The onchain
   reason, with the demo's MEC amounts, appears on the run page only.
 - **Any MCP client is the documented setup** (Eddy, 2026-12-18): the agent's phrase sits in a private key file (`--key-file`, mode 600, outside the repo, owner-checked, `agents/lib/keys.mjs`), so every client's config holds only its path.
+- **In-app loan reminder** (Eddy, 2026-12-18): ME Pass gives mini-apps no notifications (JSBridge guide 2026-05-10: no
+  notify method; the Authorization API only logs in), so the owner sees one reminder when Rillo opens: frozen, past grace,
+  late or due soon (a day before, or half the demo's term), the most urgent first (`app/src/contract/reminder.ts`,
+  `npm run test:reminder`), on Borrow and on the mini-app's own record. The project summary PDF asks ME for a notification
+  capability. The header has a Connect wallet button (it opens Borrow's connect panel; "Look without a wallet" stays).
 - **The ME Pass mini-app follows option (c): the same address on both networks** (app/MINIAPP.md §5).
   It is read-only until ME confirms ME Pass signs on testnet.
 

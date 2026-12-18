@@ -518,6 +518,18 @@ main {
   padding: 0 16px;
   font-size: 15px;
 }
+/* the header's wallet button: "Connect wallet", or the connected address with a live dot */
+.navwallet {
+  gap: 8px;
+  font-variant-numeric: tabular-nums;
+}
+.navwallet .dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--amarillo);
+  box-shadow: 0 0 0 1px var(--y-edge);
+}
 @media (hover: hover) and (pointer: fine) {
   .btn:hover {
     transform: translateY(-1px);
@@ -1604,6 +1616,17 @@ details summary {
 }
 .nav.tone .menubtn {
   border-color: rgba(236, 237, 239, 0.3);
+}
+.nav.tone .navwallet {
+  color: #ecedef;
+  background: transparent;
+  border-color: rgba(236, 237, 239, 0.3);
+}
+/* a narrow desktop: the wallet button needs the room the block number took */
+@media (max-width: 1279px) {
+  .nav:has(.navwallet) .status-more {
+    display: none;
+  }
 }
 
 .hero-scene,
