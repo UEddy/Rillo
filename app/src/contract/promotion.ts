@@ -85,7 +85,7 @@ export function ladderState(cfg: Config, credit: CreditResponse, activeLoans: Lo
     };
   }
   if (tier >= top) {
-    return { tier, top, frozen, locks: [], next: "Top tier. On-time repayments still raise the score." };
+    return { tier, top, frozen, locks: [], next: "You're at the top. On-time repayments still raise the score." };
   }
   // 0.4.4: a step up must be one the score can use (promotion_check "score")
   const score = credit.score.score;

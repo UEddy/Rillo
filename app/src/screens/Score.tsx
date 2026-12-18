@@ -1,15 +1,16 @@
-import { useEffect, useRef } from "preact/hooks";
+import { useEffect, useRef, useState } from "preact/hooks";
 import { api } from "../contract/api";
 import type { AgentLine, Config, CreditResponse, Loan } from "../contract/types";
 import { TERMS } from "../contract/terms";
-import { ladderState, PROMOTION_WORDS, effectiveTier, scoreForNext, pastGraceLoan, TIER_MIN_SCORE, rawScore } from "../contract/promotion";
+import { ladderState, PROMOTION_WORDS, effectiveTier, pastGraceLoan, TIER_MIN_SCORE } from "../contract/promotion";
 import { Ladder, Locks } from "../components/Ladder";
 import { Addr, Loading, Notice, ReadError, TxLink } from "../components/ui";
 import { Lookup, Tries } from "./Home";
 import { useAsync, useNow, href } from "../lib/hooks";
 import { mecNumber, tsToMs, when, relative, isMeAddress } from "../lib/format";
 import { ChainError, type MeId } from "../lib/lcd";
-import { LCD, PAYLATER_SHOP, RILLO_CONTRACT } from "../config";
+import { CLIMB_BORROWER, LCD, PAYLATER_SHOP, RILLO_CONTRACT } from "../config";
+import { Person, Step, standOn } from "../components/motifs";
 
 interface ScoreData {
   me: MeId | null;
@@ -29,6 +30,7 @@ interface ScoreData {
 
 async function load(address: string): Promise<ScoreData> {
   const a = api();
+  let noMeId = false;
   // credit_by_address resolves the ME ID on chain itself, so it runs in the first round. So does the
   // contract's linked_wallet: ME's Did query doesn't resolve a linked sub-account (it answers HTTP 500
   // "DID not found", which the browser logs), so a linked wallet's ME ID is asked for its main account.
@@ -37,11 +39,14 @@ async function load(address: string): Promise<ScoreData> {
     a.config(),
     a.creditByAddress(address).catch((e): CreditResponse | undefined => {
       if (!(e instanceof ChainError)) throw e;
+      noMeId = /has no ME ID/i.test(`${e.reason ?? ""} ${e.message}`);
       return undefined;
     }),
   ]);
   const linkedTo = linked ?? undefined;
-  const id = await a.meId(linkedTo ?? address);
+  // the contract already said this address has no ME ID (and it isn't a linked wallet): skip ME's own
+  // Did query, which would only fail again in the browser's console
+  const id = noMeId && !linkedTo ? null : await a.meId(linkedTo ?? address);
   const me = linkedTo ? null : id;
   if (!id) return { me, cfg, loans: [], last: null, line: await a.agentLine(address).catch(() => null) };
   const [loans, last, byDid, booked] = await Promise.all([
@@ -51,6 +56,20 @@ async function load(address: string): Promise<ScoreData> {
     a.bookedDefaults(id.did).catch(() => [] as number[]),
   ]);
   return { me: id, cfg, credit, loans, last, byDid, linkedTo, booked };
+}
+
+const LOANS_SHOWN = 5;
+
+/** A wallet with no ME ID: the person with no ring, on an unlit step (the Before's motif). */
+function NoRing() {
+  const x = 30, base = 150, w = 200, h = 70;
+  const p = standOn(x, base, w, h);
+  return (
+    <svg viewBox="0 0 300 170" class="motif on-paper nomeid-scene" aria-hidden="true">
+      <Step x={x} base={base} w={w} h={h} />
+      <Person x={p.x} y={p.y} r={24} ring={false} cls="wallet" />
+    </svg>
+  );
 }
 
 const STATUS: Record<string, [string, string]> = {
@@ -88,7 +107,7 @@ export function Score({ address }: { address?: string }) {
             long and ends in a checksum, so one mistyped character shows here instead of on chain.
           </p>
           <div style={{ marginTop: 32 }}>
-            <Lookup autoFocus />
+            <Lookup autoFocus initial={address.slice(0, 64)} />
             <Tries run={run.state === "ok" ? run.data : []} />
           </div>
         </div>
@@ -155,11 +174,26 @@ function Body({ d, now, address }: { d: ScoreData; now: number; address: string 
   }
   if (!d.me) {
     return (
-      <Notice title="No ME ID on this address, so no score.">
-        <p>
-          Rillo only lends to verified people. <a href={href({ name: "start" })}>Get a free testnet ME ID</a>
-        </p>
-      </Notice>
+      <div class="nomeid">
+        <NoRing />
+        <div>
+          <h2>No ME ID on this address, so no score.</h2>
+          <p style={{ marginTop: 12 }}>
+            Anyone can make a new wallet in seconds, so a wallet alone can't carry a record. Rillo keeps credit under an ME ID, which only a
+            verified person holds. This address has none: it can't build a record or borrow.
+          </p>
+          <p class="actions" style={{ marginTop: 20 }}>
+            <a class="btn" href={href({ name: "start" })}>
+              Get a free testnet ME ID
+            </a>
+            {CLIMB_BORROWER && (
+              <a class="link" href={href({ name: "score", address: CLIMB_BORROWER })}>
+                See a record that has one <span aria-hidden="true">→</span>
+              </a>
+            )}
+          </p>
+        </div>
+      </div>
     );
   }
   if (!d.credit) {
@@ -179,6 +213,7 @@ function Body({ d, now, address }: { d: ScoreData; now: number; address: string 
   const canBorrow = me!.level >= cfg.min_kyc_level;
   const heldAt = credit.frozen ? credit.record.tier : effectiveTier(credit.record.tier, b.score);
   const late = pastGraceLoan(cfg, loans, now);
+  const [allLoans, setAllLoans] = useState(false);
 
   return (
     <div class="stack" style={{ "--gap": "32px" } as never}>
@@ -199,22 +234,27 @@ function Body({ d, now, address }: { d: ScoreData; now: number; address: string 
         <div class="figs" style={{ "--n": 3, marginTop: 24, borderTop: 0 } as never}>
           <div>
             <span class="label">Limit</span>
-            <b>{mecNumber(credit.limit)}</b>
+            <b>
+              {mecNumber(credit.limit)} <span class="unit">MEC</span>
+            </b>
           </div>
           <div>
             <span class="label">Credit free</span>
-            <b>{mecNumber(credit.available)}</b>
+            <b>
+              {mecNumber(credit.available)} <span class="unit">MEC</span>
+            </b>
           </div>
           <div>
             <span class="label">Owed</span>
-            <b>{mecNumber(owed)}</b>
+            <b>
+              {mecNumber(owed)} <span class="unit">MEC</span>
+            </b>
           </div>
         </div>
         <p class="small muted" style={{ marginTop: 8 }}>
-          In MEC, on testnet's shortened demo copy: limits {cfg.limit_ladder.map((u) => mecNumber(u)).join(" / ")} MEC and{" "}
-          {Math.round(cfg.loan_term_secs / 60)}-minute loans, so a whole cycle fits in minutes. The product lends {TERMS.limits.join(" / ")}{" "}
-          {TERMS.asset} over {TERMS.termDays} days. ME ID {me!.did}, {canBorrow ? "advanced" : `level ${me!.level}, needs level ${cfg.min_kyc_level} to borrow`}. A loan uses its{" "}
-          {cfg.fee_bps / 100}% fee from the free credit too, and can't be more than the pool has free; Borrow shows the exact most.
+          ME ID {me!.did}, {canBorrow ? "advanced" : `level ${me!.level}, needs level ${cfg.min_kyc_level} to borrow`}. Testnet demo copy:{" "}
+          {cfg.limit_ladder.map((u) => mecNumber(u)).join(" / ")} MEC, {Math.round(cfg.loan_term_secs / 60)}-minute loans. The product:{" "}
+          {TERMS.limits.join(" / ")} {TERMS.asset}, {TERMS.termDays} days.
         </p>
       </div>
 
@@ -249,7 +289,7 @@ function Body({ d, now, address }: { d: ScoreData; now: number; address: string 
               : credit.frozen
                 ? "Next step"
                 : state.locks.some((l) => l.key === "score")
-                  ? `Next: a score of ${scoreForNext(state.tier, b.score, rawScore(b)).need}`
+                  ? "Next: a higher score"
                   : `Next tier: ${mecNumber(cfg.limit_ladder[state.tier + 1])} MEC`}
           </h2>
           <Locks state={state} />
@@ -352,6 +392,7 @@ function Body({ d, now, address }: { d: ScoreData; now: number; address: string 
               {loans
                 .slice()
                 .sort((x, y) => y.id - x.id)
+                .slice(0, allLoans ? undefined : LOANS_SHOWN)
                 .map((l) => {
                   const due = tsToMs(l.due_at);
                   const late = l.status === "repaid" && l.closed_at != null && tsToMs(l.closed_at) > due;
@@ -371,12 +412,17 @@ function Body({ d, now, address }: { d: ScoreData; now: number; address: string 
                       </span>
                       <span class={`v ${tone} ${changed(l) ? "flip" : ""}`} key={`${l.id}-${l.status}`}>
                         {word}
-                        <small>{l.status === "repaid" || l.status === "recovered" ? `paid ${mecNumber(l.repaid)}` : `owes ${mecNumber(BigInt(l.principal) + BigInt(l.fee) - BigInt(l.repaid))}`}</small>
+                        <small>{l.status === "repaid" || l.status === "recovered" ? `paid ${mecNumber(l.repaid)} MEC` : `owes ${mecNumber(BigInt(l.principal) + BigInt(l.fee) - BigInt(l.repaid))} MEC`}</small>
                       </span>
                     </li>
                   );
                 })}
             </ul>
+          )}
+          {loans.length > LOANS_SHOWN && (
+            <button type="button" class="linkbtn small more-loans" onClick={() => setAllLoans((x) => !x)} aria-expanded={allLoans}>
+              {allLoans ? "Show the latest five" : `Show all ${loans.length} loans`}
+            </button>
           )}
         </section>
 

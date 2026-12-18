@@ -20,6 +20,8 @@ export const RILLO_CONTRACT: string = (import.meta.env.VITE_RILLO_CONTRACT as st
  * instead of after the run's transactions load. Empty for any other contract.
  */
 export const RUN_BORROWER = RILLO_CONTRACT === DEPLOYED_CONTRACT ? "me1fpcsz0ldu7wy3wqf2jk5u6hzsatrqrqrmkaus6" : "";
+/** The first record the landing page opens: a new ME ID that climbed tier 0 to 3 with three on-time loans (demo/climb.mjs). */
+export const CLIMB_BORROWER = RILLO_CONTRACT === DEPLOYED_CONTRACT ? "me1gsajfkrm52esqky8n38rf5le5kj8puzsaklt73" : "";
 /**
  * A sample shop's pay-later contract that decides with this contract's records (contracts/rillo-paylater,
  * demo/runs/<contract>.paylater.md): the Score screen asks it, live, what it would front. Empty for any other contract.

@@ -68,19 +68,19 @@ function Economics() {
           <span class="label">
             Pool size: <b class="num">{usd(size)} {TERMS.asset}</b>
           </span>
-          <input type="range" min={100} max={100000} step={100} value={size} onInput={(ev) => setSize(Number((ev.target as HTMLInputElement).value))} />
+          <input type="range" min={100} max={100000} step={100} value={size} aria-valuetext={`${usd(size)} ${TERMS.asset}`} onInput={(ev) => setSize(Number((ev.target as HTMLInputElement).value))} />
         </label>
         <label>
           <span class="label">
             First-loss share: <b class="num">{fl}%</b>
           </span>
-          <input type="range" min={TERMS.minFirstLossPct} max={50} step={0.5} value={fl} onInput={(ev) => setFl(Number((ev.target as HTMLInputElement).value))} />
+          <input type="range" min={TERMS.minFirstLossPct} max={50} step={0.5} value={fl} aria-valuetext={`${fl}% first-loss`} onInput={(ev) => setFl(Number((ev.target as HTMLInputElement).value))} />
         </label>
         <label>
           <span class="label">
             Lent out: <b class="num">{use}%</b>
           </span>
-          <input type="range" min={0} max={100} step={5} value={use} onInput={(ev) => setUse(Number((ev.target as HTMLInputElement).value))} />
+          <input type="range" min={0} max={100} step={5} value={use} aria-valuetext={`${use}% lent out`} onInput={(ev) => setUse(Number((ev.target as HTMLInputElement).value))} />
         </label>
       </div>
       <div class="figs four" style={{ "--n": 4, marginTop: 16 } as never} aria-live="polite">
@@ -122,8 +122,8 @@ function Economics() {
 const since = (price: string) => {
   const r = (Number(price) - 1) * 100;
   return Math.abs(r) < 0.005
-    ? "0%"
-    : `${r > 0 ? "+" : "−"}${Math.abs(r).toLocaleString("en-US", { maximumFractionDigits: 2 })}%`;
+    ? "0% since launch"
+    : `${r > 0 ? "+" : "−"}${Math.abs(r).toLocaleString("en-US", { maximumFractionDigits: 2 })}% since launch`;
 };
 
 export function Pool() {
@@ -172,7 +172,9 @@ export function Pool() {
                   <div class="figs four" style={{ "--n": 4 } as never}>
                     <div>
                       <span class="label">Senior</span>
-                      <b>{pct(10_000 - pool.first_loss_ratio_bps)}</b>
+                      <b>
+                        {pct(10_000 - pool.first_loss_ratio_bps)} <span class="unit">of the pool</span>
+                      </b>
                       <span class="small muted">
                         {mecNumber(pool.senior.total_assets)} MEC ·{" "}
                         {since(pool.senior_share_price)}
@@ -181,7 +183,7 @@ export function Pool() {
                     <div>
                       <span class="label">First-loss</span>
                       <b class={pool.new_loans_open ? "" : "bad"}>
-                        {pct(pool.first_loss_ratio_bps)}
+                        {pct(pool.first_loss_ratio_bps)} <span class="unit">of the pool</span>
                       </b>
                       <span class="small muted">
                         {mecNumber(pool.first_loss.total_assets)} MEC ·{" "}
@@ -190,7 +192,9 @@ export function Pool() {
                     </div>
                     <div>
                       <span class="label">Lent out</span>
-                      <b>{mecNumber(pool.pool.lent)} MEC</b>
+                      <b>
+                        {mecNumber(pool.pool.lent)} <span class="unit">MEC</span>
+                      </b>
                       <span class="small muted">
                         {mecNumber(pool.pool.idle)} MEC free
                       </span>
@@ -235,8 +239,7 @@ export function Pool() {
                     }
                   />
                   <p class="small muted">
-                    Returns are since launch. Only money that isn't lent out can
-                    be withdrawn.
+                    Only money that isn't lent out can be withdrawn.
                   </p>
                   <Economics />
                   {admin && (

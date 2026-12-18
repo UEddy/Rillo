@@ -59,6 +59,13 @@ function Status() {
   const a = api();
   const b = useAsync(() => (a.mock ? Promise.resolve(null) : a.block()), []);
   const now = useNow(15000);
+  // keep it live: a fresh block on the same 15 s tick (useAsync keeps the old one on screen meanwhile)
+  const { reload } = b;
+  useEffect(() => {
+    if (a.mock) return;
+    const t = setInterval(reload, 15000);
+    return () => clearInterval(t);
+  }, [reload, a.mock]);
   if (a.mock)
     return (
       <span class="status sample" title="The contract isn't deployed yet. Nothing here is on chain and nothing can be signed.">
@@ -68,11 +75,11 @@ function Status() {
   return (
     <span class="status live">
       <span class="dot" aria-hidden="true" />
-      {b.state === "ok" && b.data ? (
+      {b.data ? (
         <>
           Testnet
           {/* the block details drop out on narrow screens so the menu stays on screen */}
-          <span class="status-more">{` · block ${b.data.height.toLocaleString("en-US")} · ${relative(b.data.timeMs, now)}`}</span>
+          <span class="status-more">{` · block ${b.data.height.toLocaleString("en-US")} · ${now - b.data.timeMs < 60_000 ? "live" : relative(b.data.timeMs, now)}`}</span>
         </>
       ) : b.state === "loading" ? (
         "Testnet"
