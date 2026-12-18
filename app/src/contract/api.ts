@@ -5,7 +5,7 @@ import * as lcd from "../lib/lcd";
 import type { MeId, Block } from "../lib/lcd";
 import type { AgentLine, AgentLinesResponse, Commitment, Config, CreditResponse, LenderResponse, LineOffer, Loan, LoansResponse, PoolResponse } from "./types";
 import { stepById, memoStepId, ERRATA, type RunEntry } from "./run";
-import { mecNumber, shortAddr } from "../lib/format";
+import { mecNumber, shortAddr, when } from "../lib/format";
 import * as M from "./mock";
 
 export interface LastPromotion {
@@ -160,7 +160,7 @@ function describe(id: string | null, t: lcd.TxResponse): string {
       allowance?: { allowance?: { spend_limit?: { amount: string }[]; expiration?: string }; allowed_messages?: string[] };
     };
     const inner = m.allowance?.allowance;
-    return `Gas allowance up to ${mecNumber(inner?.spend_limit?.[0]?.amount ?? "0")} MEC, contract calls only, until ${inner?.expiration?.slice(0, 10) ?? "?"}`;
+    return `Gas allowance up to ${mecNumber(inner?.spend_limit?.[0]?.amount ?? "0")} MEC, contract calls only, until ${inner?.expiration ? when(Date.parse(inner.expiration)) : "?"}`;
   }
   if (id === "fixed_deposit" || id === "renew_fixed_deposit" || id === "renew_fixed_deposit_main") {
     const p = t.tx.body.messages[0] as { principal?: { amount?: string }; term?: string };
@@ -198,8 +198,8 @@ function describe(id: string | null, t: lcd.TxResponse): string {
     {
       // 0.4.6: the +30 counts until the deposit unlocks; a renewal brings it back without a step up
       const until = a("locked_until");
-      const when = until ? `, counts until ${new Date(Number(until) * 1000).toISOString().slice(0, 16).replace("T", " ")} UTC` : "";
-      return `ME fixed deposit ${a("fixed_deposit_id")} verified${a("renewal") === "true" ? " (a renewal)" : ""}${when}: tier ${a("tier")}, score ${a("score")}`;
+      const counts = until ? `, counts until ${when(Number(until) * 1000)}` : "";
+      return `ME fixed deposit ${a("fixed_deposit_id")} verified${a("renewal") === "true" ? " (a renewal)" : ""}${counts}: tier ${a("tier")}, score ${a("score")}`;
     }
     case "rillo/fund_vault":
       return `${m("amount")} into the vault`;
@@ -227,7 +227,7 @@ function describe(id: string | null, t: lcd.TxResponse): string {
     case "rillo/revoke_agent_line":
       return "Line closed";
     case "rillo/set_cap":
-      return a("cap") === "none" ? "Cap cleared" : `Cap ${m("cap")}`;
+      return a("cap") === "none" ? "Limit cap cleared" : `Limit capped at ${m("cap")}`;
     default:
       return id ? (stepById.get(id)?.title ?? "") : (a("action") ?? "");
   }

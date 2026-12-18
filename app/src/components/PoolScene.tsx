@@ -61,7 +61,7 @@ export function PoolScene() {
             )}
           </p>
           <p class="small">New loans stop when first-loss falls below {TERMS.minFirstLossPct}% of the pool.</p>
-          <p class="small">No single key controls Rillo: pausing loans, changing the rules or upgrading the contract takes 2 of 3 signers.</p>
+          <p class="small">No single key controls Rillo: pausing loans, changing the rules or upgrading the contract takes 2 of 3 signers. On testnet one person holds all three; on mainnet they'd be held by separate people.</p>
         </div>
         <div class="scene-visual">
           <LossSteps label="The pool as two steps: senior above, first-loss below. An unpaid loan drops onto first-loss, which absorbs it; the loss stops at the step up to senior, and senior is untouched." />

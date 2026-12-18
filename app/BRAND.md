@@ -72,6 +72,10 @@ job: **it marks the person and the moment things change for them.**
 
 Everything else stays neutral, so the yellow always means something.
 
+**Spelling (Eddy, 2026-12-18): "onchain"**, one word, as in the landing headline "Onchain lenders can't tell who
+you are." Use it for the adjective (onchain lending, onchain history). The adverb stays two words: a reason is
+written "on chain". The hackathon's own track name, "On-chain Finance and Trading", is quoted as HARBOR spells it.
+
 ## Colour
 
 Six colours. No cream, no green, no neon on black.

@@ -400,13 +400,13 @@ function VaultPanel({ w, d, onDone }: { w: WalletState; d: Account; onDone: () =
   return (
     <>
       <p>
-        MEC set aside so a keeper repays your loans on time, in the last {duration(d.cfg.autorepay_window_secs)} before each is due. It can only
-        go to your loans or back to you, and once a loan is past due and grace it stays put until the keeper settles that loan from it.
+        MEC you set aside so Rillo's keeper (an automated script, not AI) repays your loan in the last {duration(d.cfg.autorepay_window_secs)} before
+        it's due. The money can only go to your loans or back to you. Once a loan is past grace, it stays put until the keeper settles that loan.
         {d.cfg.autorepay_window_secs < KEEPER_EVERY_SECS && (
           <>
             {" "}
-            On this shortened copy the keeper is scheduled every {duration(KEEPER_EVERY_SECS)}, less often than that window of {duration(d.cfg.autorepay_window_secs)},
-            and GitHub often starts it hours late, so it may repay after the due time and the loan then counts late: repay yourself to be sure.
+            On this testnet demo the keeper runs every {duration(KEEPER_EVERY_SECS)} at best, and sometimes hours late, so repay yourself if being on
+            time matters.
           </>
         )}
       </p>
@@ -464,8 +464,8 @@ function AgentsPanel({ w, d, onDone }: { w: WalletState; d: Account; onDone: () 
   return (
     <>
       <p>
-        An AI agent borrows for you, up to a cap. It gets the money; you owe it, on your limit. You offer the line; it goes live when the agent
-        accepts it with its own key. Close it any time.
+        An AI agent borrows for you, up to a cap you set. The agent gets the money; the debt is yours and counts against your limit. You offer the
+        line, and it goes live when the agent accepts it with its own key. Close it any time.
       </p>
       {waiting.length > 0 && (
         <ul class="rows" aria-label="Offers waiting for their agent">

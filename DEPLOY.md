@@ -205,8 +205,8 @@ phrases. It then sends, in this order (each tx link is printed):
 11. **Verify** (`verifyAdmins` in `deploy/multisig.mjs`), read back from chain:
     - Rillo's `config.admin` is the multisig,
     - Rillo's wasm admin is the multisig,
-    - Rillo's on-chain code checksum is the wasm just uploaded,
-    - the multisig's on-chain code checksum is the pinned cw3-fixed-multisig v1.1.2 (a
+    - Rillo's onchain code checksum is the wasm just uploaded,
+    - the multisig's onchain code checksum is the pinned cw3-fixed-multisig v1.1.2 (a
       contract that only answers like a multisig is refused; SECURITY.md C2),
     - the multisig has no wasm admin,
     - it is `absolute_count` 2 of a total weight of 3,

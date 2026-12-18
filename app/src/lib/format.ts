@@ -38,7 +38,7 @@ const dateFmt = new Intl.DateTimeFormat("en-GB", {
 });
 export const when = (ms: number) => dateFmt.format(new Date(ms));
 
-/** 75 -> "1 minute 15 seconds"; 604800 -> "7 days". Whole units, at most two. */
+/** 75 -> "1 minute and 15 seconds"; 604800 -> "7 days". Whole units, at most two. */
 export function duration(secs: number): string {
   const s = Math.max(0, Math.round(secs));
   const units: [number, string][] = [
@@ -60,7 +60,7 @@ export function duration(secs: number): string {
     }
     if (parts.length === 2) break;
   }
-  return parts.length ? parts.join(" ") : "0 seconds";
+  return parts.length ? parts.join(" and ") : "0 seconds";
 }
 
 /** "in 4 minutes" / "3 days ago" */

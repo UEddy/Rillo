@@ -8,7 +8,7 @@ import { PoolScene } from "../components/PoolScene";
 import { ScorePath } from "../components/ScorePath";
 import { AgentLine } from "../components/AgentLine";
 import { TERMS, APR_PCT } from "../contract/terms";
-import { CLIMB_BORROWER, RUN_BORROWER, RUN_LENDER } from "../config";
+import { CLIMB_BORROWER, RILLO_CONTRACT, RUN_BORROWER, RUN_LENDER } from "../config";
 import type { RunEntry } from "../contract/run";
 
 export function Lookup({ initial = "", autoFocus = false, id = "lookup" }: { initial?: string; autoFocus?: boolean; id?: string }) {
@@ -18,7 +18,7 @@ export function Lookup({ initial = "", autoFocus = false, id = "lookup" }: { ini
     e.preventDefault();
     const a = v.trim();
     if (!isMeAddress(a)) {
-      setErr("That isn't an ME address. It starts with me1, is 41 characters long and ends in a checksum: check for a mistyped character.");
+      setErr("That isn't a valid ME address. ME addresses start with me1, are 41 characters long and end in a checksum, so check for a mistyped character.");
       return;
     }
     setErr("");
@@ -83,7 +83,7 @@ export function Tries({ run }: { run?: RunEntry[] }) {
   );
 }
 
-const usdt = (n: number) => `${n.toLocaleString("en-US")} ${TERMS.asset}`;
+const usdt = (n: number) => `${n.toLocaleString("en-US")}\u00a0${TERMS.asset}`;
 const compact = () => typeof window !== "undefined" && window.matchMedia("(max-width: 639px)").matches;
 const reduced = () => typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
@@ -99,15 +99,20 @@ function Before({ tall }: { tall: boolean }) {
         <div class="hero-text hero-row">
           <div class="hero-act">
             <h1 id="hero-h" class="billboard rise">
-              Onchain credit can't tell who you are.
+              Onchain lenders can't tell who you are.
             </h1>
-            <ul class="before-list fade" style={{ "--i": 0 } as never}>
+            <p class="hero-lead fade" style={{ "--i": 0 } as never}>
+              Rillo is credit for verified people on ME Network: {usdt(TERMS.limits[0])} to {usdt(TERMS.limits[TERMS.limits.length - 1])}, tied to your
+              ME ID instead of a wallet you can throw away. Live now on ME testnet with free test MEC; mainnet pools will lend{" "}
+              {TERMS.mainnetAssets.join(" and ")}.
+            </p>
+            <ul class="before-list fade" style={{ "--i": 1 } as never}>
               <li>No credit history a lender can use.</li>
               <li>A wallet you can throw away after a default.</li>
               <li>Loans that need more collateral than you borrow.</li>
             </ul>
             {RUN_BORROWER && (
-              <p class="hero-live fade" style={{ "--i": 1 } as never}>
+              <p class="hero-live fade" style={{ "--i": 2 } as never}>
                 <a class="btn" href={href({ name: "score", address: CLIMB_BORROWER || RUN_BORROWER })}>
                   See a live credit record <span class="arrow" aria-hidden="true">→</span>
                 </a>
@@ -128,10 +133,6 @@ function Before({ tall }: { tall: boolean }) {
             />
           </div>
         </div>
-        <p class="titlecard">
-          Rillo: credit from {usdt(TERMS.limits[0])} to {usdt(TERMS.limits[TERMS.limits.length - 1])} for verified people on ME Network. Running now on ME
-          testnet with free test MEC; mainnet pools will lend {TERMS.mainnetAssets.join(" and ")}.
-        </p>
       </div>
     </section>
   );
@@ -191,8 +192,8 @@ function Shift({ run, tall }: { run?: RunEntry[]; tall: boolean }) {
             <Lookup />
             <Tries run={run} />
             <p class="demo-note">
-              Those are the planned mainnet terms, for pools in {TERMS.mainnetAssets.join(" and ")}. Rillo isn't on mainnet yet: the live demo on ME
-              testnet lends free test MEC instead, 0.2 to 2 MEC, with 10-minute loans.
+              Mainnet pools will lend {TERMS.mainnetAssets.join(" and ")}. Until then the live demo on ME testnet lends free test MEC: 0.2 to 2 MEC,
+              with 10-minute loans.
             </p>
           </div>
           <div class="split-visual">
@@ -214,21 +215,20 @@ function Shift({ run, tall }: { run?: RunEntry[]; tall: boolean }) {
 
 /**
  * The agents, shown working: the underwriting agent's rule in plain words, and the few
- * lines that give Claude Code an agent's line through Rillo's MCP server
- * (agents/README.md). The rule's thresholds are the agent's own (agents/underwriter/rules.mjs)
+ * lines that give any MCP agent its line through Rillo's MCP server
+ * (agents/README.md; the AI sessions in demo/runs drive the same tools with a Gemini model). The rule's thresholds are the agent's own (agents/underwriter/rules.mjs)
  * and its window is one loan term, so the real term is quoted; the demo's on-chain reasons,
- * with their MEC amounts, stay on the run page. The key stays in the shell: Claude Code
- * expands ${VAR} in .mcp.json's env (code.claude.com/docs/en/mcp), so the file never holds it.
+ * with their MEC amounts, stay on the run page. The key stays in a private file outside the
+ * repository; the entry passes only its path (--key-file, agents/lib/keys.mjs), so it is the
+ * same for every MCP client and no client's config holds the phrase.
  */
 function AgentProof() {
-  const env = "${RILLO_AGENT_MNEMONIC}";
-  const contract = "${RILLO_CONTRACT}";
   return (
     <>
       <div class="onchain">
         <p class="label">Rillo's underwriting agent</p>
         <blockquote>
-          It lowers a cap when a record shows strain: two late repayments in the last five, three loans opened within {TERMS.termDays}{" "}
+          It can cap an ME ID's limit below its tier when the record shows strain: two late repayments in the last five, three loans opened within {TERMS.termDays}{" "}
           days, an agent line nearly full and borrowing more each time, or a loan past due and unpaid.
         </blockquote>
         <p class="small muted">Fixed rules decide. A language model only words the reason, and every reason goes on chain with the change.</p>
@@ -237,18 +237,23 @@ function AgentProof() {
         </a>
       </div>
       <details class="onchain mcp-setup">
-        <summary>Use your own line from Claude Code</summary>
-        <p class="small muted" style={{ marginTop: 8 }}>Add this to .mcp.json. Both values come from your shell.</p>
-        <pre class="snippet" tabIndex={0} aria-label="Claude Code configuration for the Rillo MCP server">
+        <summary>Give your own AI agent a line</summary>
+        <p class="small muted" style={{ marginTop: 8 }}>
+          Rillo's agent tools are a standard MCP server, so any AI agent with an MCP client can use them (the recorded sessions use a Gemini
+          model). Save the agent's own testnet recovery phrase (never your wallet's) in a file only you can read, for example{" "}
+          <code>~/.rillo/agent-key</code> with <code>chmod 600</code>, and add this entry to your client's MCP servers. The entry holds the file's
+          path, never the phrase.
+        </p>
+        <pre class="snippet" tabIndex={0} aria-label="MCP server entry for Rillo">
           <code>{`"rillo": {
   "command": "node",
-  "args": ["agents/mcp/server.mjs"],
-  "env": {
-    "RILLO_CONTRACT":
-      "${contract}",
-    "RILLO_AGENT_MNEMONIC":
-      "${env}"
-  }
+  "args": [
+    "/path/to/Rillo/agents/mcp/server.mjs",
+    "--contract",
+    "${RILLO_CONTRACT}",
+    "--key-file",
+    "~/.rillo/agent-key"
+  ]
 }`}</code>
         </pre>
         <p class="small muted">Use an agent-only testnet key here, never a wallet you hold money in: the agent's key can only draw on the line its owner offered.</p>
@@ -285,7 +290,7 @@ export function Home() {
             <div class="wrap">
               <div class="split">
                 <div class="split-copy">
-                  <h2 id="h-grow">Your credit limit climbs with every loan repaid on time.</h2>
+                  <h2 id="h-grow">Repay on time, and your credit limit climbs a step at a time.</h2>
                   <p class="lead">
                     Borrow at least half your limit, hold the loan a week and repay it on time, and you move up a step. One step a week at
                     most; each on-time repayment of at least half your limit adds 25 to your score.

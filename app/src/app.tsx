@@ -45,7 +45,7 @@ const NAV: { r: Route; label: string }[] = ([
 
 const TITLES: Record<Route["name"], string> = {
   home: "Rillo: credit for verified people on ME Network",
-  score: "Credit score · Rillo",
+  score: "Rillo score · Rillo",
   pool: "Pool · Rillo",
   run: "Recorded run · Rillo",
   borrow: "Borrow · Rillo",
@@ -196,7 +196,7 @@ export function App() {
           {story && (
             <div class="close">
               <div class="close-copy">
-              <h2>Any ME address. Its Rillo score in one step.</h2>
+              <h2>Check any ME address's Rillo score.</h2>
               <Lookup id="lookup-end" />
               <Tries run={endRun.state === "ok" ? endRun.data : []} />
               <p class="close-run">
