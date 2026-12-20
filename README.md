@@ -4,7 +4,9 @@ Rillo is a credit layer for verified humans and their AI agents on ME Network (M
 Earth). It is a CosmWasm contract on ME Hub. Credit belongs to a person's ME ID, not to
 a wallet address. Repaying on time unlocks larger limits, and a person can extend part
 of their credit to an AI agent. The project is an entry for the HARBOR hackathon, On-chain
-Finance and Trading track. Judges: start with [JUDGES.md](JUDGES.md).
+Finance and Trading track, and answers the track's call for "Credit Assessment and On-Chain Credit
+Applications" with a "transparent and verifiable financial interaction process"
+([HARBOR page](https://www.mec.me/en-US/hackathon/harbor)). Judges: start with [JUDGES.md](JUDGES.md).
 
 **Try it, no wallet or signup:** https://tryrillo.vercel.app/ (reads the live testnet contract in your browser; the same build is mirrored at https://ueddy.github.io/Rillo/).
 
@@ -166,6 +168,21 @@ they hold. That makes small, uncollateralised loans possible:
   needs F ≥ 0.1·P + 0.9·L. Example: a 1,000 USDT pool absorbs one tier-0 default (about 5 USDT)
   with 104.5 USDT of first-loss, and ten with 145. The demo pool is far smaller, so one default
   pauses it (DEMO.md).
+
+**The same kind of credit already makes money off chain.** Short, small, unsecured loans that
+are repaid in weeks are a proven business, and the best lenders keep losses under 1% of what they lend:
+- **Klarna** set aside 0.65% of GMV for credit losses in Q4 2025, on $38.7 billion of GMV and
+  $1.082 billion of revenue in the quarter, with 118 million active consumers
+  ([Klarna's Q4 2025 results](https://www.businesswire.com/news/home/20260219313357/en/Klarna-Accelerates-U.S.-Growth-and-Delivers-1bn-Revenue-Driven-by-Rapid-Banking-Service-Adoption/)).
+- **Affirm** says its recent Pay in 4 vintages have losses below 1% of GMV, on $14.1 billion of GMV in
+  its fiscal Q4 2026 ([PYMNTS, Aug 2026](https://www.pymnts.com/bnpl/2026/affirm-makes-smaller-purchases-bnpls-next-growth-test/)).
+
+That is the range Rillo's pool is built for: lenders stay whole while losses stay under the 0.9% they
+keep per term. Those lenders get there with a credit bureau, a bank account and their own underwriting,
+none of which exists on chain. Rillo puts the ME ID in their place: one record per verified person that
+a default can't escape, a ladder that starts at 5 USDT, and a score any app can check. So the first
+pools should open where small loans are already repaid at those rates, and the limits should rise only
+as Rillo's own record shows the same.
 
 None of this is measured demand: Rillo has only run on testnet with test MEC.
 

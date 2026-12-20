@@ -123,6 +123,10 @@ Every ME behaviour above cites the me-hub file it was read from.
 
 - **The gap.** DeFi lending is overcollateralised because wallets are disposable. ME IDs are not, so
   small, uncollateralised, growing limits become possible: 5 / 20 / 50 / 150 USDT on the real terms.
+- **The business already exists off chain.** Klarna set aside 0.65% of GMV for credit losses in Q4 2025, and
+  Affirm's recent Pay in 4 vintages lose under 1% of GMV. Rillo's pool keeps 0.9% per term, and the ME ID does
+  the job their credit bureaus do (README, "The same kind of credit already makes money off chain").
+- **It is what Track 1 asks for:** "Credit Assessment and On-Chain Credit Applications".
 - **The numbers work, and the README shows them** ("Who it is for"): about 23% a year to lenders at
   full use, with the first-loss / senior split and how many defaults the pool can carry. The Pool
   screen's calculator recomputes them, and the app tests them against the README.
