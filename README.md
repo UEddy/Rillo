@@ -169,20 +169,18 @@ they hold. That makes small, uncollateralised loans possible:
   with 104.5 USDT of first-loss, and ten with 145. The demo pool is far smaller, so one default
   pauses it (DEMO.md).
 
-**The same kind of credit already makes money off chain.** Short, small, unsecured loans that
-are repaid in weeks are a proven business, and the best lenders keep losses under 1% of what they lend:
-- **Klarna** set aside 0.65% of GMV for credit losses in Q4 2025, on $38.7 billion of GMV and
-  $1.082 billion of revenue in the quarter, with 118 million active consumers
-  ([Klarna's Q4 2025 results](https://www.businesswire.com/news/home/20260219313357/en/Klarna-Accelerates-U.S.-Growth-and-Delivers-1bn-Revenue-Driven-by-Rapid-Banking-Service-Adoption/)).
-- **Affirm** says its recent Pay in 4 vintages have losses below 1% of GMV, on $14.1 billion of GMV in
-  its fiscal Q4 2026 ([PYMNTS, Aug 2026](https://www.pymnts.com/bnpl/2026/affirm-makes-smaller-purchases-bnpls-next-growth-test/)).
+**Where people already repay small loans: Germany.** SCHUFA, Germany's main credit bureau, counted more than
+10 million new instalment loans in 2024, and 4.99 million of them (49.8%) were under €1,000. Borrowers repaid
+98.1% of instalment loans as agreed, and the share that defaulted stayed at 1.9%, as in 2023
+([SCHUFA Kredit-Kompass 2025](https://www.schufa.de/media/dokumente/risiko-kreditkompass/la5_sch-2405_kreditkompass-2025_zahlen.pdf);
+[report on it, Sept 2025](https://www.onvista.de/news/2025/09-02-erstmals-ueber-zehn-millionen-neue-ratenkredite-0-10-26425385)).
+So small, unsecured credit is an everyday habit there, and repaying it is the norm.
 
-That is the range Rillo's pool is built for: lenders stay whole while losses stay under the 0.9% they
-keep per term. Those lenders get there with a credit bureau, a bank account and their own underwriting,
-none of which exists on chain. Rillo puts the ME ID in their place: one record per verified person that
-a default can't escape, a ladder that starts at 5 USDT, and a score any app can check. So the first
-pools should open where small loans are already repaid at those rates, and the limits should rise only
-as Rillo's own record shows the same.
+That 1.9% is over the whole life of loans that run for months or years, while Rillo's pool has to keep losses under
+the 0.9% lenders earn on each 14-day loan. A bureau like SCHUFA is what makes Germany's record possible; on chain there
+is none, and the ME ID takes its place: one record per verified person that a default can't escape, a ladder that
+starts at 5 USDT, and a score any app can read. So the first pools should open where small loans are already repaid
+at rates like these, and limits should rise only as Rillo's own record shows the same.
 
 None of this is measured demand: Rillo has only run on testnet with test MEC.
 
